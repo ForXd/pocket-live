@@ -12,3 +12,10 @@ internal fun detailResume(detail:Detail,history:List<History>):History? {
             entry.copy(playback=entry.playback.copy(episode=current.copy(quality=measured ?: current.quality)))
         }
 }
+
+internal fun episodeAction(video: Video, episode: Episode, record: Playback?): String = when {
+    video.source.kind == SourceKind.LIVE -> "打开直播"
+    record?.watchedToEnd == true -> "重播${episode.name}"
+    record != null && record.position > 0 -> "继续${episode.name}"
+    else -> "播放${episode.name}"
+}

@@ -112,11 +112,11 @@ class PlayerLayoutDeviceTest {
             }
             ui.onNodeWithText("上一集").assertIsNotEnabled()
             ui.onNodeWithText("下一集").assertHeightIsAtLeast(48.dp)
-            ui.onNodeWithText("选集").assertHeightIsAtLeast(48.dp)
+            ui.onNodeWithText("全部选集").assertHeightIsAtLeast(48.dp)
             ui.runOnIdle {
                 val playerView=view(ui.activity.window.decorView)!!
                 assertTrue("Native timestamp must remain visible at large font size",playerView.findViewById<View>(androidx.media3.ui.R.id.exo_position).isShown)
-                assertTrue("Native playback settings must remain available",playerView.findViewById<View>(androidx.media3.ui.R.id.exo_settings).isShown)
+                assertFalse("Use the single toolbar settings action",playerView.findViewById<View>(androidx.media3.ui.R.id.exo_settings).isShown)
             }
             val hasPip=ui.activity.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
             val fullTarget=ui.onNodeWithContentDescription("横屏全屏").fetchSemanticsNode().boundsInWindow
@@ -133,13 +133,12 @@ class PlayerLayoutDeviceTest {
                     val xy=IntArray(2);v.getLocationInWindow(xy)
                     return android.graphics.Rect(xy[0],xy[1],xy[0]+v.width,xy[1]+v.height)
                 }
-                val settings=bounds(androidx.media3.ui.R.id.exo_settings)
-                assertTrue("Quick actions clear settings",settings.right<=quickStart || settings.bottom<=fullTarget.top+1)
+                val time=bounds(androidx.media3.ui.R.id.exo_time)
                 assertTrue("Quick actions clear seek target",bounds(androidx.media3.ui.R.id.exo_progress).bottom<=fullTarget.top+1)
-                assertTrue("Timestamps clear settings",bounds(androidx.media3.ui.R.id.exo_time).right<=settings.left)
+                assertTrue("Timestamps clear quick actions",time.right<=quickStart || time.bottom<=fullTarget.top+1)
             }
             captureUi(ui,"player-portrait")
-            ui.onNodeWithText("选集").performClick()
+            ui.onNodeWithText("全部选集").performClick()
             captureUi(ui,"player-portrait-episodes")
             ui.onNodeWithContentDescription("关闭").performClick()
             ui.runOnIdle { view(ui.activity.window.decorView)!!.apply { controllerShowTimeoutMs=0;showController() } }
@@ -210,9 +209,9 @@ class PlayerLayoutDeviceTest {
                 assertEquals("Right visible button aligns with track end",xy[0]+progress.width-progress.paddingRight-thumb.toFloat(),rightControl.right-inset,2f)
                 assertTrue("Extra actions belong above the native timeline", actions.bottom < xy[1])
                 val settings = player.findViewById<View>(androidx.media3.ui.R.id.exo_settings)
-                assertTrue("Native settings must remain reachable", settings.isShown)
-                settings.performClick()
+                assertFalse("Duplicate settings are hidden", settings.isShown)
             }
+            ui.onNodeWithContentDescription("更多播放选项").performClick()
             ui.onNodeWithTag("playbackOptions").assertIsDisplayed()
             ui.onNodeWithTag("speed:1.5").performClick()
             ui.runOnIdle { assertEquals(1.5f,view(ui.activity.window.decorView)!!.player!!.playbackParameters.speed) }
@@ -227,7 +226,7 @@ class PlayerLayoutDeviceTest {
 
             assertEquals(created,PlaybackMetrics.created)
             val windowsBefore=if(android.os.Build.VERSION.SDK_INT>=29) android.view.inspector.WindowInspector.getGlobalWindowViews().size else 0
-            ui.onNodeWithText("选集").performClick()
+            ui.onNodeWithText("全部选集").performClick()
             ui.onNodeWithTag("fullscreenEpisodePanel").assertIsDisplayed()
             val panel=ui.onNodeWithTag("fullscreenEpisodePanel").getUnclippedBoundsInRoot()
             val surface=ui.onNodeWithTag("playbackSurface").getUnclippedBoundsInRoot()
@@ -263,7 +262,7 @@ class PlayerLayoutDeviceTest {
                     android.view.inspector.WindowInspector.getGlobalWindowViews().size==windowsBefore
                 }
                 ui.runOnIdle { view(ui.activity.window.decorView)!!.apply { controllerShowTimeoutMs=0;showController() } }
-                ui.onNodeWithText("选集").performClick()
+                ui.onNodeWithText("全部选集").performClick()
                 ui.onNodeWithTag("fullscreenEpisodePanel").assertIsDisplayed()
             }
             assertEquals("Opening the glass panel must not recreate playback",created,PlaybackMetrics.created)
@@ -289,7 +288,7 @@ class PlayerLayoutDeviceTest {
                 ui.onAllNodesWithContentDescription("上一集").fetchSemanticsNodes().isNotEmpty()
             }
             ui.onNodeWithTag("fullscreenTitle").assertTextEquals("第500集 · 星河漫游").assertIsDisplayed()
-            ui.onNodeWithText("选集").performClick()
+            ui.onNodeWithText("全部选集").performClick()
             ui.onNodeWithText("第500集").assertIsDisplayed()
             ui.onNodeWithContentDescription("关闭").performClick()
             ui.runOnIdle { view(ui.activity.window.decorView)!!.apply { controllerShowTimeoutMs=0;showController() } }

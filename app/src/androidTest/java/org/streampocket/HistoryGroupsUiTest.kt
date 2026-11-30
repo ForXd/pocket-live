@@ -47,7 +47,11 @@ class HistoryGroupsUiTest {
         ui.onNodeWithText("删除").performClick();ui.runOnIdle { assertEquals(listOf(b),records.value) }
         ui.onNodeWithTag("historyGroups").performScrollToIndex(0)
         ui.onNodeWithContentDescription("筛选历史").performClick()
-        ui.onNodeWithText("清空历史").performClick();ui.onNodeWithText("清空").performClick()
+        ui.onNodeWithTag("historyPeriod:"+HistoryPeriod.entries.last().name).performClick()
+        ui.onNodeWithContentDescription("关闭").performClick()
+        ui.onNodeWithText("剧目b").assertIsDisplayed()
+        ui.onNodeWithContentDescription("管理观看历史").performClick()
+        ui.onNodeWithText("清空全部观看历史").performClick();ui.onNodeWithText("清空").performClick()
         ui.onNodeWithText("还没有观看记录").assertExists()
         instrument.sendStatus(0,android.os.Bundle().apply { putString("history_ui_result","grouped latest continue;delete one group;clear passed;Compose swipe gesture and explicit delete tap") })
     }

@@ -106,7 +106,7 @@ class CollectionDeviceTest {
             capture("03-player")
             ui.onNodeWithTag("fullscreenToggle").performClick()
             ui.runOnIdle { nativeView(ui.activity.window.decorView)!!.apply { controllerShowTimeoutMs=0;showController() } }
-            ui.onNodeWithText("选集").performClick()
+            ui.onNodeWithText("全部选集").performClick()
             val before=model.state.value.playback!!.sessionId
             ui.onNodeWithTag("season:2:").performClick()
             ui.waitUntil(10000) { ui.onAllNodesWithTag("playbackEpisodes").fetchSemanticsNodes().isNotEmpty() }

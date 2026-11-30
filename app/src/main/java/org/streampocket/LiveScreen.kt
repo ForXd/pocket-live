@@ -2,7 +2,9 @@
 package org.streampocket
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -23,9 +25,9 @@ import androidx.compose.ui.unit.dp
     val groups=remember(s.liveChannels) { s.liveChannels.map { it.typeName }.filter { it.isNotBlank() }.distinct() }
     if(picker) HandleOnlySheet(onDismissRequest={picker=false}) {
         SheetSystemBars()
-        LazyColumn(contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=20.dp,bottom=20.dp)) {
+        LazyColumn(Modifier.selectableGroup(),contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=20.dp,bottom=20.dp)) {
             item { Row(verticalAlignment=Alignment.CenterVertically) { Text("直播来源",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);PocketClose { picker=false } } }
-            items(sources,key={it.key}) { source -> ListItem(colors=ListItemDefaults.colors(containerColor=androidx.compose.ui.graphics.Color.Transparent),headlineContent={Text(source.name)},leadingContent={RadioButton(source.key==s.liveSourceKey,onClick=null)},modifier=Modifier.clickable { model.loadLive(source.key);picker=false }.testTag("liveSource:${source.key}")) }
+            items(sources,key={it.key}) { source -> ListItem(colors=ListItemDefaults.colors(containerColor=androidx.compose.ui.graphics.Color.Transparent),headlineContent={Text(source.name)},leadingContent={RadioButton(source.key==s.liveSourceKey,onClick=null)},modifier=Modifier.selectable(selected=source.key==s.liveSourceKey,role=Role.RadioButton,onClick={ model.loadLive(source.key);picker=false }).testTag("liveSource:${source.key}")) }
         }
     }
     Column(Modifier.fillMaxWidth()) {
@@ -44,7 +46,7 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-@Composable internal fun LiveScreen(s:UiState,model:AppModel,query:String,group:String,subscriptions:()->Unit) {
+@Composable internal fun LiveScreen(s:UiState,model:AppModel,query:String,group:String,subscriptions:()->Unit,reset:()->Unit,searchAll:(String)->Unit) {
     val sources=remember(s.saved.subscriptions,s.saved.disabled) { s.saved.enabledSources(SourceKind.LIVE) }
     val list=rememberLazyListState()
     val channels=remember(s.liveChannels,query,group) { s.liveChannels.filter { (group.isEmpty() || it.typeName==group) && (query.isBlank() || it.title.contains(query,true) || it.typeName.contains(query,true)) } }
@@ -56,7 +58,13 @@ import androidx.compose.ui.unit.dp
         LazyColumn(state=list,modifier=Modifier.fillMaxSize().testTag("liveChannels"),contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=20.dp,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             if(sources.isEmpty()) item { EmptyPanel("还没有直播来源","添加或启用 IPTV / M3U 订阅后即可观看。",R.drawable.ic_library);GlassTextButton(onClick=subscriptions,modifier=Modifier.fillMaxWidth()) { Text("管理订阅") } }
             s.liveError?.let { error -> item { Text(error,color=MaterialTheme.colorScheme.error);GlassTextButton(onClick={model.loadLive(refresh=true)}) { Text("重试") } } }
-            if(sources.isNotEmpty() && !s.liveLoading && s.liveError==null && channels.isEmpty()) item { Text(if(query.isNotBlank() || group.isNotEmpty()) "没有匹配频道" else "此来源没有可用频道",color=MaterialTheme.colorScheme.onSurfaceVariant) }
+            if(sources.isNotEmpty() && !s.liveLoading && s.liveError==null && channels.isEmpty()) item {
+                Column {
+                    Text(if(query.isNotBlank() || group.isNotEmpty()) "没有匹配频道" else "此来源没有可用频道",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(query.isNotBlank() || group.isNotEmpty()) GlassTextButton(onClick=reset) { Text("查看全部频道") }
+                    if(query.isNotBlank()) GlassButton(onClick={searchAll(query)}) { Text("搜索全部内容") }
+                }
+            }
             if(channels.isNotEmpty()) item { Row(verticalAlignment=Alignment.CenterVertically) { Text("频道",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);Text("${channels.size} 个",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) } }
             items(channels,key={it.source.key+":"+it.id}) { channel -> ContentCard(onClick={model.playLive(channel)},containerColor=MaterialTheme.colorScheme.surface,modifier=Modifier.fillMaxWidth().testTag("liveChannel:${channel.title}")) {
                 Row(Modifier.padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically) {

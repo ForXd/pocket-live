@@ -211,7 +211,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
     fun enterPip() {
         optionsOpen=false
         playerView?.cancelGestures()
-        if(!supportsPip) { error="设备不支持画中画";return }
+        if(!supportsPip) { android.widget.Toast.makeText(activity,"设备不支持画中画",android.widget.Toast.LENGTH_SHORT).show();return }
         try {
             if(!activity.enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().apply {
                 val view=playerView
@@ -221,8 +221,8 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                 if(view?.videoSurfaceView?.getGlobalVisibleRect(bounds)==true) setSourceRectHint(bounds)
                 // Home backgrounds playback. PiP is explicitly requested by the player button.
                 if (android.os.Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(false)
-            }.build())) error="设备当前不允许画中画"
-        } catch(_:IllegalStateException) { error="设备当前不允许画中画" }
+            }.build())) android.widget.Toast.makeText(activity,"设备当前不允许画中画",android.widget.Toast.LENGTH_SHORT).show()
+        } catch(_:IllegalStateException) { android.widget.Toast.makeText(activity,"设备当前不允许画中画",android.widget.Toast.LENGTH_SHORT).show() }
     }
     val density = LocalDensity.current
     val quickWidth = if(supportsPip) IconTarget * 2 + ActionGap else IconTarget
@@ -243,7 +243,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                         PocketClose({optionsOpen=false})
                     }
                     Column(Modifier.weight(1f,false).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                        PlaybackTrackSettings(playerView?.player) { speed -> playerView?.chooseSpeed(speed) }
+                        PlaybackTrackSettings(playerView?.player,isLive || playerView?.player?.isCurrentMediaItemLive==true) { speed -> playerView?.chooseSpeed(speed) }
                         var showGestures by remember { mutableStateOf(false) }
                         GlassTextButton(onClick={showGestures=!showGestures}) { Text(if(showGestures) "收起手势说明" else "全屏手势说明") }
                         if(showGestures) Text(fullscreenGestureHelp(isLive || playerView?.player?.isCurrentMediaItemLive==true),
@@ -300,7 +300,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                         val largeText = density.fontScale > 1.3f
                         FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                             if(canStep) PlaybackStep("上一集",previous!=null,stepPrevious,if(largeText) Modifier else Modifier.weight(1f))
-                            PlaybackStep("选集",true,openEpisodes,if(largeText || !canStep) Modifier else Modifier.weight(1f))
+                            PlaybackStep("全部选集",true,openEpisodes,if(largeText || !canStep) Modifier else Modifier.weight(1f))
                             if(canStep) PlaybackStep("下一集",next!=null,stepNext,if(largeText) Modifier else Modifier.weight(1f))
                         }
                     }
@@ -309,7 +309,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                         val index=remember(line,playback.episode.url) { line.episodes.indexOfFirst { it.url==playback.episode.url }.coerceAtLeast(0) }
                         val list=androidx.compose.foundation.lazy.rememberLazyListState(index)
                         LaunchedEffect(line,index) { list.scrollToItem(index) }
-                        Text("本线路选集",style=MaterialTheme.typography.titleMedium)
+                        Text("快速选集",style=MaterialTheme.typography.titleMedium)
                         LazyRow(state=list,horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.testTag("inlineEpisodeStrip")) {
                             items(line.episodes.size) { n ->
                                 val episode=line.episodes[n]
@@ -388,7 +388,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                     it.setControlGeometry(full && !pip, horizontalInset,
                         with(density) { when { pip || separateActions -> 0; full -> if(supportsPip) (IconTarget + ActionGap).roundToPx() else 0; else -> (PageGutter + quickWidth + ActionGap).roundToPx() } })
                     it.setFullscreenControlShading(showFullscreenHeader,full && !pip && controlsVisible && !episodesOpen)
-                    it.findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.setOnClickListener { openOptions() }
+                    it.findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.visibility = android.view.View.GONE
                     playerView=it;it.useController=!pip
                 },
                 onReset=null,onRelease={it.cancelGestures();controller.detach(it);if(playerView===it) playerView=null},

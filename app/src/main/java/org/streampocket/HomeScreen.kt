@@ -68,7 +68,7 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-@Composable fun SearchResultsScreen(s:UiState,model:AppModel,query:String,compact:Boolean,back:()->Unit,subscriptions:()->Unit,onTop:()->Unit={},trialVisible:Boolean=true) {
+@Composable fun SearchResultsScreen(s:UiState,model:AppModel,query:String,compact:Boolean,back:()->Unit,subscriptions:()->Unit,addSubscription:()->Unit=subscriptions,onTop:()->Unit={},trialVisible:Boolean=true) {
     var category by rememberSaveable(query) { mutableStateOf(Genre.ALL) }
 
     var showOthers by rememberSaveable(query) { mutableStateOf(false) }
@@ -100,7 +100,7 @@ import androidx.compose.ui.unit.dp
                     GlassIconButton(onClick={sortMenu=true},modifier=Modifier.testTag("searchSort")) {
                         Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_sort),"排序：${s.searchOrder.label}")
                     }
-                    GlassMenu(expanded=sortMenu,onDismissRequest={sortMenu=false}) {
+                    GlassMenu(title="排序",expanded=sortMenu,onDismissRequest={sortMenu=false}) {
                         SearchOrder.entries.forEach { order -> DropdownMenuItem(text={Text(order.label)},
                             onClick={model.sortSearch(order);sortMenu=false},trailingIcon={if(order==s.searchOrder) Text("已选")}) }
                     }
@@ -148,7 +148,12 @@ import androidx.compose.ui.unit.dp
                 }
                 if(compact) { Text(title);if(unavailable || stopped) Text(hint,style=MaterialTheme.typography.bodySmall) } else EmptyPanel(title,hint,R.drawable.ic_search)
                 if(unavailable || stopped) GlassTextButton(onClick={model.search(query)}) { Text("重新搜索") }
-                GlassButton(shape=MaterialTheme.shapes.medium,onClick=subscriptions) { Text("管理订阅") }
+                when {
+                    s.total==0 && s.saved.subscriptions.isEmpty() -> GlassButton(onClick=addSubscription) { Text("添加订阅") }
+                    s.total==0 -> GlassButton(onClick=subscriptions) { Text("启用来源") }
+                    s.results.isNotEmpty() -> GlassButton(onClick={category=Genre.ALL;showOthers=true}) { Text("重置筛选") }
+                    !unavailable && !stopped -> GlassTextButton(onClick=back) { Text("更换关键词") }
+                }
             }
         }
         if(!waitingForResults) items(groups,key={VideoGroups.familyKey(it.first())}) { group ->
@@ -240,7 +245,10 @@ import androidx.compose.ui.unit.dp
                     { choice -> if(!model.playVerifiedSource(choice)) anchor.open(choice) { model.open(choice) } },
                     rowInset=0.dp,searchResults=true,allowUncheckedDetails=probeLimitReached,freshSearchTrials=state.freshSearchTrials,
                     playbackLabel={ choice -> val key=choice.probeKey()
-                        state.probeEpisodes[key]?.let { listOfNotNull(state.probeLines[key],it.name).distinct().joinToString(" · ") } })
+                        state.probeEpisodes[key]?.let { episode ->
+                            val record = state.saved.history.find { it.playback.video.probeKey() == key && it.playback.episode.url == episode.url }?.playback
+                            episodeAction(choice, episode, record)
+                        } })
                 val failed = options.count { state.probes[it.probeKey()]==ProbeStatus.FAILED }
                 // The search may still be waiting for other providers after all visible trials finish.
                 if(failed>0 && !probeLimitReached && (!running || playable+failed==options.size)) {

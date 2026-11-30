@@ -86,7 +86,7 @@ class LiveDeviceTest {
             ui.waitUntil(5000) { ui.activity.window.decorView.width>ui.activity.window.decorView.height }
             revealControl("退出全屏")
             ui.onNodeWithTag("fullscreenTitle").assertTextEquals("新闻频道").assertIsDisplayed()
-            ui.onNodeWithText("选集").assertDoesNotExist()
+            ui.onNodeWithText("全部选集").assertDoesNotExist()
             ui.onNodeWithContentDescription("退出全屏").performClick()
             ui.onNodeWithContentDescription("返回频道").performClick()
             ui.waitUntil(15000) { model.state.value.playback==null && PlaybackMetrics.created==PlaybackMetrics.released && PlaybackMetrics.samplers==0 && MediaCallOwner.active.get()==0 }

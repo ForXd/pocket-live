@@ -71,12 +71,12 @@ import androidx.compose.ui.unit.dp
         Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=rowInset,vertical=8.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                Text(video.source.name,style=MaterialTheme.typography.bodyMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                if (searchResults && playbackLabel != null) Text(playbackLabel, style=MaterialTheme.typography.titleSmall)
+                Text(video.source.name,style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                 if(searchResults) {
-                    // Reserve one metadata line across checking, ready and failed states.
-                    val info=listOfNotNull(qualityText,label.takeIf { it.isNotEmpty() }).joinToString(" · ")
+                    val info = listOfNotNull(qualityText, video.subtitle.takeIf { it.isNotBlank() && !SearchRules.qualityOnly.matches(it) }).joinToString(" · ")
                     Text(info,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines=1,overflow=TextOverflow.Ellipsis,modifier=if(resolution!=null) Modifier.testTag("probeResolution:${video.id}") else Modifier)
+                        modifier=if(resolution!=null) Modifier.testTag("probeResolution:${video.id}") else Modifier)
                 } else {
                     if(resolution!=null) Text("实测 · $resolution",style=MaterialTheme.typography.labelSmall,
                         color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.testTag("probeResolution:${video.id}"))

@@ -419,7 +419,7 @@ class PlaybackGestureDeviceTest {
             holdSpeed(true)
             ui.onNodeWithTag("lockedSpeed").assertIsDisplayed()
             instrument.runOnMainSync { playerView().showController() }
-            ui.onNodeWithText("选集").performClick()
+            ui.onNodeWithText("全部选集").performClick()
             ui.onNodeWithContentDescription("关闭").performClick()
             ui.onNodeWithTag("lockedSpeed").assertIsDisplayed().performClick()
             instrument.runOnMainSync {
@@ -544,7 +544,7 @@ class PlaybackGestureDeviceTest {
             stage("native-timebar-passed")
             instrument.runOnMainSync { playerView().showController() }
             stage("opening-episode-panel")
-            ui.onNodeWithText("选集").performClick()
+            ui.onNodeWithText("全部选集").performClick()
             ui.onNode(hasText("第1集") and isSelected()).assertExists();capture("episodes")
             ui.onNodeWithText("第2集").performClick()
             stage("episode-2-selected")
@@ -563,7 +563,7 @@ class PlaybackGestureDeviceTest {
                 stage("controls-scope-accessibility-click-not-cross-session-touch")
             } else tap(false)
             waitFor { playerView().isControllerFullyVisible }
-            ui.onNodeWithContentDescription("上一集").assertIsEnabled();ui.onNodeWithText("选集").performClick()
+            ui.onNodeWithContentDescription("上一集").assertIsEnabled();ui.onNodeWithText("全部选集").performClick()
             ui.onNode(hasText("第2集") and isSelected()).assertExists();stage("episode-2-highlight-and-fullscreen-passed")
             ui.onNodeWithTag("playbackEpisodeRanges").performScrollToIndex(9)
             ui.onNodeWithTag("playbackRange:9").performClick()
@@ -572,7 +572,7 @@ class PlaybackGestureDeviceTest {
             waitFor { model.state.value.playback?.episode?.name=="第500集" && readyFor(model.state.value.playback) }
             instrument.runOnMainSync { playerView().player!!.pause();playerView().controllerShowTimeoutMs=0;playerView().showController() }
             ui.onNodeWithContentDescription("下一集").assertIsNotEnabled()
-            ui.onNodeWithText("选集").performClick()
+            ui.onNodeWithText("全部选集").performClick()
             ui.onNode(hasText("第500集") and isSelected()).assertIsDisplayed();capture("last-episode")
             stage("lazy-scroll-last-disabled-current-auto-position-passed")
             waitFor { android.view.inspector.WindowInspector.getGlobalWindowViews().any { it !== ui.activity.window.decorView && it.hasWindowFocus() } }

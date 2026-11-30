@@ -54,7 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable fun DiscoverScreen(s:UiState,model:AppModel,addSource:()->Unit,searchTitle:(String)->Unit,
     recommendations:MutableState<Boolean> = rememberSaveable { mutableStateOf(true) },catalogQuery:String=s.catalogQuery,liveTab:MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },liveQuery:String="",onTop:()->Unit={},
-    onOpenSearch:()->Unit={},showHeader:Boolean=true,trialVisible:Boolean=true) {
+    manageSources:()->Unit=addSource,clearLiveSearch:()->Unit={},onOpenSearch:()->Unit={},showHeader:Boolean=true,trialVisible:Boolean=true) {
     val sources = remember(s.saved.subscriptions, s.saved.disabled) { s.saved.enabledSources(SourceKind.VOD) }
     val recommendationFilters=rememberSaveable { mutableStateOf(false) }
     var recommendationSort by rememberSaveable { mutableStateOf(DiscoverySort.DEFAULT) }
@@ -98,7 +98,11 @@ import androidx.compose.ui.text.style.TextOverflow
                 PocketClose { picker=null }
             } }
             if(picker=="source") {
-                item { Text("不选即搜索所有来源",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+                item {
+                    ListItem(headlineContent={Text("全部来源")}, leadingContent={Checkbox(draftSources.isEmpty(),onCheckedChange=null)},
+                        colors=ListItemDefaults.colors(containerColor=androidx.compose.ui.graphics.Color.Transparent),
+                        modifier=Modifier.toggleable(draftSources.isEmpty(),role=androidx.compose.ui.semantics.Role.Checkbox) { draftSources=emptyList() })
+                }
                 items(sources,key={it.key}) { source ->
                     ListItem(colors=ListItemDefaults.colors(containerColor=androidx.compose.ui.graphics.Color.Transparent),headlineContent={Text(source.name)},leadingContent={Checkbox(checked=source.key in draftSources,onCheckedChange=null)},
                         modifier=Modifier.fillMaxWidth().toggleable(value=source.key in draftSources,role=androidx.compose.ui.semantics.Role.Checkbox) {
@@ -208,8 +212,8 @@ import androidx.compose.ui.text.style.TextOverflow
         val pageContent:@Composable (Int)->Unit = { page ->
             when(page) {
                 0 -> RecommendationList(s,model,searchTitle,recommendationSort,{recommendationSort=it},revealTop,recommendationFilters)
-                2 -> LiveScreen(s,model,liveQuery,liveGroup,addSource)
-                else -> CatalogList(s,model,sources,catalogVideos,catalogState,addSource,::openPicker,{catalogSort=DiscoverySort.DEFAULT},revealTop)
+                2 -> LiveScreen(s,model,liveQuery,liveGroup,manageSources,{liveGroup="";clearLiveSearch()},searchTitle)
+                else -> CatalogList(s,model,sources,catalogVideos,catalogState,addSource,manageSources,searchTitle,::openPicker,{catalogSort=DiscoverySort.DEFAULT},revealTop)
             }
         }
         if(showHeader) HorizontalPager(state=pager,modifier=Modifier.fillMaxSize().testTag("discoveryPages"),pageContent={ pageContent(it) })
@@ -255,7 +259,7 @@ import androidx.compose.ui.text.style.TextOverflow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun CatalogList(s:UiState,model:AppModel,sources:List<Source>,catalogVideos:List<Video>,
-    catalogState:LazyStaggeredGridState,addSource:()->Unit,openPicker:(String)->Unit,resetSort:()->Unit,onTop:()->Unit) {
+    catalogState:LazyStaggeredGridState,addSource:()->Unit,manageSources:()->Unit,searchAll:(String)->Unit,openPicker:(String)->Unit,resetSort:()->Unit,onTop:()->Unit) {
     val scope=rememberCoroutineScope()
     val showTop by remember { derivedStateOf { catalogState.firstVisibleItemIndex>2 } }
     var refreshing by remember { mutableStateOf(false) }
@@ -267,7 +271,8 @@ import androidx.compose.ui.text.style.TextOverflow
             if(sources.isEmpty()) item(span=StaggeredGridItemSpan.FullLine) {
                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     EmptyPanel("从你的订阅开始","添加点播来源即可浏览分类。",R.drawable.ic_library)
-                    GlassButton(shape=MaterialTheme.shapes.medium,onClick=addSource) { Text("添加订阅") }
+                    val hasDisabled=s.saved.subscriptions.any { sub -> sub.sources.any { it.kind==SourceKind.VOD } }
+                    GlassButton(onClick=if(hasDisabled) manageSources else addSource) { Text(if(hasDisabled) "启用来源" else "添加订阅") }
                 }
             }
             if(s.catalogSource!=null) {
@@ -276,6 +281,7 @@ import androidx.compose.ui.text.style.TextOverflow
                         Text(if(s.catalogMore) "还没有找到匹配影片" else "当前片库未找到匹配影片",style=MaterialTheme.typography.titleMedium)
                         Text(if(s.catalogMore) "已查找 ${s.catalogScanned} 页，可继续查找。" else if(sources.size>1) "可切换题材或片库；部分来源不提供题材信息。" else "可更换题材；部分来源不提供题材信息。",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         GlassTextButton(onClick={openPicker("genre")}) { Text("更换题材") }
+                        if(s.catalogQuery.isNotBlank()) GlassButton(onClick={searchAll(s.catalogQuery)}) { Text("搜索全部内容") }
                     }
                 }
                 if(catalogVideos.isNotEmpty()) item(span=StaggeredGridItemSpan.FullLine) { Text("全部作品",style=MaterialTheme.typography.titleLarge) }
@@ -350,7 +356,7 @@ import androidx.compose.ui.text.style.TextOverflow
                 item { Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     listOf("tv" to "剧集","movie" to "电影").forEach { (type,label) -> ContentFilterChip(selected=draftType==type,onClick={if(draftType!=type) { draftType=type;draftTag="热门" }},modifier=Modifier.testTag("recommendType:$type"),label={Text(label)}) }
                     Spacer(Modifier.weight(1f))
-                    GlassIconButton(onClick={refresh();categoryPicker.value=false},modifier=Modifier.size(48.dp)) { Icon(Icons.Default.Refresh,"刷新推荐") }
+
                 } }
                 item { Text("排序",Modifier.padding(top=8.dp),style=MaterialTheme.typography.titleSmall) }
                 item { FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -381,12 +387,17 @@ import androidx.compose.ui.text.style.TextOverflow
         if(!s.recommendLoading && s.recommendError==null && s.recommendations.isEmpty()) item(span=StaggeredGridItemSpan.FullLine) { Text("当前分类暂无推荐，请切换分类。") }
         videos.firstOrNull()?.let { featured ->
             item(key=featured.id,span=StaggeredGridItemSpan.FullLine,contentType="featured") {
-                FeaturedRecommendation(featured,model) { model.openRecommendation(featured) }
+                BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+                    val availableHeight = windowSizeDp().height
+                    val width = if (maxWidth >= 760.dp) minOf(maxWidth, availableHeight * .82f) else maxWidth
+                    Box(Modifier.width(width)) { FeaturedRecommendation(featured,model) { model.openRecommendation(featured) } }
+                }
             }
-            if(videos.size>1) item(key="recommend-heading",span=StaggeredGridItemSpan.FullLine) {
+            item(key="recommend-heading",span=StaggeredGridItemSpan.FullLine) {
                 Row(Modifier.fillMaxWidth().padding(top=12.dp,bottom=4.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text("为你推荐",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
                     Text(s.recommendTag,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    GlassIconButton(onClick=::refresh,enabled=!s.recommendLoading) { Icon(Icons.Default.Refresh,"刷新推荐") }
                 }
             }
         }
@@ -452,7 +463,7 @@ import androidx.compose.ui.text.style.TextOverflow
         Box {
             if(compact) GlassIconButton(onClick={expanded=true},modifier=Modifier.size(48.dp).testTag("discoverySort")) { Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_sort),"排序：${selected.label}") }
             else GlassTextButton(onClick={expanded=true},modifier=Modifier.heightIn(min=48.dp).testTag("discoverySort")) { Text("排序：${selected.label}");Icon(Icons.Default.ArrowDropDown,null) }
-            GlassMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+            GlassMenu(title="排序",expanded=expanded,onDismissRequest={expanded=false}) {
                 DiscoverySort.entries.forEach { option ->
                     DropdownMenuItem(text={Text(option.label)},onClick={onSelect(option);expanded=false},
                         enabled=option!=DiscoverySort.UPDATED || !recommendation,

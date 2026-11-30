@@ -181,8 +181,11 @@ internal enum class GlassPlacement { SIDE, BOTTOM }
     }
 }
 
-@Composable internal fun GlassMenu(expanded:Boolean,onDismissRequest:()->Unit,content:@Composable ColumnScope.()->Unit) {
+@Composable internal fun GlassMenu(expanded:Boolean,onDismissRequest:()->Unit,title:String="选项",content:@Composable ColumnScope.()->Unit) {
     if(expanded) FrostedDialog(onDismissRequest) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp),content=content)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
+            SheetHeading(title, onDismissRequest)
+            content()
+        }
     }
 }

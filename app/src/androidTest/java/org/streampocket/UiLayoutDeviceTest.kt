@@ -194,7 +194,7 @@ class UiLayoutDeviceTest {
                 val frames=PlaybackMetrics.frames
                 ui.onNodeWithTag("liveChannel:山海综合").performClick()
                 ui.waitUntil(20000) { PlaybackMetrics.frames>frames }
-                ui.onNodeWithText("选集").assertDoesNotExist()
+                ui.onNodeWithText("全部选集").assertDoesNotExist()
                 ui.onNodeWithText("上一集").assertDoesNotExist()
                 ui.onNodeWithText("下一集").assertDoesNotExist()
                 ui.onNodeWithText("重试选集").assertDoesNotExist()
@@ -229,7 +229,14 @@ class UiLayoutDeviceTest {
                 ui.waitUntil(10000) { !model.state.value.searching && model.state.value.results.size==2 }
                 capture("design-search")
                 ui.onNodeWithText("星河漫游").performClick()
+                val resumeAction=ui.onNodeWithText("继续第3集",useUnmergedTree=true)
+                ui.waitUntil(15000) { model.state.value.probeEpisodes[video.probeKey()]?.name=="第3集" }
+                resumeAction.assertIsDisplayed()
                 capture("design-search-expanded")
+                ui.onNodeWithTag("sourceChoice:${source.key}:1").performClick()
+                ui.waitUntil(10000) { model.state.value.playback?.episode?.name=="第3集" }
+                assertTrue(model.state.value.playback!!.position>=72000)
+                ui.onNodeWithContentDescription("返回列表").performClick()
                 ui.onNodeWithTag("searchPoster:1").performClick()
                 ui.waitUntil(10000) { model.state.value.detail!=null }
                 capture("design-detail")
@@ -287,9 +294,10 @@ class UiLayoutDeviceTest {
                 ui.onNodeWithTag("nav:2").performClick()
                 ui.onNodeWithContentDescription("筛选历史").performClick()
                 capture("sheet-history-filter")
-                ui.onNodeWithText("清空历史").performClick()
+                ui.onNodeWithContentDescription("关闭").performClick()
+                ui.onNodeWithContentDescription("管理观看历史").performClick()
+                ui.onNodeWithText("清空全部观看历史").performClick()
                 capture("sheet-history-clear")
-                instrument.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 instrument.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 ui.onNodeWithTag("nav:1").performClick()
                 ui.onNodeWithContentDescription("添加订阅").performClick()
@@ -499,7 +507,7 @@ class UiLayoutDeviceTest {
             ui.onNodeWithTag("searchInput").assertIsNotDisplayed()
             capture("08-aligned-grid")
             grid.performScrollToIndex(0)
-            ui.onNodeWithTag("recommendCategoryPicker").performClick()
+            ui.onNodeWithTag("recommendationGrid").performScrollToNode(hasContentDescription("刷新推荐"))
             ui.onNodeWithContentDescription("刷新推荐").assertHeightIsAtLeast(48.dp).performClick()
             ui.waitUntil(10000) { !model.state.value.recommendLoading }
             ui.onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))

@@ -145,6 +145,10 @@ class MainActivity : ComponentActivity() {
     var exportOpen by rememberSaveable { mutableStateOf(false) }
     var addingSubscription by remember { mutableStateOf(false) }
     var jsonDialog by remember { mutableStateOf(false) }
+    var showLink by remember { mutableStateOf(false) }
+    var rulesFromNetwork by rememberSaveable { mutableStateOf(false) }
+    var returnToImport by rememberSaveable { mutableStateOf(false) }
+    var newSubscription by remember { mutableStateOf<String?>(null) }
     var jsonText by remember { mutableStateOf("") }
     var fileTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     val jsonPicker=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
@@ -158,17 +162,17 @@ class MainActivity : ComponentActivity() {
     fun chooseJson(existing:Subscription?=null) {
         fileTargetId=existing?.id
         try { jsonPicker.launch(arrayOf("*/*")) }
-        catch(_:android.content.ActivityNotFoundException) { fileTargetId=null;model.message("未找到文件选择器，可使用粘贴 JSON") }
+        catch(_:android.content.ActivityNotFoundException) { fileTargetId=null;model.reportImportError("未找到文件选择器，可使用粘贴 JSON",existing) }
     }
-    if(jsonDialog) GlassAlertDialog(dismissOnOutside=false,onDismissRequest={model.cancelImport("new");jsonDialog=false;jsonText=""},title={Text("粘贴 JSON")},text={
+    if(addingSubscription && jsonDialog) GlassAlertDialog(dismissOnOutside=false,onDismissRequest={model.cancelImport("new");jsonDialog=false;model.clearImportFeedback()},title={Text("粘贴 JSON")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("粘贴订阅配置，支持与链接导入相同的格式。最多 2 MiB。")
-            OutlinedTextField(shape=MaterialTheme.shapes.medium,value=jsonText,onValueChange={ if(it.length<=JsonData.LIMIT) jsonText=it else model.message("JSON 内容超过 2 MiB 上限") },
+            OutlinedTextField(shape=MaterialTheme.shapes.medium,value=jsonText,onValueChange={ if(it.length<=JsonData.LIMIT) jsonText=it else model.reportImportError("JSON 内容超过 2 MiB 上限") },
                 modifier=Modifier.fillMaxWidth().heightIn(max=280.dp).testTag("subscriptionJsonInput"),label={Text("JSON 内容")},minLines=5,maxLines=10,enabled="new" !in s.importing)
-            if("new" in s.importing) LoadingStatus("正在导入…") else s.message?.let { Text(it,style=MaterialTheme.typography.bodySmall) }
+            if("new" in s.importing) LoadingStatus("正在导入…") else s.importError?.let { Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall) }
         }
-    },confirmButton={GlassTextButton(enabled=jsonText.isNotBlank() && "new" !in s.importing,onClick={model.message(null);model.importJson(jsonText,onImported={jsonDialog=false;jsonText=""})}) { Text("导入") }},
-        dismissButton={GlassTextButton(onClick={model.cancelImport("new");jsonDialog=false;jsonText=""}) { Text("取消") }})
+    },confirmButton={GlassTextButton(enabled=jsonText.isNotBlank() && "new" !in s.importing,onClick={model.message(null);model.importJson(jsonText)}) { Text("导入") }},
+        dismissButton={GlassTextButton(onClick={model.cancelImport("new");jsonDialog=false;model.clearImportFeedback()}) { Text("取消") }})
     var deleteSubscriptionId by rememberSaveable { mutableStateOf<String?>(null) }
     var subscriptionId by rememberSaveable { mutableStateOf<String?>(null) }
     val activeSubscription = remember(subscriptionId, s.saved.subscriptions) {
@@ -189,11 +193,45 @@ class MainActivity : ComponentActivity() {
     var ruleSource by remember { mutableStateOf<Source?>(null) }
     var ruleText by remember { mutableStateOf("") }
     LaunchedEffect(tab,s.saved,s.playback?.sessionId) { if(tab == 3 && s.playback == null) model.refreshStorage() }
-    LaunchedEffect(s.saved.subscriptions) {
-        if(url.isNotBlank() && s.saved.subscriptions.any { it.url == validUrl(url, true) }) { url = "";addingSubscription=false }
+    LaunchedEffect(s.addedSubscriptionId) {
+        s.addedSubscriptionId?.let { added ->
+            newSubscription=added
+            url=""; jsonText=""; showLink=false; addingSubscription=false; jsonDialog=false
+            openSubscriptions()
+            val index=s.saved.subscriptions.indexOfFirst { it.id==added }
+            if(index>=0) subscriptionListState.scrollToItem(index+2)
+            model.clearImportFeedback()
+        }
+    }
+    fun openAddSubscription() {
+        openSubscriptions()
+        model.clearImportFeedback()
+        addingSubscription=true
+    }
+    fun closeImport() {
+        model.cancelImport("new")
+        model.clearImportFeedback()
+        showLink=false
+        addingSubscription=false
+    }
+    fun backFromSettings() {
+        if(settingsPage==SettingsPage.RULES && rulesFromNetwork) {
+            rulesFromNetwork=false
+            settingsPage=SettingsPage.NETWORK
+        } else if(returnToImport) {
+            returnToImport=false
+            settingsPage=null
+            openAddSubscription()
+        } else settingsPage=null
     }
     val snack = remember { SnackbarHostState() }
-    LaunchedEffect(s.message) { s.message?.let { snack.showSnackbar(it); model.message(null) } }
+    LaunchedEffect(s.message,addingSubscription) {
+        s.message?.let { message ->
+            if(addingSubscription && message==s.importError) return@let
+            snack.showSnackbar(message)
+            if(model.state.value.message==message) model.message(null)
+        }
+    }
     LaunchedEffect(imeVisible) { if(imeVisible && searchOpen) resultScroll.reveal() }
     LaunchedEffect(tab) { if(tab==1) model.refreshSourceAvailability() }
     val selected = expansion.selected
@@ -224,16 +262,29 @@ class MainActivity : ComponentActivity() {
         return@CardRouteHost
     }
     if(exportOpen) SourceExportSheet(model) { exportOpen=false }
-    if(addingSubscription) HandleOnlySheet(onDismissRequest={model.cancelImport("new");addingSubscription=false}) {
+    if(addingSubscription && !jsonDialog) HandleOnlySheet(onDismissRequest=::closeImport) {
         SheetSystemBars()
                         Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                            SheetHeading("添加订阅") { model.cancelImport("new");addingSubscription=false }
-                            OutlinedTextField(url,{url=it.take(4096)},modifier=Modifier.fillMaxWidth().testTag("subscriptionInput"),label={Text("粘贴订阅链接")},singleLine=true,shape=MaterialTheme.shapes.medium,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
+                            SheetHeading("添加订阅", ::closeImport)
+                            OutlinedTextField(url,{url=it.take(4096);model.clearImportFeedback()},modifier=Modifier.fillMaxWidth().testTag("subscriptionInput"),label={Text("粘贴订阅链接")},singleLine=true,shape=MaterialTheme.shapes.medium,visualTransformation=if(showLink) androidx.compose.ui.text.input.VisualTransformation.None else MaskSubscriptionAddress,
+                                isError=s.importError!=null, keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
+                            if(url.isNotEmpty()) GlassTextButton(onClick={showLink=!showLink}) { Text(if(showLink) "隐藏链接" else "显示链接") }
+                            s.importError?.let { problem ->
+                                Text(problem, color=MaterialTheme.colorScheme.error)
+                                if(url.trim().startsWith("http://",true) && !s.saved.allowHttp) GlassTextButton(onClick={
+                                    addingSubscription=false; returnToImport=true; tab=3; settingsPage=SettingsPage.NETWORK
+                                }) { Text("前往播放与网络") }
+                            }
                             GlassButton(shape=MaterialTheme.shapes.medium,onClick={model.importSubscription(url)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=url.isNotBlank() && "new" !in s.importing) {
                                 Icon(Icons.Default.Add,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("添加订阅")
                             }
+                            if(s.importError!=null && url.trim().startsWith("http://",ignoreCase=true) && !s.saved.allowHttp) {
+                                GlassTextButton(onClick={
+                                    addingSubscription=false;showLink=false;returnToImport=true;tab=3;settingsPage=SettingsPage.NETWORK
+                                }) { Text("前往播放与网络") }
+                            }
                             GlassButton(shape=MaterialTheme.shapes.medium,onClick={chooseJson()},enabled="new" !in s.importing,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("选择 JSON 文件") }
-                            GlassTextButton(onClick={model.message(null);jsonDialog=true},enabled="new" !in s.importing,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("粘贴 JSON") }
+                            GlassTextButton(onClick={model.clearImportFeedback();jsonDialog=true},enabled="new" !in s.importing,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("粘贴 JSON") }
                             if("new" in s.importing) GlassTextButton(onClick={model.cancelImport("new")}) { Text("取消导入") }
                             Text("JSON 文件上限 2 MiB",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -244,7 +295,7 @@ class MainActivity : ComponentActivity() {
         when {
             s.detail!=null || s.detailLoading -> model.closeDetail()
             tab==1 && activeSubscription!=null -> subscriptionId=null
-            tab==3 && settingsPage!=null -> settingsPage=null
+            tab==3 && settingsPage!=null -> backFromSettings()
             tab!=0 -> tab=0
             else -> closeSearch()
         }
@@ -267,6 +318,10 @@ class MainActivity : ComponentActivity() {
                     model.browseSources(s.catalogSourceKeys,s.catalogCategory,value.trim(),genres=s.catalogGenres)
                 }
                 CollapsingHomeSearch(resultScroll) {
+                    Column {
+                    Text(when { inLive -> "当前直播源"; inCatalog -> "当前片库"; else -> "全部内容" },
+                        modifier=Modifier.padding(horizontal=PageGutter),style=MaterialTheme.typography.labelMedium,
+                        color=MaterialTheme.colorScheme.onSurfaceVariant)
                     SearchHeader(back={ motion.commit { closeSearch() } },
                         backLabel=when { inLive -> "返回直播"; inCatalog -> "返回分类"; else -> "返回推荐" }) {
                         HomeSearchBar(
@@ -303,6 +358,7 @@ class MainActivity : ComponentActivity() {
                             clearLabel=when { inLive -> "清空频道搜索"; inCatalog -> "清空分类关键词"; else -> "清除输入" },
                             allowEmpty=inCatalog || inLive,focusOnOpen=focusSearch,onFocused={focusSearch=false},
                             cancelSearch=if(searchMode && s.searching) model::cancelSearch else null)
+                    }
                     }
                 }
             }
@@ -345,13 +401,13 @@ class MainActivity : ComponentActivity() {
                     else if(loadingVideo != null) PendingDetail(loadingVideo,model) { motion.commit(model::closeDetail) }
                 }
                 if(wide && searchMode) Row(Modifier.fillMaxSize()) {
-                    Box(Modifier.weight(.38f)) { SearchResultsScreen(s,model,submittedQuery,compact,::closeSearch,::openSubscriptions) }
+                    Box(Modifier.weight(.38f)) { SearchResultsScreen(s,model,submittedQuery,compact,::clearSubmittedSearch,::openSubscriptions,addSubscription=::openAddSubscription) }
                     Box(Modifier.weight(.62f)) { detailPane() }
                 } else detailPane()
             } else when(tab) {
                 0 -> homeState.SaveableStateProvider(if(searchOpen) "search" else "recommendations") {
                     when {
-                        searchMode -> key(submittedQuery) { SearchResultsScreen(s,model,submittedQuery,compact,::closeSearch,::openSubscriptions,onTop=resultScroll::reveal,trialVisible=!inline) }
+                        searchMode -> key(submittedQuery) { SearchResultsScreen(s,model,submittedQuery,compact,::clearSubmittedSearch,::openSubscriptions,addSubscription=::openAddSubscription,onTop=resultScroll::reveal,trialVisible=!inline) }
                         searchOpen && !inLive && !inCatalog -> Box(Modifier.fillMaxSize().testTag("searchLanding")) {
                             if(query.isBlank() && s.saved.searchHistoryEnabled && s.saved.recentSearches.isNotEmpty()) {
                                 androidx.compose.foundation.lazy.LazyRow(contentPadding=PaddingValues(horizontal=PageGutter),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -362,15 +418,18 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        else -> DiscoverScreen(s,model,::openSubscriptions,::search,recommendations,catalogQuery,liveTab,liveQuery,
-                            onOpenSearch=::openSearch,showHeader=!searchOpen,trialVisible=!inline)
+                        else -> DiscoverScreen(s,model,::openAddSubscription,::search,recommendations,catalogQuery,liveTab,liveQuery,
+                            manageSources=::openSubscriptions,clearLiveSearch={liveQuery=""},onOpenSearch=::openSearch,showHeader=!searchOpen,trialVisible=!inline)
                     }
                 }
-                3 -> SettingsScreen(s,model,settingsPage,{settingsPage=it},{appearanceOpen=true},{updatesOpen=true;model.checkUpdates(force=true)},
+                3 -> SettingsScreen(s,model,settingsPage,{if(it==null) backFromSettings() else {
+                    rulesFromNetwork=settingsPage==SettingsPage.NETWORK && it==SettingsPage.RULES
+                    settingsPage=it
+                }},{appearanceOpen=true},{updatesOpen=true;model.checkUpdates(force=true)},
                     { source -> ruleSource=source;ruleText=s.saved.adRules[source.key].orEmpty().joinToString("\n") })
                 1 -> if (activeSubscription == null) {
                     SubscriptionList(s, subscriptionListState, onOpen = { subscriptionId = it.id },
-                        onAdd = { addingSubscription = true }, onExport = { exportOpen = true },
+                        onAdd = ::openAddSubscription, addedId = newSubscription, onExport = { exportOpen = true }, canShare = model.verifiedSources().isNotEmpty(),
                         onUpdate = ::updateSubscription, onCancel = model::cancelImport, onDelete = { deleteSubscriptionId = it.id })
                 } else {
                     SubscriptionDetail(activeSubscription, s, sourceListState,
@@ -407,7 +466,7 @@ class MainActivity : ComponentActivity() {
         if (target != null) {
             GlassAlertDialog(onDismissRequest = { deleteSubscriptionId = null }, title = { Text("删除此订阅？") },
                 text = { Text("将移除「${target.name}」及其来源。") },
-                confirmButton = { GlassTextButton(onClick = { model.delete(id); deleteSubscriptionId = null }) { Text("删除") } },
+                confirmButton = { GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick = { model.delete(id); deleteSubscriptionId = null }) { Text("删除") } },
                 dismissButton = { GlassTextButton(onClick = { deleteSubscriptionId = null }) { Text("取消") } })
         } else if (!s.loading) {
             LaunchedEffect(id) { deleteSubscriptionId = null }

@@ -61,6 +61,8 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
     onOpen: (Subscription) -> Unit,
     onAdd: () -> Unit,
     onExport: () -> Unit,
+    canShare: Boolean,
+    addedId: String?,
     onUpdate: (Subscription) -> Unit,
     onCancel: (String) -> Unit,
     onDelete: (Subscription) -> Unit
@@ -79,11 +81,14 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
         item(key = "actions") {
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("我的订阅", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                GlassButton(onClick = onExport) { Text("分享片源") }
+                if (canShare) GlassButton(onClick = onExport) { Text("分享片源") }
             }
         }
         if (state.saved.subscriptions.isEmpty()) item {
-            EmptyPanel("还没有订阅", "添加订阅后，在首页搜索或浏览内容。", R.drawable.ic_library)
+            Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.fillMaxWidth()) {
+                EmptyPanel("还没有订阅", "添加订阅后，在首页搜索或浏览内容。", R.drawable.ic_library)
+                GlassButton(onClick=onAdd) { Text("添加订阅") }
+            }
         }
         itemsIndexed(state.saved.subscriptions, key = { _, sub -> "subscription:${sub.id}" }) { index, sub ->
             val lastIndex = state.saved.subscriptions.lastIndex
@@ -102,7 +107,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                 }
             ) {
                 GroupRow(shape, index < lastIndex) {
-                    PreferenceRow(sub.name, if (importing) "正在更新订阅…" else sub.summary(state.saved.disabled),
+                    PreferenceRow(sub.name, if (importing) "正在更新订阅…" else if(sub.id==addedId) "刚刚添加 · ${sub.summary(state.saved.disabled)}" else sub.summary(state.saved.disabled),
                         { onOpen(sub) }, Modifier.testTag("subscription:${sub.id}")) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -134,7 +139,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
             PocketBack(onBack, label = "返回订阅")
             Box {
                 GlassIconButton(onClick = { showActions = true }) { Icon(Icons.Default.MoreVert, "订阅选项") }
-                GlassMenu(expanded = showActions, onDismissRequest = { showActions = false }) {
+                GlassMenu(title="订阅选项",expanded = showActions, onDismissRequest = { showActions = false }) {
                     DropdownMenuItem(text = { Text(if (importing) "取消更新" else sub.updateLabel) },
                         onClick = { showActions = false; if (importing) onCancel() else onUpdate() })
                     DropdownMenuItem(text = { Text("删除订阅", color = MaterialTheme.colorScheme.error) },
@@ -199,4 +204,18 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
         }
         PocketSwitch(enabled)
     }
+}
+
+/** Keep only the parsed hostname visible, with one output character per input character. */
+internal val MaskSubscriptionAddress = androidx.compose.ui.text.input.VisualTransformation { value ->
+    val raw = value.text
+    val uri = runCatching { java.net.URI(raw) }.getOrNull()
+    val host = uri?.host
+    val authorityStart = raw.indexOf("://") + 3
+    val start = if(host!=null && uri.rawAuthority!=null && authorityStart>=3)
+        authorityStart + uri.rawAuthority.lastIndexOf('@') + 1 else -1
+    val masked = raw.mapIndexed { index, char ->
+        if(start >= 0 && index in start until start + host.orEmpty().length) char else '•'
+    }.joinToString("")
+    androidx.compose.ui.text.input.TransformedText(androidx.compose.ui.text.AnnotatedString(masked),androidx.compose.ui.text.input.OffsetMapping.Identity)
 }

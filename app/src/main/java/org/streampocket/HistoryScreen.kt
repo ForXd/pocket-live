@@ -11,6 +11,8 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Brush
@@ -23,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.filled.Refresh
@@ -55,7 +58,7 @@ import androidx.compose.ui.unit.dp
     var period by rememberSaveable { mutableStateOf(HistoryPeriod.ALL) }
     var kind by rememberSaveable { mutableStateOf(HistoryKind.ALL) }
     var source by rememberSaveable { mutableStateOf<String?>(null) }
-    var sourceMenu by remember { mutableStateOf(false) }
+    var manageOpen by remember { mutableStateOf(false) }
     val now=remember(history) { System.currentTimeMillis() }
     val filtered=remember(history,query,source,period,kind,now) { queryHistory(history,query,source,period,kind,now) }
     val groups=remember(filtered) { HistoryGroups.group(filtered) }
@@ -75,6 +78,10 @@ import androidx.compose.ui.unit.dp
         if(!searchOpen) PageHeading("历史") {
             GlassIconButton(onClick={ searchScroll.reveal();focusOnOpen=true;searchOpen=true }) { Icon(painterResource(R.drawable.ic_search),"搜索历史") }
             filterAction()
+            if (history.isNotEmpty()) GlassIconButton(onClick={manageOpen=true}) { Icon(Icons.Default.MoreVert, "管理观看历史") }
+        }
+        if(manageOpen) GlassMenu(true, {manageOpen=false}, "管理观看历史") {
+            DropdownMenuItem(text={Text("清空全部观看历史",color=MaterialTheme.colorScheme.error)},onClick={manageOpen=false;clearing=true})
         }
         if(searchOpen) CollapsingHomeSearch(searchScroll,statusBars=false) {
             SearchHeader(trailing=filterAction) {
@@ -85,31 +92,33 @@ import androidx.compose.ui.unit.dp
             }
         }
         if(filtersOpen) HandleOnlySheet(onDismissRequest={filtersOpen=false}) {
-        SheetSystemBars()
-        Column(Modifier.padding(horizontal=PageGutter,vertical=16.dp)) {
-        SheetHeading("筛选历史") { filtersOpen=false }
-
-        LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            items(HistoryPeriod.entries) { option -> ContentFilterChip(selected=period==option,onClick={period=option},label={Text(option.label)},modifier=Modifier.testTag("historyPeriod:${option.name}")) }
-        }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-            Box {
-                FilterSelector(sources.find { it.key==source }?.name ?: "全部来源",{sourceMenu=true},Modifier.widthIn(max=180.dp).testTag("historySource"))
-                GlassMenu(expanded=sourceMenu,onDismissRequest={sourceMenu=false}) {
-                    DropdownMenuItem(text={Text("全部来源")},onClick={source=null;sourceMenu=false})
-                    sources.forEach { option -> DropdownMenuItem(text={Text(option.name)},onClick={source=option.key;sourceMenu=false}) }
+            SheetSystemBars()
+            var draftPeriod by rememberSaveable { mutableStateOf(period) }
+            var draftKind by rememberSaveable { mutableStateOf(kind) }
+            var draftSource by rememberSaveable { mutableStateOf(source) }
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal=PageGutter,vertical=16.dp)) {
+                SheetHeading("筛选历史") { filtersOpen=false }
+                Text("时间",style=MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    HistoryPeriod.entries.forEach { option ->
+                        ContentFilterChip(draftPeriod==option,{draftPeriod=option},label={Text(option.label)},modifier=Modifier.testTag("historyPeriod:${option.name}"))
+                    }
+                }
+                Text("来源",style=MaterialTheme.typography.titleSmall)
+                LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    item { ContentFilterChip(draftSource==null,{draftSource=null},label={Text("全部来源")},modifier=Modifier.testTag("historySource")) }
+                    items(sources,key={it.key}) { item -> ContentFilterChip(draftSource==item.key,{draftSource=item.key},label={Text(item.name)}) }
+                }
+                Text("类型",style=MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    HistoryKind.entries.forEach { option -> ContentFilterChip(draftKind==option,{draftKind=option},label={Text(option.label)}) }
+                }
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    GlassTextButton(onClick={draftSource=null;draftPeriod=HistoryPeriod.ALL;draftKind=HistoryKind.ALL}) { Text("重置筛选") }
+                    GlassButton(onClick={period=draftPeriod;source=draftSource;kind=draftKind;filtersOpen=false},modifier=Modifier.weight(1f)) { Text("应用") }
                 }
             }
-            LazyRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(8.dp)) { items(HistoryKind.entries) { option -> ContentFilterChip(selected=kind==option,onClick={kind=option},label={Text(option.label)}) } }
         }
-        Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-            Text("${groups.size} 部 · ${filtered.size} 条记录",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            if(history.isNotEmpty()) GlassTextButton(onClick={clearing=true},colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text("清空历史") }
-            if(query.isNotEmpty() || source!=null || period!=HistoryPeriod.ALL || kind!=HistoryKind.ALL) GlassTextButton(onClick={query="";source=null;period=HistoryPeriod.ALL;kind=HistoryKind.ALL}) { Text("重置") }
-        }
-        GlassButton(shape=MaterialTheme.shapes.medium,onClick={filtersOpen=false},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("完成") }
-        }
-    }
     }
     val datedGroups=remember(groups,now) {
         val zone=java.time.ZoneId.systemDefault()
@@ -123,7 +132,9 @@ import androidx.compose.ui.unit.dp
         }
     }
     LazyColumn(contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=20.dp,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.weight(1f).testTag("historyGroups")) {
-        if(groups.isEmpty()) item { EmptyPanel(if(history.isEmpty()) "还没有观看记录" else "没有匹配记录",if(history.isEmpty()) "播放影片后，可在这里继续观看。" else "试试其他关键词或重置筛选。",R.drawable.ic_history) }
+        if(groups.isEmpty()) item { Column { EmptyPanel(if(history.isEmpty()) "还没有观看记录" else "没有匹配记录",if(history.isEmpty()) "播放影片后，可在这里继续观看。" else "试试其他关键词或重置筛选。",R.drawable.ic_history)
+            if(history.isNotEmpty()) GlassTextButton(onClick={query="";source=null;period=HistoryPeriod.ALL;kind=HistoryKind.ALL}) { Text("清除搜索与筛选") }
+        } }
         datedGroups.forEach { (day,entries) ->
         item(key="day:$day") { Text(day,style=MaterialTheme.typography.titleLarge) }
         items(entries,key={it.key.stableKey}) { group ->
@@ -159,12 +170,12 @@ import androidx.compose.ui.unit.dp
     }
     }
     pendingRemoval?.let { group ->
-        GlassAlertDialog(onDismissRequest={pendingRemoval=null},title={Text("删除此剧的观看记录？")},
+        GlassAlertDialog(onDismissRequest={pendingRemoval=null},title={Text("删除此作品的观看记录？")},
             text={Text("将删除《${VideoGroups.familyTitle(group.latest.playback.video)}》的观看断点。")},
-            confirmButton={GlassTextButton(onClick={remove(group.key);pendingRemoval=null;revealed=null}) { Text("删除") }},
+            confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={remove(group.key);pendingRemoval=null;revealed=null}) { Text("删除") }},
             dismissButton={GlassTextButton(onClick={pendingRemoval=null}) { Text("取消") }})
     }
-    if(clearing) GlassAlertDialog(onDismissRequest={clearing=false},title={Text("清空观看历史？")},text={Text("所有剧目的观看断点将被删除，订阅仍会保留。")},confirmButton={GlassTextButton(onClick={clear();clearing=false}) { Text("清空") }},dismissButton={GlassTextButton(onClick={clearing=false}) { Text("取消") }})
+    if(clearing) GlassAlertDialog(onDismissRequest={clearing=false},title={Text("清空全部观看历史？")},text={Text("将删除全部 ${history.size} 条观看记录及其断点。")},confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={clear();clearing=false}) { Text("清空") }},dismissButton={GlassTextButton(onClick={clearing=false}) { Text("取消") }})
 }
 
 /** A swipe only reveals the action; deleting always requires an explicit tap. */

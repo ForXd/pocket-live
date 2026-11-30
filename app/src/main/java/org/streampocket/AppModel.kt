@@ -29,7 +29,7 @@ data class UiState(val recommendPreview:Video?=null,val recommendSynopsis:String
     val appRelease:AppRelease? = null, val updateChecking:Boolean = false, val updateChecked:Boolean = false, val updateError:String? = null,
     val posterRefresh:Long = 0, val alternativeSession: String? = null, val alternatives: List<PlaybackAlternative> = emptyList(),
     val alternativesLoading: Boolean = false, val alternativesError: String? = null, val smoothPlayback: Boolean = false,
-    val importing: Set<String> = emptySet(), val storageUsage: StorageUsage? = null, val message: String? = null) {
+    val importError:String? = null, val addedSubscriptionId:String? = null, val importing: Set<String> = emptySet(), val storageUsage: StorageUsage? = null, val message: String? = null) {
     val detailLoading: Boolean get() = detailLoadingVideo != null
     fun readySourceCount(sources: List<Video>) = sources.count { probes[it.probeKey()] == ProbeStatus.READY }
 }
@@ -187,9 +187,12 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
             CmsParser.detail(probeNetwork.text(probeNetwork.api(video.source,"ids",video.id)),video)
         }
         reconcileTrialUrls(detail)
-        // Only a representative episode per line is needed while a decoder is running.
-        val candidates=detail.lines.mapNotNull { line -> line.episodes.firstOrNull()?.let { line.name to it } }
-            .distinctBy { it.second.url }
+        val recent = detailResume(detail, state.value.saved.history)?.playback?.episode
+        val resumeLine = recent?.let { ep -> detail.lines.find { line -> line.episodes.any { it.url == ep.url } } }
+        val candidates = buildList {
+            if (recent != null && resumeLine != null) add(resumeLine.name to recent)
+            detail.lines.forEach { line -> line.episodes.firstOrNull()?.let { add(line.name to it) } }
+        }.distinctBy { it.second.url }
         for((index,candidate) in candidates.withIndex()) {
             val (lineName,episode)=candidate
             val id=key to episode.url
@@ -209,7 +212,7 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
             _state.update { old ->
                 val known=old.lineTrials[key].orEmpty()+(episode.url to checked)
                 val next=old.copy(lineTrials=old.lineTrials+(key to known))
-                if(checked.status==ProbeStatus.READY && old.probes[key]!=ProbeStatus.READY) {
+                if(checked.status==ProbeStatus.READY && (old.probes[key]!=ProbeStatus.READY || episode.url==recent?.url)) {
                     val ready=next.withTrial(key,checked,freshSearchTrial=!probeCatalog && prior==null)
                     if(probeCatalog) ready.copy(catalogVideos=probeSorted(ready.catalogVideos,ready.probes)) else ready
                 } else next
@@ -395,11 +398,18 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
         cancelImport(id)
         change(clearSourceResults = true) { StateRules.remove(it, id) }
     }
+    fun clearImportFeedback() { _state.update { it.copy(importError=null, addedSubscriptionId=null) } }
+
+    fun reportImportError(text: String, existing: Subscription? = null) {
+        if (existing == null) _state.update { it.copy(importError=text) }
+        message(text)
+    }
+
     fun importSubscription(url: String, existing: Subscription? = null) {
         if(state.value.loading || state.value.loadFailed) return
-        val normalized = validUrl(url, true) ?: return message("请输入有效的 HTTP(S) 订阅链接")
-        if(!normalized.startsWith("https://", true) && !state.value.saved.allowHttp) return message("HTTP 未加密，请先在订阅页明确启用")
-        if(existing == null && state.value.saved.subscriptions.any { it.url == normalized }) return message("订阅已存在，请使用更新")
+        val normalized = validUrl(url, true) ?: return reportImportError("请输入有效的 HTTP(S) 订阅链接",existing)
+        if(!normalized.startsWith("https://", true) && !state.value.saved.allowHttp) return reportImportError("此链接使用未加密的 HTTP。请在设置的“播放与网络”中允许 HTTP，或使用 HTTPS 链接。",existing)
+        if(existing == null && state.value.saved.subscriptions.any { it.url == normalized }) return reportImportError("订阅已存在，可在订阅详情中更新。",existing)
         importDocument(existing) {
             val parsed=withContext(Dispatchers.Default) { SubscriptionParser.parse(network.text(normalized)) }
             parsed to Subscription(existing?.id ?: UUID.randomUUID().toString(),parsed.name ?: existing?.name ?: "我的订阅",normalized,System.currentTimeMillis(),parsed.sources)
@@ -434,6 +444,7 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
     }
     private fun importDocument(existing:Subscription?,onImported:()->Unit={},load:suspend ()->Pair<ImportResult,Subscription>) {
         if(state.value.loading || state.value.loadFailed) return
+        if (existing == null) clearImportFeedback()
         val key = existing?.id ?: "new"
         val owner = UUID.randomUUID().toString()
         importOwners[key] = owner
@@ -451,9 +462,10 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
                 ensureActive()
                 invalidateSources()
                 message("${parsed.format}：导入 ${parsed.sources.size} 条，跳过 ${parsed.skipped}，超限 ${parsed.truncated}；${parsed.skippedByReason.entries.joinToString { it.key + ":" + it.value }}")
+                if (existing == null) _state.update { it.copy(addedSubscriptionId=sub.id) }
                 onImported()
             } catch(e: CancellationException) { throw e }
-            catch(e: Exception) { message(safeError(e)) }
+            catch(e: Exception) { reportImportError(safeError(e),existing) }
             finally {
                 if(importOwners[key] == owner) {
                     importOwners.remove(key)

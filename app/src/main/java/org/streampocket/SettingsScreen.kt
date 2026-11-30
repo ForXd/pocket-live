@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -22,7 +24,14 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
     val transfer by model.updater.state.collectAsStateWithLifecycle()
 
     val sources=remember(s.saved.subscriptions) { s.saved.subscriptions.flatMap { it.sources }.filter { it.kind==SourceKind.VOD }.distinctBy { it.key } }
-    LazyColumn(Modifier.fillMaxSize().testTag("settingsList"),contentPadding=PaddingValues(start=PageGutter,end=PageGutter,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(if(page==SettingsPage.RULES) 0.dp else 12.dp)) {
+    var clearTerms by rememberSaveable { mutableStateOf(false) }
+    var showUsage by rememberSaveable { mutableStateOf(false) }
+    if (clearTerms) GlassAlertDialog(onDismissRequest={clearTerms=false},title={Text("清空搜索历史？")},
+        text={Text("将删除 ${s.saved.recentSearches.size} 个最近搜索词。")},
+        confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={model.clearSearchHistory();clearTerms=false}) { Text("清空搜索词") }},
+        dismissButton={GlassTextButton(onClick={clearTerms=false}) { Text("取消") }})
+    Box(Modifier.fillMaxSize(), contentAlignment=Alignment.TopCenter) {
+    LazyColumn(Modifier.widthIn(max=720.dp).fillMaxSize().testTag("settingsList"),contentPadding=PaddingValues(start=PageGutter,end=PageGutter,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(if(page==SettingsPage.RULES) 0.dp else 12.dp)) {
         if(page!=null) {
             item {
                 val motion=LocalCardReturn.current
@@ -34,21 +43,27 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
             ContentDivider()
             SettingSwitch("自动 HLS 广告过滤","默认关闭，仅识别明确广告路径；不按短片段猜测，复杂流保持原样。",s.saved.adFilter,model::filterAds)
 
+                SettingsEntry("管理来源规则",null,{navigate(SettingsPage.RULES)},"networkSourceRules")
                 } }
                 SettingsPage.STORAGE -> item { Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
             s.storageUsage?.let { u ->
+                Text("缓存占用 · " + android.text.format.Formatter.formatFileSize(androidx.compose.ui.platform.LocalContext.current,u.responseBytes+u.posterBytes),style=MaterialTheme.typography.titleLarge)
+                GlassTextButton(onClick={showUsage=!showUsage}) { Text(if(showUsage) "收起用量明细" else "查看用量明细") }
+                if(showUsage) {
                 Text("用户数据：${u.userDataBytes/1024} KiB",style=MaterialTheme.typography.bodyMedium)
                 Text("响应缓存：${u.responseBytes/1024} KiB / 8 MiB · ${u.entries}/64 条",style=MaterialTheme.typography.bodyMedium)
                 Text("封面缓存：${u.posterBytes/1024} KiB / 20 MB",style=MaterialTheme.typography.bodyMedium)
                 Text("响应内存：${u.memoryBytes/1024} KiB / 2 MiB",style=MaterialTheme.typography.bodyMedium)
+                }
             }
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                GlassButton(shape=MaterialTheme.shapes.medium,onClick={model.clearCache()},modifier=Modifier.heightIn(min=48.dp)) { Text("清缓存（保留配置）") }
+                GlassButton(shape=MaterialTheme.shapes.medium,onClick={model.clearCache()},modifier=Modifier.heightIn(min=48.dp)) { Text("清理缓存") }
                 GlassTextButton(onClick=model::refreshStorage,modifier=Modifier.heightIn(min=48.dp)) { Text("刷新用量") }
             }
 
                 } }
                 SettingsPage.RULES -> {
+                    item { SettingSwitch("自动 HLS 广告过滤","控制全部来源的广告过滤",s.saved.adFilter,model::filterAds) }
                     if(sources.isEmpty()) item { Text("在订阅页添加点播来源后，可在这里配置规则。") }
                     else item {
                         Text("按来源配置精确路径规则", Modifier.padding(top=4.dp,bottom=12.dp),
@@ -85,7 +100,7 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
             ContentCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(horizontal=16.dp,vertical=8.dp)) {
                     SettingSwitch("搜索历史","在本机保留最近 12 个搜索词，关闭时清空记录",s.saved.searchHistoryEnabled,model::setSearchHistory)
-                    if(s.saved.recentSearches.isNotEmpty()) GlassTextButton(onClick=model::clearSearchHistory) { Text("清空搜索历史") }
+                    if(s.saved.recentSearches.isNotEmpty()) GlassTextButton(onClick={clearTerms=true},colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text("清空搜索历史") }
                 }
                 SettingsPage.entries.forEach { destination ->
                     ContentDivider(Modifier.padding(horizontal=16.dp))
@@ -98,6 +113,7 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
                 }
             }
         }
+    }
     }
 }
 @Composable private fun SettingsEntry(title: String, summary: String?, action: () -> Unit, tag: String) {

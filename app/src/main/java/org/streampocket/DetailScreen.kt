@@ -72,12 +72,7 @@ import androidx.compose.ui.unit.dp
                 }?.label
             }
             val resume = recent != null && !recent.watchedToEnd && recent.position > 0 && detail.video.source.kind != SourceKind.LIVE
-            val playLabel = when {
-                primary == null -> "暂无可播放剧集"
-                recent?.watchedToEnd == true -> "重播${primary.name}"
-                resume -> "继续${primary.name}"
-                else -> primary.name
-            }
+            val playLabel = primary?.let { episodeAction(detail.video,it,recent) } ?: "暂无可播放剧集"
             val metadata = listOfNotNull(
                 recent?.takeIf { resume }?.let { HistoryGroups.breakpointLabel(it.position) },
                 detail.video.source.name.takeIf { it.isNotBlank() }, resolution
