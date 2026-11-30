@@ -59,8 +59,13 @@ class QualityUiDeviceTest {
             ui.onNodeWithTag("subscriptionInput").performTextReplacement("$base/sub")
             ui.onNode(hasText("添加订阅") and hasClickAction()).performScrollTo().performClick()
             ui.waitUntil(60000) { model.state.value.saved.subscriptions.size==1 }
+            // Closing the import sheet and restoring the dock after IME dismissal follow the saved-data update.
+            ui.waitUntil(10_000) {
+                ui.onAllNodesWithTag("subscriptionInput").fetchSemanticsNodes().isEmpty() &&
+                    ui.onAllNodesWithTag("nav:0").fetchSemanticsNodes().size == 1
+            }
             capture("subscriptions")
-            ui.onNodeWithTag("nav:0").performClick()
+            ui.onNodeWithTag("nav:0").assertIsDisplayed().performClick()
             ui.onNodeWithTag("searchInput").performTextReplacement("演示")
             ui.onNodeWithContentDescription("开始搜索").performClick()
             ui.waitUntil(60000) { !model.state.value.searching && model.state.value.results.size==3 }

@@ -238,7 +238,7 @@ import androidx.compose.ui.unit.dp
                 val orderedSources = remember(orderedKeys,byKey) { orderedKeys.map { byKey.getValue(it) } }
                 SourceChoices(orderedSources,state.detail?.video,state.probes,state.probeResolutions,
                     { choice -> if(!model.playVerifiedSource(choice)) anchor.open(choice) { model.open(choice) } },
-                    rowInset=0.dp,searchResults=true,allowUncheckedDetails=probeLimitReached,
+                    rowInset=0.dp,searchResults=true,allowUncheckedDetails=probeLimitReached,freshSearchTrials=state.freshSearchTrials,
                     playbackLabel={ choice -> val key=choice.probeKey()
                         state.probeEpisodes[key]?.let { listOfNotNull(state.probeLines[key],it.name).distinct().joinToString(" · ") } })
                 val failed = options.count { state.probes[it.probeKey()]==ProbeStatus.FAILED }

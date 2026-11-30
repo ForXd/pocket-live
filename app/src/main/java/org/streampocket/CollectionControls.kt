@@ -1,7 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -28,13 +38,13 @@ import androidx.compose.ui.unit.dp
 }
 
 /** Shared source rows for search/detail and player; availability never inferred from metadata. */
-@Composable fun SourceChoices(videos:List<Video>,selected:Video?,probes:Map<String,ProbeStatus>,resolutions:Map<String,String>,choose:(Video)->Unit,limit:Int=Int.MAX_VALUE,rowInset:androidx.compose.ui.unit.Dp=12.dp,searchResults:Boolean=false,allowUncheckedDetails:Boolean=false,playbackLabel:(Video)->String?={null}) {
+@Composable fun SourceChoices(videos:List<Video>,selected:Video?,probes:Map<String,ProbeStatus>,resolutions:Map<String,String>,choose:(Video)->Unit,limit:Int=Int.MAX_VALUE,rowInset:androidx.compose.ui.unit.Dp=12.dp,searchResults:Boolean=false,allowUncheckedDetails:Boolean=false,freshSearchTrials:Set<String> = emptySet(),playbackLabel:(Video)->String?={null}) {
     val rows = videos.take(limit)
     val sourceRow: @Composable (Video) -> Unit = { video ->
         val key = video.probeKey()
         val status = probes[key]
         SourceChoiceRow(video, status, resolutions[key]?.takeIf { status==ProbeStatus.READY },
-            selected?.probeKey()==key, searchResults, allowUncheckedDetails && (status==null || status==ProbeStatus.UNCHECKED),
+            selected?.probeKey()==key, searchResults, key in freshSearchTrials, allowUncheckedDetails && (status==null || status==ProbeStatus.UNCHECKED),
             rowInset, playbackLabel(video), choose)
     }
     if(searchResults || rows.size>3) {
@@ -46,7 +56,7 @@ import androidx.compose.ui.unit.dp
 }
 
 @Composable private fun SourceChoiceRow(video:Video,status:ProbeStatus?,resolution:String?,selected:Boolean,
-    searchResults:Boolean,uncheckedDetails:Boolean,rowInset:androidx.compose.ui.unit.Dp,playbackLabel:String?,choose:(Video)->Unit) {
+    searchResults:Boolean,freshSearchTrial:Boolean,uncheckedDetails:Boolean,rowInset:androidx.compose.ui.unit.Dp,playbackLabel:String?,choose:(Video)->Unit) {
     val enabled = !searchResults || status==ProbeStatus.READY || uncheckedDetails
     val qualityText = when {
         resolution!=null -> "实测 · $resolution"
@@ -75,10 +85,43 @@ import androidx.compose.ui.unit.dp
                         maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
             }
-            if(uncheckedDetails) Text("未试播",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if (searchResults) SearchTrialBadge(status, freshSearchTrial, uncheckedDetails, Modifier.testTag("probe:${video.id}"))
             else MediaProbeIndicator(status,textModifier=Modifier.testTag("probe:${video.id}"))
             if(enabled) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,null,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+            else if (searchResults) Spacer(Modifier.size(18.dp))
         }
+    }
+}
+
+/** A newly composed READY row starts at full opacity, including rows restored by the lazy list. */
+@Composable private fun SearchTrialBadge(status: ProbeStatus?, fresh: Boolean, uncheckedDetails: Boolean, textModifier: Modifier) {
+    val ready = status == ProbeStatus.READY
+    val animate = ready && fresh && android.animation.ValueAnimator.areAnimatorsEnabled()
+    val reveal = animateFloatAsState(
+        targetValue = if (status == ProbeStatus.CHECKING) 0f else 1f,
+        animationSpec = if (animate) tween(150) else snap(),
+        label = "sourceVerified"
+    )
+    val label = when {
+        uncheckedDetails -> "未试播"
+        status == null || status == ProbeStatus.UNCHECKED -> ""
+        else -> status.label
+    }
+    val style = MaterialTheme.typography.labelMedium
+    val measurer = rememberTextMeasurer()
+    val textWidth = with(LocalDensity.current) {
+        measurer.measure(ProbeStatus.FAILED.label, style).size.width.toDp()
+    }
+    val green = if (MaterialTheme.colorScheme.surface.luminance() < .5f) Color(0xff99d6ad) else Color(0xff236b3d)
+    Row(Modifier.graphicsLayer { alpha = if (animate) reveal.value else 1f }
+        .background(if (ready) green.copy(alpha=.10f) else Color.Transparent, MaterialTheme.shapes.small)
+        .padding(horizontal=6.dp, vertical=4.dp), verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+        if (ready) Icon(Icons.Default.Check, null, Modifier.size(12.dp), tint=green)
+        else Spacer(Modifier.size(12.dp))
+        Text(label, textModifier.widthIn(min=textWidth), style=style,
+            color=if (ready) green else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines=1, overflow=TextOverflow.Ellipsis)
     }
 }
 

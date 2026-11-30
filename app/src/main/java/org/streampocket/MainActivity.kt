@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -255,6 +254,7 @@ class MainActivity : ComponentActivity() {
     val wide=windowSizeDp().width.value>=840
     if(!inline && recommendation!=null) { RecommendationPreview(s,model,::searchRecommendation);return@CardRouteHost }
     val destinations=listOf("首页","订阅","历史","设置")
+    val navigationOrder=listOf(0,2,1,3)
     val navIcon:@Composable (Int)->Unit = { i -> Icon(painterResource(if(i==tab) listOf(R.drawable.ic_home_solid,R.drawable.ic_library_solid,R.drawable.ic_history_solid,R.drawable.ic_settings_solid)[i] else listOf(R.drawable.ic_home,R.drawable.ic_library,R.drawable.ic_history,R.drawable.ic_settings)[i]),null) }
     val showDock = !wide && !imeVisible && (inline || (s.detail==null && !s.detailLoading))
     CompositionLocalProvider(LocalPosterExpansion provides expansion) {
@@ -315,8 +315,9 @@ class MainActivity : ComponentActivity() {
             contentAlignment=Alignment.Center) {
             Surface(modifier=Modifier.widthIn(max=280.dp).fillMaxWidth().testTag("mainNavigation"),shape=RoundedCornerShape(28.dp),
                 color=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface,shadowElevation=5.dp) {
-                Row(Modifier.smokeGlass(RoundedCornerShape(28.dp), outlined = false).selectableGroup().padding(horizontal=4.dp,vertical=2.dp)) {
-                    listOf(0,2,1,3).forEach { i ->
+                DockDestinations(navigationOrder.indexOf(tab),navigationOrder.size,
+                    Modifier.smokeGlass(RoundedCornerShape(28.dp), outlined = false).padding(horizontal=4.dp,vertical=2.dp)) {
+                    navigationOrder.forEach { i ->
                         DockDestination(tab==i,destinations[i],{focusManager.clearFocus();keyboard?.hide();tab=i;model.closeDetail()},
                             Modifier.weight(1f).testTag("nav:$i"),icon={navIcon(i)})
                     }
@@ -330,7 +331,7 @@ class MainActivity : ComponentActivity() {
         Row(Modifier.padding(viewport).consumeWindowInsets(padding).fillMaxSize().imePadding()) {
         if(wide) NavigationRail(containerColor=MaterialTheme.colorScheme.background,windowInsets=WindowInsets(0,0,0,0),modifier=Modifier.testTag("mainNavigation")) {
             Spacer(Modifier.height(24.dp))
-            listOf(0,2,1,3).forEach { i -> PocketNavigationItem(tab==i,destinations[i],{focusManager.clearFocus();keyboard?.hide();tab=i;model.closeDetail()},
+            navigationOrder.forEach { i -> PocketNavigationItem(tab==i,destinations[i],{focusManager.clearFocus();keyboard?.hide();tab=i;model.closeDetail()},
                 Modifier.padding(horizontal=8.dp,vertical=4.dp).width(64.dp).testTag("nav:$i"),icon={navIcon(i)}) }
         }
         Box(Modifier.weight(1f).fillMaxSize()) {

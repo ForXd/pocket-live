@@ -95,6 +95,71 @@ class PlaybackGestureDeviceTest {
         instrument.runOnMainSync { val v=playerView().findViewById<View>(id);v.setOnTouchListener { _,event -> trace("native id=$id action=${event.actionMasked}");false };trace("native-target id=$id enabled=${v.isEnabled} shown=${v.isShown} size=${v.width}x${v.height}");val xy=IntArray(2);v.getLocationOnScreen(xy);x=xy[0]+v.width*fraction;y=xy[1]+v.height*.5f }
         val down=SystemClock.uptimeMillis();inject(MotionEvent.ACTION_DOWN,x,y,down);inject(MotionEvent.ACTION_UP,x,y,down)
     }
+    private fun verifyTimelineBubble() {
+        val track = android.graphics.Rect()
+        var duration = 0L
+        var origin = 0L
+        instrument.runOnMainSync {
+            val player = playerView()
+            player.controllerShowTimeoutMs = 0
+            player.showController()
+        }
+        waitFor {
+            val bar = playerView().findViewById<View>(androidx.media3.ui.R.id.exo_progress)
+            bar.isShown && bar.isEnabled && bar.getGlobalVisibleRect(track) && track.width() > 0
+        }
+        instrument.runOnMainSync {
+            val player = playerView()
+            val bar = player.findViewById<View>(androidx.media3.ui.R.id.exo_progress)
+            assertTrue(bar.getGlobalVisibleRect(track))
+            val thumb = (bar.resources.getDimensionPixelSize(R.dimen.player_dragged_thumb_size) + 1) / 2
+            track.left += bar.paddingLeft + thumb
+            track.right -= bar.paddingRight + thumb
+            duration = player.player!!.contentDuration
+            origin = player.player!!.currentPosition
+        }
+        fun checkAt(x: Int) {
+            instrument.waitForIdleSync()
+            instrument.runOnMainSync {
+                val label = playerView().findViewWithTag<android.widget.TextView>("timelineScrubBubble")
+                val box = android.graphics.Rect()
+                assertTrue("Scrub bubble must be visible above the native bar", label.getGlobalVisibleRect(box))
+                assertTrue("Bubble stays inside the track's safe edges", box.left >= track.left && box.right <= track.right)
+                assertTrue("Time bubble clears the touch area", box.bottom <= track.top)
+                val expectedCenter = x.coerceIn(track.left + box.width() / 2, track.right - box.width() / 2)
+                assertEquals("Bubble follows the thumb", expectedCenter.toDouble(), box.exactCenterX().toDouble(), 2.0)
+                val seconds = label.text.split(':').fold(0L) { total, part -> total * 60 + part.toLong() }
+                val expectedMs = (x - track.left).toLong() * duration / track.width()
+                assertTrue("Reported time ${label.text} at $x", kotlin.math.abs(seconds - expectedMs / 1000) <= 1)
+                assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, label.importantForAccessibility)
+            }
+            ui.onNodeWithTag("scrubPreview").assertDoesNotExist()
+        }
+        fun checkHidden() = instrument.runOnMainSync {
+            assertFalse(playerView().findViewWithTag<View>("timelineScrubBubble").isShown)
+        }
+        val y = track.centerY().toFloat()
+        var down = SystemClock.uptimeMillis()
+        inject(MotionEvent.ACTION_DOWN, track.centerX().toFloat(), y, down)
+        checkAt(track.centerX())
+        capture("timeline-bubble-center")
+        inject(MotionEvent.ACTION_MOVE, track.left.toFloat(), y, down)
+        checkAt(track.left)
+        inject(MotionEvent.ACTION_MOVE, track.right.toFloat(), y, down)
+        checkAt(track.right)
+        capture("timeline-bubble-edge")
+        inject(MotionEvent.ACTION_CANCEL, track.right.toFloat(), y, down)
+        checkHidden()
+        instrument.runOnMainSync { assertEquals("Cancel preserves playback position", origin, playerView().player!!.currentPosition) }
+
+        down = SystemClock.uptimeMillis()
+        inject(MotionEvent.ACTION_DOWN, track.centerX().toFloat(), y, down)
+        inject(MotionEvent.ACTION_UP, track.centerX().toFloat(), y, down)
+        checkHidden()
+        waitFor { kotlin.math.abs(playerView().player!!.currentPosition - duration / 2) < 1000 }
+        stage("native-timeline-bubble-followed-thumb-clamped-cancelled-and-committed")
+    }
+
     private fun startupTraces() {
         if(android.os.Build.VERSION.SDK_INT<30) return
         val context=instrument.targetContext
@@ -309,6 +374,10 @@ class PlaybackGestureDeviceTest {
             waitFor { ui.activity.window.decorView.width>ui.activity.window.decorView.height && !playerView().isControllerFullyVisible }
             ui.onNodeWithContentDescription("退出全屏").assertDoesNotExist();capture("fullscreen-hidden");stage("fullscreen-hidden")
             if(!directTouch) waitFor { ui.activity.hasWindowFocus() }
+            if (InstrumentationRegistry.getArguments().getString("timelineBubbleOnly") == "true") {
+                verifyTimelineBubble()
+                return
+            }
             instrument.runOnMainSync {
                 if(!directTouch) assertTrue("System overlay owns focus",ui.activity.hasWindowFocus())
                 assertTrue("Fixture must be seekable",playerView().player!!.isCurrentMediaItemSeekable)

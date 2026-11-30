@@ -61,6 +61,8 @@ class SearchProbeParityDeviceTest {
             assertEquals(2,checked.size)
             assertTrue("Must keep the successful second line",checked.all { it.url.contains("/media/") })
             val checkedRows=model.state.value.results.filter { model.state.value.probes[it.probeKey()]==ProbeStatus.READY }
+            assertEquals("Only newly trialled sources are eligible for confirmation",
+                checkedRows.map { it.probeKey() }.toSet(), model.state.value.freshSearchTrials)
             for((index,row) in checkedRows.withIndex()) {
                 val trials=model.state.value.lineTrials.getValue(row.probeKey())
                 assertEquals(ProbeStatus.FAILED,trials.getValue("$base/html").status)
@@ -82,6 +84,14 @@ class SearchProbeParityDeviceTest {
             }
             await { !model.state.value.probeRunning && model.activeProbeCalls()==0 }
             assertEquals("Reopening a work with two verified choices leaves pending sources alone",count,server.requestCount)
+            assertTrue(model.state.value.freshSearchTrials.isEmpty())
+            val mediaCount = requestedMedia.size
+            main { model.search("Film") }
+            await { !model.state.value.searching && model.state.value.results.size == 6 }
+            main { model.requestSourceProbe(VideoGroups.workKey(checkedRows.first())) }
+            await { !model.state.value.probeRunning && model.state.value.readySourceCount(checkedRows) == 2 }
+            assertEquals("Cached successful streams are reused", mediaCount, requestedMedia.size)
+            assertTrue("Cached successes enter the ready state immediately", model.state.value.freshSearchTrials.isEmpty())
             main { model.setSearchProbeActive(false);model.cancelSearch() }
             await { model.activeProbeCalls()==0 }
             main { model.browseSources(query="Film");model.setSearchProbeActive(true,catalog=true) }

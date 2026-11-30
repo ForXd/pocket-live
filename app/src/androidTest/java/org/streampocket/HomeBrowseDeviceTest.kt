@@ -3,6 +3,7 @@ package org.streampocket
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -253,6 +254,54 @@ class HomeBrowseDeviceTest {
         destination.assertIsSelected()
         ui.waitForIdle()
         assertNotEquals(before,background())
+    }
+
+    @Test fun dockSelectionTravelsFromItsCurrentPositionWhileThePageSwitchesImmediately() {
+        val home=ui.onNodeWithTag("nav:0")
+        val settings=ui.onNodeWithTag("nav:3")
+        val indicator=ui.onNodeWithTag("dockSelection",useUnmergedTree=true)
+        fun center(node:SemanticsNodeInteraction):Float {
+            val bounds=node.getUnclippedBoundsInRoot()
+            return (bounds.left.value+bounds.right.value)/2
+        }
+        val homeCenter=center(home)
+        val settingsCenter=center(settings)
+        fun offset()=(center(indicator)-homeCenter)/(settingsCenter-homeCenter)
+        indicator.assertWidthIsEqualTo(36.dp).assertHeightIsEqualTo(36.dp)
+        assertEquals(0f,offset(),.01f)
+        val args=InstrumentationRegistry.getArguments()
+        val motion=android.animation.ValueAnimator.areAnimatorsEnabled()
+        args.getString("dockMotion")?.let { assertEquals(it=="on",motion) }
+        ui.mainClock.autoAdvance=false
+        try {
+            settings.performClick()
+            ui.mainClock.advanceTimeByFrame()
+            if(!motion) assertEquals("Reduced motion selects on the first frame",1f,offset(),.01f)
+            ui.mainClock.advanceTimeBy(64)
+            settings.assertIsSelected()
+            ui.onNodeWithTag("settingsList").assertIsDisplayed()
+            val towardSettings=offset()
+            if(motion) {
+                assertTrue("Highlight must move between the two tabs: $towardSettings",towardSettings>0f && towardSettings<1f)
+                if(args.getString("captureDock")=="true") captureUi(ui,"dock-moving-to-settings")
+            } else assertEquals(1f,towardSettings,.01f)
+
+            home.performClick()
+            ui.mainClock.advanceTimeBy(128)
+            home.assertIsSelected()
+            ui.onNodeWithTag("recommendationGrid").assertIsDisplayed()
+            val towardHome=offset()
+            if(motion) assertTrue("Highlight must reverse from its intermediate position: $towardSettings → $towardHome",
+                towardHome>.001f && towardHome<towardSettings)
+            else assertEquals(0f,towardHome,.01f)
+
+            // Retarget before the journey back to Home finishes. Subscription is the third visible icon.
+            val subscriptions=ui.onNodeWithTag("nav:1")
+            subscriptions.performClick()
+            ui.mainClock.advanceTimeBy(320)
+            subscriptions.assertIsSelected()
+            assertEquals(center(subscriptions),center(indicator),1f)
+        } finally { ui.mainClock.autoAdvance=true }
     }
 
     @Test fun drawerTracksScreenDistanceBeforeReleaseAndReverses() {

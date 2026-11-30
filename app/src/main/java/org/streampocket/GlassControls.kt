@@ -5,7 +5,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -101,16 +102,37 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
     }
 }
 
+@Composable internal fun DockDestinations(
+    selectedIndex: Int,
+    count: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit
+) {
+    val animatedIndex = if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+        animateFloatAsState(selectedIndex.toFloat(), tween(180), label = "dockSelection")
+    } else null
+    BoxWithConstraints(modifier) {
+        val cellWidth = maxWidth / count
+        Box(Modifier.align(androidx.compose.ui.Alignment.CenterStart)
+            .offset {
+                val index = animatedIndex?.value ?: selectedIndex.toFloat()
+                val center = cellWidth * (index + .5f)
+                androidx.compose.ui.unit.IntOffset((center - IconFace / 2).roundToPx(), 0)
+            }
+            .size(IconFace).testTag("dockSelection")
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .08f), CircleShape))
+        Row(Modifier.fillMaxWidth().selectableGroup(), content = content)
+    }
+}
+
 /** Compact phone destinations use a single named, selectable touch target. */
 @Composable internal fun DockDestination(selected:Boolean,label:String,onClick:()->Unit,modifier:Modifier=Modifier,icon:@Composable ()->Unit) {
     val interactions=androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
     Box(modifier.heightIn(min=48.dp).clip(androidx.compose.foundation.shape.CircleShape)
         .selectable(selected=selected,role=androidx.compose.ui.semantics.Role.Tab,onClick=onClick,interactionSource=interactions,indication=null)
         .semantics { contentDescription=label },contentAlignment=androidx.compose.ui.Alignment.Center) {
         val tint=if(selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-        Box(Modifier.size(36.dp).background(if(pressed) tint.copy(alpha=.14f) else if(selected) tint.copy(alpha=.08f) else Color.Transparent,
-            androidx.compose.foundation.shape.CircleShape),contentAlignment=androidx.compose.ui.Alignment.Center) {
+        Box(Modifier.size(IconFace).pressFeedback(interactions),contentAlignment=androidx.compose.ui.Alignment.Center) {
             androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides tint,content=icon)
         }
     }

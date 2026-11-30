@@ -17,6 +17,7 @@ data class UiState(val recommendPreview:Video?=null,val recommendSynopsis:String
     val directPlayback:Boolean=false,
     val probeWork:String?=null,val lineTrials:Map<String,Map<String,ProbeResult>> = emptyMap(),val probeEpisodes:Map<String,Episode> = emptyMap(),val probeLines:Map<String,String> = emptyMap(),
     val sourceAvailability:Map<String,Boolean> = emptyMap(), val probes:Map<String,ProbeStatus> = emptyMap(), val probeRunning:Boolean=false, val probeResolutions:Map<String,String> = emptyMap(),
+    val freshSearchTrials: Set<String> = emptySet(),
     val searchQuery: String = "", val searchOrder: SearchOrder = SearchOrder.RELEVANCE,
     val searching: Boolean = false, val completed: Int = 0, val total: Int = 0, val failures: Int = 0, val nonPublicDnsFailures:Int=0,
     val relatedVideos:List<Video> = emptyList(), val relatedLoading:Boolean=false, val relatedError:String?=null,
@@ -148,7 +149,7 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
     internal fun activeProbeCalls()=sourceTrials.get()
     private val probeCache=linkedMapOf<Pair<String,String>,Pair<Long,ProbeResult>>()
     private val completedTrials=mutableSetOf<String>()
-    private fun UiState.withoutSourceTrials()=copy(lineTrials=emptyMap(),probes=emptyMap(),
+    private fun UiState.withoutSourceTrials()=copy(lineTrials=emptyMap(),probes=emptyMap(),freshSearchTrials=emptySet(),
         probeResolutions=emptyMap(),probeEpisodes=emptyMap(),probeLines=emptyMap())
     fun requestSourceProbe(work:String?,retry:Boolean=false) {
         if(sourceProbeWork==work && !retry) return
@@ -176,7 +177,7 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
     }
     private fun cancelProbes() {
         probeGeneration++;probeJob?.cancel();probeJob=null
-        _state.update { it.copy(probeRunning=false,probes=it.probes.filterValues { status->status!=ProbeStatus.CHECKING }) }
+        _state.update { it.copy(probeRunning=false,freshSearchTrials=emptySet(),probes=it.probes.filterValues { status->status!=ProbeStatus.CHECKING }) }
     }
     private fun probeSorted(rows:List<Video>,statuses:Map<String,ProbeStatus>)=rows.partition { statuses[it.probeKey()]==ProbeStatus.READY }.let { (ready,remaining) -> ready+remaining }
     /** Returns false if reaching the search limit left some lines untested. */
@@ -209,7 +210,7 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
                 val known=old.lineTrials[key].orEmpty()+(episode.url to checked)
                 val next=old.copy(lineTrials=old.lineTrials+(key to known))
                 if(checked.status==ProbeStatus.READY && old.probes[key]!=ProbeStatus.READY) {
-                    val ready=next.withTrial(key,checked)
+                    val ready=next.withTrial(key,checked,freshSearchTrial=!probeCatalog && prior==null)
                     if(probeCatalog) ready.copy(catalogVideos=probeSorted(ready.catalogVideos,ready.probes)) else ready
                 } else next
             }
@@ -224,7 +225,8 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
         probeCache[id]=System.currentTimeMillis() to result
         while(probeCache.size>100) probeCache.remove(probeCache.keys.first())
     }
-    private fun UiState.withTrial(key:String,result:ProbeResult)=copy(
+    private fun UiState.withTrial(key:String,result:ProbeResult,freshSearchTrial:Boolean=false)=copy(
+        freshSearchTrials=if(freshSearchTrial && result.status==ProbeStatus.READY) freshSearchTrials+key else freshSearchTrials-key,
         probes=probes+(key to result.status),
         probeLines=result.lineName?.let { probeLines+(key to it) } ?: (probeLines-key),
         probeEpisodes=result.episode?.let { probeEpisodes+(key to it) } ?: (probeEpisodes-key),
@@ -251,7 +253,7 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
             if(pinned!=null && pinned !in removed) next
             else remaining.values.firstOrNull { it.status==ProbeStatus.READY }?.let { next.withTrial(key,it) }
                 // A refreshed token invalidates the stream verdict, while a surviving line remains a navigation hint.
-                ?: next.copy(probes=next.probes-key,probeEpisodes=next.probeEpisodes-key,
+                ?: next.copy(probes=next.probes-key,probeEpisodes=next.probeEpisodes-key,freshSearchTrials=next.freshSearchTrials-key,
                     probeLines=if(detail.lines.any { it.name==next.probeLines[key] && it.episodes.isNotEmpty() }) next.probeLines else next.probeLines-key,
                     probeResolutions=next.probeResolutions-key)
         }
@@ -287,7 +289,7 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
                                     val ep=Episode(video.title,video.id)
                                     val result=trialEpisode(video,ep)
                                     currentCoroutineContext().ensureActive()
-                                    _state.update { it.withTrial(key,result) }
+                                    _state.update { it.withTrial(key,result,freshSearchTrial=!catalog) }
                                 } else allLinesChecked=trialSource(video,
                                     stopOnReady=!catalog && !wasReady && readyCount+1>=ProbePolicy.SEARCH_READY_LIMIT)
                             } catch(e:CancellationException) { throw e }

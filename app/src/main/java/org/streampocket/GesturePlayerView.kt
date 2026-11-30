@@ -235,6 +235,17 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
     // DefaultTimeBar insets the drawn track by half its largest thumb. The toolbar
     // aligns to that drawn edge. Its touch region and the video still extend past it.
     private val thumbInset = (resources.getDimensionPixelSize(R.dimen.player_dragged_thumb_size) + 1) / 2
+    private val timelineBubble = TimelineScrubBubble(
+        findViewById(androidx.media3.ui.R.id.exo_controller),
+        findViewById(androidx.media3.ui.R.id.exo_progress),
+        thumbInset
+    ) { if (fullscreenLayout && gesturesEnabled) player?.contentDuration ?: 0L else 0L }
+
+    override fun setPlayer(player: Player?) {
+        if (this.player !== player) timelineBubble.hide()
+        super.setPlayer(player)
+    }
+
     fun setControlGeometry(enabled:Boolean, horizontalInset:Int, inlineActionsWidth:Int) {
         val controllerView = findViewById<View>(androidx.media3.ui.R.id.exo_controller)
         val frame = controllerView.layoutParams as ViewGroup.MarginLayoutParams
@@ -319,6 +330,7 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
         return v is ViewGroup && (0 until v.childCount).any { hitsControl(v.getChildAt(it),x,y) }
     }
     fun cancelGestures(keepLockedSpeed:Boolean=false) {
+        timelineBubble.hide()
         if(!keepLockedSpeed || !speedLocked) finishBoost(previousSpeed)
         endScrub(false)
         held=false;verticalCancelled=true;timer.removeCallbacksAndMessages(null)
