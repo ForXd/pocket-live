@@ -307,11 +307,14 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                     val line=currentLine
                     if(!isLive && line!=null && line.episodes.size>1 && (windowSize.width<840.dp || windowSize.height<480.dp)) {
                         val index=remember(line,playback.episode.url) { line.episodes.indexOfFirst { it.url==playback.episode.url }.coerceAtLeast(0) }
-                        val list=androidx.compose.foundation.lazy.rememberLazyListState(index)
-                        LaunchedEffect(line,index) { list.scrollToItem(index) }
+                        val first=(index-1).coerceAtLeast(0)
+                        val end=minOf(line.episodes.size,index+3)
+                        val list=androidx.compose.foundation.lazy.rememberLazyListState()
+                        LaunchedEffect(line,index) { list.scrollToItem(0) }
                         Text("快速选集",style=MaterialTheme.typography.titleMedium)
                         LazyRow(state=list,horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.testTag("inlineEpisodeStrip")) {
-                            items(line.episodes.size) { n ->
+                            items(end-first) { offset ->
+                                val n=first+offset
                                 val episode=line.episodes[n]
                                 ContentFilterChip(selected=n==index,onClick={if(n!=index) model.play(playback.video,episode)},
                                     label={Text(episode.name,maxLines=1,overflow=TextOverflow.Ellipsis)},modifier=Modifier.widthIn(max=160.dp))

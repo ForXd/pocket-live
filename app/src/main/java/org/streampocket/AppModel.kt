@@ -398,11 +398,13 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
         cancelImport(id)
         change(clearSourceResults = true) { StateRules.remove(it, id) }
     }
-    fun clearImportFeedback() { _state.update { it.copy(importError=null, addedSubscriptionId=null) } }
+    fun clearImportFeedback() {
+        _state.update { it.copy(importError=null, addedSubscriptionId=null) }
+    }
 
     fun reportImportError(text: String, existing: Subscription? = null) {
         if (existing == null) _state.update { it.copy(importError=text) }
-        message(text)
+        else message(text)
     }
 
     fun importSubscription(url: String, existing: Subscription? = null) {

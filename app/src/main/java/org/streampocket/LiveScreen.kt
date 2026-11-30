@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-@Composable internal fun LiveScreen(s:UiState,model:AppModel,query:String,group:String,subscriptions:()->Unit,reset:()->Unit,searchAll:(String)->Unit) {
+@Composable internal fun LiveScreen(s:UiState,model:AppModel,query:String,group:String,subscriptions:()->Unit,addSource:()->Unit,reset:()->Unit,searchAll:(String)->Unit) {
     val sources=remember(s.saved.subscriptions,s.saved.disabled) { s.saved.enabledSources(SourceKind.LIVE) }
     val list=rememberLazyListState()
     val channels=remember(s.liveChannels,query,group) { s.liveChannels.filter { (group.isEmpty() || it.typeName==group) && (query.isBlank() || it.title.contains(query,true) || it.typeName.contains(query,true)) } }
@@ -56,7 +56,8 @@ import androidx.compose.ui.unit.dp
     Column(Modifier.fillMaxSize()) {
         if(s.liveLoading) PocketLoading(Modifier.fillMaxWidth().testTag("liveLoading"))
         LazyColumn(state=list,modifier=Modifier.fillMaxSize().testTag("liveChannels"),contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=20.dp,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            if(sources.isEmpty()) item { EmptyPanel("还没有直播来源","添加或启用 IPTV / M3U 订阅后即可观看。",R.drawable.ic_library);GlassTextButton(onClick=subscriptions,modifier=Modifier.fillMaxWidth()) { Text("管理订阅") } }
+            if(sources.isEmpty()) item { EmptyPanel("还没有直播来源","添加或启用 IPTV / M3U 订阅后即可观看。",R.drawable.ic_library);val hasLive=s.saved.subscriptions.any { sub -> sub.sources.any { it.kind==SourceKind.LIVE } }
+                GlassTextButton(onClick=if(hasLive) subscriptions else addSource,modifier=Modifier.fillMaxWidth()) { Text(if(hasLive) "启用来源" else "添加订阅") } }
             s.liveError?.let { error -> item { Text(error,color=MaterialTheme.colorScheme.error);GlassTextButton(onClick={model.loadLive(refresh=true)}) { Text("重试") } } }
             if(sources.isNotEmpty() && !s.liveLoading && s.liveError==null && channels.isEmpty()) item {
                 Column {

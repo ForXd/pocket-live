@@ -28,8 +28,13 @@ import androidx.compose.ui.unit.dp
 @Composable fun DetailScreen(detail:Detail,model:AppModel) {
     val state by model.state.collectAsStateWithLifecycle()
     val progress = remember(detail.video,state.saved.history) { episodeProgress(detail.video,state.saved.history) }
-    val recent = remember(detail,state.saved.history) { detailResume(detail,state.saved.history)?.playback }
-    val verified = state.probeEpisodes[detail.video.probeKey()]
+    val key = detail.video.probeKey()
+    val verified = state.probeEpisodes[key]
+    val recent = remember(detail,state.saved.history,state.lineTrials[key]) {
+        detailResume(detail,state.saved.history)?.playback?.takeUnless {
+            state.lineTrials[key]?.get(it.episode.url)?.status == ProbeStatus.FAILED
+        }
+    }
     val lines = remember(detail) { detail.lines.filter { it.episodes.isNotEmpty() } }
     val primary = recent?.episode ?: verified?.let { match -> lines.firstNotNullOfOrNull { l -> l.episodes.find { it.url==match.url } } }
         ?: lines.firstOrNull { it.name == state.probeLines[detail.video.probeKey()] }?.episodes?.firstOrNull()

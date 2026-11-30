@@ -212,7 +212,7 @@ import androidx.compose.ui.text.style.TextOverflow
         val pageContent:@Composable (Int)->Unit = { page ->
             when(page) {
                 0 -> RecommendationList(s,model,searchTitle,recommendationSort,{recommendationSort=it},revealTop,recommendationFilters)
-                2 -> LiveScreen(s,model,liveQuery,liveGroup,manageSources,{liveGroup="";clearLiveSearch()},searchTitle)
+                2 -> LiveScreen(s,model,liveQuery,liveGroup,manageSources,addSource,{liveGroup="";clearLiveSearch()},searchTitle)
                 else -> CatalogList(s,model,sources,catalogVideos,catalogState,addSource,manageSources,searchTitle,::openPicker,{catalogSort=DiscoverySort.DEFAULT},revealTop)
             }
         }

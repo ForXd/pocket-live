@@ -244,6 +244,11 @@ import androidx.compose.ui.unit.dp
                 SourceChoices(orderedSources,state.detail?.video,state.probes,state.probeResolutions,
                     { choice -> if(!model.playVerifiedSource(choice)) anchor.open(choice) { model.open(choice) } },
                     rowInset=0.dp,searchResults=true,allowUncheckedDetails=probeLimitReached,freshSearchTrials=state.freshSearchTrials,
+                    playbackInfo={ choice ->
+                        val key=choice.probeKey()
+                        val record=state.saved.history.find { it.playback.video.probeKey()==key && it.playback.episode.url==state.probeEpisodes[key]?.url }
+                        listOfNotNull(record?.takeIf { it.playback.position>0 }?.let(HistoryGroups::progress),state.probeLines[key]).joinToString(" · ").ifBlank { null }
+                    },
                     playbackLabel={ choice -> val key=choice.probeKey()
                         state.probeEpisodes[key]?.let { episode ->
                             val record = state.saved.history.find { it.playback.video.probeKey() == key && it.playback.episode.url == episode.url }?.playback

@@ -38,14 +38,14 @@ import androidx.compose.ui.unit.dp
 }
 
 /** Shared source rows for search/detail and player; availability never inferred from metadata. */
-@Composable fun SourceChoices(videos:List<Video>,selected:Video?,probes:Map<String,ProbeStatus>,resolutions:Map<String,String>,choose:(Video)->Unit,limit:Int=Int.MAX_VALUE,rowInset:androidx.compose.ui.unit.Dp=12.dp,searchResults:Boolean=false,allowUncheckedDetails:Boolean=false,freshSearchTrials:Set<String> = emptySet(),playbackLabel:(Video)->String?={null}) {
+@Composable fun SourceChoices(videos:List<Video>,selected:Video?,probes:Map<String,ProbeStatus>,resolutions:Map<String,String>,choose:(Video)->Unit,limit:Int=Int.MAX_VALUE,rowInset:androidx.compose.ui.unit.Dp=12.dp,searchResults:Boolean=false,allowUncheckedDetails:Boolean=false,freshSearchTrials:Set<String> = emptySet(),playbackInfo:(Video)->String?={null},playbackLabel:(Video)->String?={null}) {
     val rows = videos.take(limit)
     val sourceRow: @Composable (Video) -> Unit = { video ->
         val key = video.probeKey()
         val status = probes[key]
         SourceChoiceRow(video, status, resolutions[key]?.takeIf { status==ProbeStatus.READY },
             selected?.probeKey()==key, searchResults, key in freshSearchTrials, allowUncheckedDetails && (status==null || status==ProbeStatus.UNCHECKED),
-            rowInset, playbackLabel(video), choose)
+            rowInset, playbackLabel(video),playbackInfo(video), choose)
     }
     if(searchResults || rows.size>3) {
         // Keep the same keyed list when a fourth provider arrives during an open search.
@@ -56,7 +56,7 @@ import androidx.compose.ui.unit.dp
 }
 
 @Composable private fun SourceChoiceRow(video:Video,status:ProbeStatus?,resolution:String?,selected:Boolean,
-    searchResults:Boolean,freshSearchTrial:Boolean,uncheckedDetails:Boolean,rowInset:androidx.compose.ui.unit.Dp,playbackLabel:String?,choose:(Video)->Unit) {
+    searchResults:Boolean,freshSearchTrial:Boolean,uncheckedDetails:Boolean,rowInset:androidx.compose.ui.unit.Dp,playbackLabel:String?,playbackInfo:String?,choose:(Video)->Unit) {
     val enabled = !searchResults || status==ProbeStatus.READY || uncheckedDetails
     val qualityText = when {
         resolution!=null -> "实测 · $resolution"
@@ -71,11 +71,11 @@ import androidx.compose.ui.unit.dp
         Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=rowInset,vertical=8.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                if (searchResults && playbackLabel != null) Text(playbackLabel, style=MaterialTheme.typography.titleSmall)
+                if (searchResults) Text(playbackLabel.orEmpty(), style=MaterialTheme.typography.titleSmall)
                 Text(video.source.name,style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                 if(searchResults) {
-                    val info = listOfNotNull(qualityText, video.subtitle.takeIf { it.isNotBlank() && !SearchRules.qualityOnly.matches(it) }).joinToString(" · ")
-                    Text(info,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,
+                    val info = listOfNotNull(playbackInfo, qualityText, video.subtitle.takeIf { it.isNotBlank() && !SearchRules.qualityOnly.matches(it) }).joinToString(" · ")
+                    Text(info,minLines=2,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier=if(resolution!=null) Modifier.testTag("probeResolution:${video.id}") else Modifier)
                 } else {
                     if(resolution!=null) Text("实测 · $resolution",style=MaterialTheme.typography.labelSmall,

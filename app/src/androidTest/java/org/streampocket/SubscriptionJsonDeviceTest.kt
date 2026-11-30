@@ -39,7 +39,7 @@ class SubscriptionJsonDeviceTest {
             val sub=model.state.value.saved.subscriptions.first { it.name==name }
             assertTrue(sub.isLocalJson)
             ui.runOnIdle { model.importJsonFile(uri) }
-            ui.waitUntil(10000) { model.state.value.importing.isEmpty() && model.state.value.message?.contains("订阅已存在")==true }
+            ui.waitUntil(10000) { model.state.value.importing.isEmpty() && model.state.value.importError?.contains("订阅已存在")==true }
             assertEquals(1,model.state.value.saved.subscriptions.count { it.name==name })
             ui.runOnIdle { if(sub.sources.single().key !in model.state.value.saved.disabled) model.toggle(sub.sources.single()) }
             ui.waitUntil(5000) { sub.sources.single().key in model.state.value.saved.disabled }
@@ -71,11 +71,13 @@ class SubscriptionJsonDeviceTest {
             ).use { it.readBytes() }
             ui.onNodeWithTag("subscriptionJsonInput").assertTextContains("{bad}")
             ui.onNodeWithText("导入",useUnmergedTree=true).performClick()
-            ui.waitUntil(10000) { model.state.value.importing.isEmpty() && model.state.value.message?.contains("合法 JSON")==true }
+            ui.waitUntil(10000) { model.state.value.importing.isEmpty() && model.state.value.importError?.contains("合法 JSON")==true }
             ui.onNodeWithTag("subscriptionJsonInput").assertTextContains("{bad}")
             ui.onNodeWithTag("subscriptionJsonInput").performTextReplacement(json.replace(name,"$name pasted"))
             ui.onNodeWithText("导入",useUnmergedTree=true).performClick()
             imported(model,"$name pasted")
+            ui.onNodeWithTag("subscriptionInput").assertDoesNotExist()
+            ui.onNodeWithTag("subscriptionJsonInput").assertDoesNotExist()
             ui.runOnIdle { model.delete(sub.id);model.delete(model.state.value.saved.subscriptions.first { it.name=="$name pasted" }.id) }
             ui.waitUntil(10000) { model.state.value.saved.subscriptions.none { it.name.startsWith(name) } }
         } finally {
@@ -84,6 +86,26 @@ class SubscriptionJsonDeviceTest {
             ui.waitUntil(10000) { model.state.value.saved.subscriptions.none { it.name.startsWith(name) } }
             ui.runOnUiThread { ui.activity.viewModelStore.clear() }
         }
+    }
+
+    @Test fun httpSettingsRoundTripKeepsTheDraftMasked() {
+        val model=model()
+        ui.runOnIdle { model.allowHttp(false) }
+        ui.waitUntil(5000) { !model.state.value.saved.allowHttp }
+        ui.onNodeWithTag("nav:1").performClick()
+        ui.onNodeWithContentDescription("添加订阅").performClick()
+        val field=ui.onNodeWithTag("subscriptionInput")
+        val address="http://example.org/config?token=test"
+        field.performTextInput(address)
+        ui.onNodeWithText("显示链接").performScrollTo().performClick()
+        ui.onNode(hasText("添加订阅") and hasClickAction()).performScrollTo().performClick()
+        ui.onNodeWithText("前往播放与网络").performScrollTo().performClick()
+        ui.onNodeWithText("允许未加密 HTTP").assertIsDisplayed()
+        ui.onNodeWithContentDescription("返回设置").performClick()
+        ui.onNodeWithText("显示链接").assertExists()
+        ui.onNodeWithText("显示链接").performClick()
+        field.assertTextContains(address)
+        ui.onNodeWithContentDescription("关闭").performClick()
     }
 
     @Test fun systemPickerImportsJsonDocument() {

@@ -160,6 +160,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     fun chooseJson(existing:Subscription?=null) {
+        showLink=false
         fileTargetId=existing?.id
         try { jsonPicker.launch(arrayOf("*/*")) }
         catch(_:android.content.ActivityNotFoundException) { fileTargetId=null;model.reportImportError("未找到文件选择器，可使用粘贴 JSON",existing) }
@@ -167,7 +168,7 @@ class MainActivity : ComponentActivity() {
     if(addingSubscription && jsonDialog) GlassAlertDialog(dismissOnOutside=false,onDismissRequest={model.cancelImport("new");jsonDialog=false;model.clearImportFeedback()},title={Text("粘贴 JSON")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("粘贴订阅配置，支持与链接导入相同的格式。最多 2 MiB。")
-            OutlinedTextField(shape=MaterialTheme.shapes.medium,value=jsonText,onValueChange={ if(it.length<=JsonData.LIMIT) jsonText=it else model.reportImportError("JSON 内容超过 2 MiB 上限") },
+            OutlinedTextField(shape=MaterialTheme.shapes.medium,value=jsonText,onValueChange={ if(it.length<=JsonData.LIMIT) { jsonText=it;model.clearImportFeedback() } else model.reportImportError("JSON 内容超过 2 MiB 上限") },
                 modifier=Modifier.fillMaxWidth().heightIn(max=280.dp).testTag("subscriptionJsonInput"),label={Text("JSON 内容")},minLines=5,maxLines=10,enabled="new" !in s.importing)
             if("new" in s.importing) LoadingStatus("正在导入…") else s.importError?.let { Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall) }
         }
@@ -225,9 +226,8 @@ class MainActivity : ComponentActivity() {
         } else settingsPage=null
     }
     val snack = remember { SnackbarHostState() }
-    LaunchedEffect(s.message,addingSubscription) {
+    LaunchedEffect(s.message) {
         s.message?.let { message ->
-            if(addingSubscription && message==s.importError) return@let
             snack.showSnackbar(message)
             if(model.state.value.message==message) model.message(null)
         }
@@ -247,7 +247,8 @@ class MainActivity : ComponentActivity() {
     val routes = buildList {
         add(when { liveTab.value -> "live"; !recommendations.value -> "catalog"; else -> "tab:0" })
         if(searchOpen) add("search")
-        if(tab!=0) add("tab:$tab")
+        if(tab!=0) add(if(tab==3 && returnToImport) "tab:1" else "tab:$tab")
+        if(tab==3 && settingsPage==SettingsPage.RULES && rulesFromNetwork) add("settings:NETWORK")
         if(tab==1 && activeSubscription!=null) add("subscription:${activeSubscription.id}")
         if(tab==3 && settingsPage!=null) add("settings:${settingsPage!!.name}")
         if(!inline && recommendation!=null) add("preview")
@@ -264,30 +265,25 @@ class MainActivity : ComponentActivity() {
     if(exportOpen) SourceExportSheet(model) { exportOpen=false }
     if(addingSubscription && !jsonDialog) HandleOnlySheet(onDismissRequest=::closeImport) {
         SheetSystemBars()
-                        Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                            SheetHeading("添加订阅", ::closeImport)
-                            OutlinedTextField(url,{url=it.take(4096);model.clearImportFeedback()},modifier=Modifier.fillMaxWidth().testTag("subscriptionInput"),label={Text("粘贴订阅链接")},singleLine=true,shape=MaterialTheme.shapes.medium,visualTransformation=if(showLink) androidx.compose.ui.text.input.VisualTransformation.None else MaskSubscriptionAddress,
-                                isError=s.importError!=null, keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
-                            if(url.isNotEmpty()) GlassTextButton(onClick={showLink=!showLink}) { Text(if(showLink) "隐藏链接" else "显示链接") }
-                            s.importError?.let { problem ->
-                                Text(problem, color=MaterialTheme.colorScheme.error)
-                                if(url.trim().startsWith("http://",true) && !s.saved.allowHttp) GlassTextButton(onClick={
-                                    addingSubscription=false; returnToImport=true; tab=3; settingsPage=SettingsPage.NETWORK
-                                }) { Text("前往播放与网络") }
-                            }
-                            GlassButton(shape=MaterialTheme.shapes.medium,onClick={model.importSubscription(url)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=url.isNotBlank() && "new" !in s.importing) {
-                                Icon(Icons.Default.Add,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("添加订阅")
-                            }
-                            if(s.importError!=null && url.trim().startsWith("http://",ignoreCase=true) && !s.saved.allowHttp) {
-                                GlassTextButton(onClick={
-                                    addingSubscription=false;showLink=false;returnToImport=true;tab=3;settingsPage=SettingsPage.NETWORK
-                                }) { Text("前往播放与网络") }
-                            }
-                            GlassButton(shape=MaterialTheme.shapes.medium,onClick={chooseJson()},enabled="new" !in s.importing,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("选择 JSON 文件") }
-                            GlassTextButton(onClick={model.clearImportFeedback();jsonDialog=true},enabled="new" !in s.importing,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("粘贴 JSON") }
-                            if("new" in s.importing) GlassTextButton(onClick={model.cancelImport("new")}) { Text("取消导入") }
-                            Text("JSON 文件上限 2 MiB",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            SheetHeading("添加订阅", ::closeImport)
+            OutlinedTextField(url,{url=it.take(4096);model.clearImportFeedback()},modifier=Modifier.fillMaxWidth().testTag("subscriptionInput"),label={Text("粘贴订阅链接")},singleLine=true,shape=MaterialTheme.shapes.medium,visualTransformation=if(showLink) androidx.compose.ui.text.input.VisualTransformation.None else MaskSubscriptionAddress,
+                isError=s.importError!=null, keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
+            if(url.isNotEmpty()) GlassTextButton(onClick={showLink=!showLink}) { Text(if(showLink) "隐藏链接" else "显示链接") }
+            s.importError?.let { problem ->
+                Text(problem, color=MaterialTheme.colorScheme.error)
+                if(url.trim().startsWith("http://",true) && !s.saved.allowHttp) GlassTextButton(onClick={
+                    addingSubscription=false; showLink=false; returnToImport=true; tab=3; settingsPage=SettingsPage.NETWORK
+                }) { Text("前往播放与网络") }
+            }
+            GlassButton(shape=MaterialTheme.shapes.medium,onClick={model.importSubscription(url)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=url.isNotBlank() && "new" !in s.importing) {
+                Icon(Icons.Default.Add,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("添加订阅")
+            }
+            GlassButton(shape=MaterialTheme.shapes.medium,onClick={chooseJson()},enabled="new" !in s.importing,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("选择 JSON 文件") }
+            GlassTextButton(onClick={showLink=false;model.clearImportFeedback();jsonDialog=true},enabled="new" !in s.importing,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("粘贴 JSON") }
+            if("new" in s.importing) GlassTextButton(onClick={model.cancelImport("new")}) { Text("取消导入") }
+            Text("JSON 文件上限 2 MiB",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
     if(appearanceOpen) AppearanceDialog { appearanceOpen=false }
     if(updatesOpen) UpdateDialog(s,model) { updatesOpen=false }
@@ -304,6 +300,16 @@ class MainActivity : ComponentActivity() {
     val searchConnection=rememberSearchScrollConnection(resultScroll,searchHeaderVisible && !imeVisible && searchMode && s.results.isNotEmpty())
     val wide=windowSizeDp().width.value>=840
     if(!inline && recommendation!=null) { RecommendationPreview(s,model,::searchRecommendation);return@CardRouteHost }
+    fun selectDestination(index:Int) {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        if (returnToImport && index!=3) {
+            returnToImport=false
+            settingsPage=null
+        }
+        tab=index
+        model.closeDetail()
+    }
     val destinations=listOf("首页","订阅","历史","设置")
     val navigationOrder=listOf(0,2,1,3)
     val navIcon:@Composable (Int)->Unit = { i -> Icon(painterResource(if(i==tab) listOf(R.drawable.ic_home_solid,R.drawable.ic_library_solid,R.drawable.ic_history_solid,R.drawable.ic_settings_solid)[i] else listOf(R.drawable.ic_home,R.drawable.ic_library,R.drawable.ic_history,R.drawable.ic_settings)[i]),null) }
@@ -374,7 +380,7 @@ class MainActivity : ComponentActivity() {
                 DockDestinations(navigationOrder.indexOf(tab),navigationOrder.size,
                     Modifier.smokeGlass(RoundedCornerShape(28.dp), outlined = false).padding(horizontal=4.dp,vertical=2.dp)) {
                     navigationOrder.forEach { i ->
-                        DockDestination(tab==i,destinations[i],{focusManager.clearFocus();keyboard?.hide();tab=i;model.closeDetail()},
+                        DockDestination(tab==i,destinations[i],{selectDestination(i)},
                             Modifier.weight(1f).testTag("nav:$i"),icon={navIcon(i)})
                     }
                 }
@@ -387,7 +393,7 @@ class MainActivity : ComponentActivity() {
         Row(Modifier.padding(viewport).consumeWindowInsets(padding).fillMaxSize().imePadding()) {
         if(wide) NavigationRail(containerColor=MaterialTheme.colorScheme.background,windowInsets=WindowInsets(0,0,0,0),modifier=Modifier.testTag("mainNavigation")) {
             Spacer(Modifier.height(24.dp))
-            navigationOrder.forEach { i -> PocketNavigationItem(tab==i,destinations[i],{focusManager.clearFocus();keyboard?.hide();tab=i;model.closeDetail()},
+            navigationOrder.forEach { i -> PocketNavigationItem(tab==i,destinations[i],{selectDestination(i)},
                 Modifier.padding(horizontal=8.dp,vertical=4.dp).width(64.dp).testTag("nav:$i"),icon={navIcon(i)}) }
         }
         Box(Modifier.weight(1f).fillMaxSize()) {

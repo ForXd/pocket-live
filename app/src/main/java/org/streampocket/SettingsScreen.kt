@@ -25,10 +25,11 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
 
     val sources=remember(s.saved.subscriptions) { s.saved.subscriptions.flatMap { it.sources }.filter { it.kind==SourceKind.VOD }.distinctBy { it.key } }
     var clearTerms by rememberSaveable { mutableStateOf(false) }
+    var disableHistory by rememberSaveable { mutableStateOf(false) }
     var showUsage by rememberSaveable { mutableStateOf(false) }
-    if (clearTerms) GlassAlertDialog(onDismissRequest={clearTerms=false},title={Text("清空搜索历史？")},
+    if (clearTerms) GlassAlertDialog(onDismissRequest={clearTerms=false},title={Text(if(disableHistory) "关闭并清空搜索历史？" else "清空搜索历史？")},
         text={Text("将删除 ${s.saved.recentSearches.size} 个最近搜索词。")},
-        confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={model.clearSearchHistory();clearTerms=false}) { Text("清空搜索词") }},
+        confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={if(disableHistory) model.setSearchHistory(false) else model.clearSearchHistory();clearTerms=false}) { Text("清空搜索词") }},
         dismissButton={GlassTextButton(onClick={clearTerms=false}) { Text("取消") }})
     Box(Modifier.fillMaxSize(), contentAlignment=Alignment.TopCenter) {
     LazyColumn(Modifier.widthIn(max=720.dp).fillMaxSize().testTag("settingsList"),contentPadding=PaddingValues(start=PageGutter,end=PageGutter,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(if(page==SettingsPage.RULES) 0.dp else 12.dp)) {
@@ -99,8 +100,11 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
         item(key="searchHistory") {
             ContentCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(horizontal=16.dp,vertical=8.dp)) {
-                    SettingSwitch("搜索历史","在本机保留最近 12 个搜索词，关闭时清空记录",s.saved.searchHistoryEnabled,model::setSearchHistory)
-                    if(s.saved.recentSearches.isNotEmpty()) GlassTextButton(onClick={clearTerms=true},colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text("清空搜索历史") }
+                    SettingSwitch("搜索历史","在本机保留最近 12 个搜索词，关闭时清空记录",s.saved.searchHistoryEnabled) { enabled ->
+                        if(!enabled && s.saved.recentSearches.isNotEmpty()) { disableHistory=true;clearTerms=true }
+                        else model.setSearchHistory(enabled)
+                    }
+                    if(s.saved.recentSearches.isNotEmpty()) GlassTextButton(onClick={disableHistory=false;clearTerms=true},colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text("清空搜索历史") }
                 }
                 SettingsPage.entries.forEach { destination ->
                     ContentDivider(Modifier.padding(horizontal=16.dp))

@@ -23,12 +23,12 @@ import androidx.media3.common.TrackSelectionOverride
     }
     val speed=remember(player,revision) { player.playbackParameters.speed }
     if (player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) && (!live || (player.isCurrentMediaItemLive && player.isCurrentMediaItemSeekable))) {
-    Text("播放速度",style=MaterialTheme.typography.titleSmall)
-    FlowRow(maxItemsInEachRow=3,horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        listOf(.5f,.75f,1f,1.25f,1.5f,2f).forEach { value ->
-            ContentFilterChip(selected=speed==value,onClick={chooseSpeed(value)},modifier=Modifier.weight(1f).testTag("speed:$value")) { Text("${value}×") }
+        Text("播放速度",style=MaterialTheme.typography.titleSmall)
+        FlowRow(maxItemsInEachRow=3,horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            listOf(.5f,.75f,1f,1.25f,1.5f,2f).forEach { value ->
+                ContentFilterChip(selected=speed==value,onClick={chooseSpeed(value)},modifier=Modifier.weight(1f).testTag("speed:$value")) { Text("${value}×") }
+            }
         }
-    }
     }
     val tracks=remember(player,revision) { player.currentTracks.groups }
     listOf(C.TRACK_TYPE_AUDIO to "音轨",C.TRACK_TYPE_TEXT to "字幕").forEach { (type,title) ->

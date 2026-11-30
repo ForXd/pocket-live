@@ -34,7 +34,9 @@ class SourceTrialFeedbackDeviceTest {
                     Surface {
                         Box(Modifier.fillMaxWidth().safeDrawingPadding()) {
                             if (expanded) SourceChoices(listOf(video), null, mapOf(key to status), emptyMap(),
-                                choose = { chosen = it }, searchResults = true, freshSearchTrials = if (fresh) setOf(key) else emptySet())
+                                choose = { chosen = it }, searchResults = true, freshSearchTrials = if (fresh) setOf(key) else emptySet(),
+                                playbackLabel={ if(status==ProbeStatus.READY) "继续第3集" else null },
+                                playbackInfo={ if(status==ProbeStatus.READY) "已看到 01:12 · 高清线路" else null })
                         }
                     }
                 }
