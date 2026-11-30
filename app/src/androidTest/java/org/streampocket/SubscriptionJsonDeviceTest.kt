@@ -98,7 +98,7 @@ class SubscriptionJsonDeviceTest {
         val address="http://example.org/config?token=test"
         field.performTextInput(address)
         ui.onNodeWithText("显示链接").performScrollTo().performClick()
-        ui.onNode(hasText("添加订阅") and hasClickAction()).performScrollTo().performClick()
+        ui.onNode(hasText("添加订阅") and hasClickAction() and hasAnyAncestor(hasTestTag("glassSheet"))).performScrollTo().performClick()
         ui.onNodeWithText("前往播放与网络").performScrollTo().performClick()
         ui.onNodeWithText("允许未加密 HTTP").assertIsDisplayed()
         ui.onNodeWithContentDescription("返回设置").performClick()
