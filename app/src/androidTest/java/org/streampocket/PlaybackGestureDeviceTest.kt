@@ -62,21 +62,19 @@ class PlaybackGestureDeviceTest {
     }
     private fun tap(right:Boolean,count:Int=1) {
         val (x,y)=point(right)
-        if(count==2) {
-            if(!directTouch && android.os.Build.VERSION.SDK_INT>=31) {
-                // UiAutomation waits for window animations around an injected DOWN even
-                // in async mode. Two shell input taps reach InputDispatcher at touch speed.
-                fun shellTap() {
-                    instrument.uiAutomation.executeShellCommand("cmd input tap ${x.toInt()} ${y.toInt()}").use {
-                        android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
-                    }
+        if(!directTouch && android.os.Build.VERSION.SDK_INT>=31) {
+            // Keep DOWN and UP together in InputDispatcher. Synchronous injection can delay
+            // UP through a controller animation and turn an intended tap into a long press.
+            repeat(count) { index ->
+                if(index>0) SystemClock.sleep(80)
+                instrument.uiAutomation.executeShellCommand("cmd input tap ${x.toInt()} ${y.toInt()}").use {
+                    android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
                 }
-                shellTap()
-                SystemClock.sleep(80)
-                shellTap()
-                instrument.waitForIdleSync()
-                return
             }
+            instrument.waitForIdleSync()
+            return
+        }
+        if(count==2) {
             val start=SystemClock.uptimeMillis()
             // Preserve the actual intended double-tap event times even when the
             // software emulator delays acknowledgement. Events still use InputDispatcher.
