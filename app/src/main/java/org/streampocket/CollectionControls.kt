@@ -71,12 +71,17 @@ import androidx.compose.ui.unit.dp
         Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=rowInset,vertical=8.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                if (searchResults) Text(playbackLabel.orEmpty(), style=MaterialTheme.typography.titleSmall)
+                if (searchResults) {
+                    val style = MaterialTheme.typography.titleSmall
+                    Text(playbackLabel.orEmpty(), Modifier.heightIn(min=sourceTextHeight("第3集", style)), style=style)
+                }
                 Text(video.source.name,style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                 if(searchResults) {
                     val info = listOfNotNull(playbackInfo, qualityText, video.subtitle.takeIf { it.isNotBlank() && !SearchRules.qualityOnly.matches(it) }).joinToString(" · ")
-                    Text(info,minLines=2,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier=if(resolution!=null) Modifier.testTag("probeResolution:${video.id}") else Modifier)
+                    val style = MaterialTheme.typography.labelSmall
+                    val metadata = Modifier.heightIn(min=sourceTextHeight("已看到 01:12\n高清线路", style))
+                    Text(info, style=style, color=MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier=if(resolution!=null) metadata.testTag("probeResolution:${video.id}") else metadata)
                 } else {
                     if(resolution!=null) Text("实测 · $resolution",style=MaterialTheme.typography.labelSmall,
                         color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.testTag("probeResolution:${video.id}"))
@@ -91,6 +96,12 @@ import androidx.compose.ui.unit.dp
             else if (searchResults) Spacer(Modifier.size(18.dp))
         }
     }
+}
+
+// Empty text uses different font metrics from the Chinese action and status at large system sizes.
+@Composable private fun sourceTextHeight(sample: String, style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.unit.Dp {
+    val measurer = rememberTextMeasurer()
+    return with(LocalDensity.current) { measurer.measure(sample, style).size.height.toDp() }
 }
 
 /** A newly composed READY row starts at full opacity, including rows restored by the lazy list. */
