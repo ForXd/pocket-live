@@ -8,8 +8,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material.icons.Icons
@@ -62,8 +60,8 @@ class MainActivity : ComponentActivity() {
             val model = viewModel<AppModel>()
             val app: @Composable () -> Unit = { PocketTheme { Surface(Modifier.fillMaxSize()) { Pocket(model) } } }
             if (coldStart) {
-                val loading by remember(model) { model.state.map { it.loading }.distinctUntilChanged() }
-                    .collectAsStateWithLifecycle(initialValue=model.state.value.loading)
+                val state = model.state.collectAsStateWithLifecycle()
+                val loading by remember(state) { derivedStateOf { state.value.loading } }
                 ColdLaunch(loading, app)
             } else app()
         }
