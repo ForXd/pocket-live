@@ -1,8 +1,8 @@
 <resources>
-    <style name="LaunchTheme.Platform" parent="AppTheme">
+    <style name="LaunchTheme" parent="AppTheme">
+        <item name="android:windowBackground">@color/launch_stage</item>
         <item name="android:windowSplashScreenBackground">@color/launch_stage</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_projection</item>
-        <item name="android:windowSplashScreenAnimationDuration">240</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_blank</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
     </style>
-    <style name="LaunchTheme" parent="LaunchTheme.Platform"/>
 </resources>
