@@ -89,6 +89,17 @@ class LaunchArtworkDeviceTest {
         if (motion) assertTrue("The launch artwork should change during a wait: $change", change > .001f)
         else assertEquals("Reduced motion holds the first frame", 0f, change, 0f)
 
+        ui.mainClock.advanceTimeBy(1100)
+        val settled = poster.captureToImage().toPixelMap()
+        ui.mainClock.advanceTimeBy(250)
+        val held = poster.captureToImage().toPixelMap()
+        assertEquals("The registered frame should hold still", 0f, meanColorDifference(settled, held), 0f)
+        ui.mainClock.advanceTimeBy(2500)
+        val next = poster.captureToImage().toPixelMap()
+        val frameDifference = meanColorDifference(settled, next)
+        if (motion) assertTrue("The next film frame should enter during a longer wait", frameDifference > .025f)
+        else assertEquals("Reduced motion keeps the same poster during a longer wait", 0f, frameDifference, 0f)
+
         ui.runOnIdle { loading.value = false }
         ui.mainClock.advanceTimeByFrame()
         if (!motion) poster.assertDoesNotExist()
@@ -139,7 +150,7 @@ class LaunchArtworkDeviceTest {
                 maxChroma = maxOf(maxChroma, spread)
             }
         }
-        assertTrue("The launch light must remain neutral gray: RGB spread $maxChroma", maxChroma < .025f)
+        assertTrue("The posters must remain neutral gray: RGB spread $maxChroma", maxChroma < .025f)
     }
 
     private fun meanColorDifference(a: PixelMap, b: PixelMap): Float {

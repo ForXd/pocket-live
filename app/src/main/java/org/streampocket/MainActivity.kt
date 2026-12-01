@@ -49,7 +49,7 @@ class MainActivity : ComponentActivity() {
     private companion object { var openedInProcess = false }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val coldStart = !openedInProcess
+        val coldStart = !openedInProcess && savedInstanceState == null
         openedInProcess = true
         setTheme(R.style.AppTheme)
         super.onCreate(savedInstanceState); enableEdgeToEdge(
@@ -58,17 +58,12 @@ class MainActivity : ComponentActivity() {
         androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF)
         setContent {
             val model = viewModel<AppModel>()
-            val app: @Composable () -> Unit = { PocketTheme { Surface(Modifier.fillMaxSize()) { Pocket(model) } } }
-            if (coldStart) {
-                val state = model.state.collectAsStateWithLifecycle()
-                val loading by remember(state) { derivedStateOf { state.value.loading } }
-                ColdLaunch(loading, app)
-            } else app()
+            PocketTheme { Surface(Modifier.fillMaxSize()) { Pocket(model, coldStart) } }
         }
     }
 }
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable fun Pocket(model: AppModel) {
+@Composable fun Pocket(model: AppModel, coldStart: Boolean = false) {
     val s by model.state.collectAsStateWithLifecycle()
     val imeVisible=WindowInsets.isImeVisible
     val compact=windowSizeDp().height.value<500 || WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0
@@ -264,6 +259,19 @@ class MainActivity : ComponentActivity() {
         if(!inline && !s.directPlayback && (s.detail!=null || s.detailLoading)) add("detail")
         if(playback!=null) add("playback")
     }
+    val showingDiscovery = tab == 0 && playback == null && (inline || !s.detailLoading && s.detail == null) &&
+        !searchMode && (!searchOpen || inLive || inCatalog)
+    if (showingDiscovery && !s.loading && !s.loadFailed) {
+        // Start the same request while the film is still covering the screen.
+        androidx.lifecycle.compose.LifecycleStartEffect(model) {
+            model.discoveryForeground()
+            onStopOrDispose {}
+        }
+    }
+    val showingRecommendations = showingDiscovery && !inLive && !inCatalog
+    val awaitingRecommendations = showingRecommendations && !s.loadFailed && s.recommendPage == 0 && s.recommendError == null
+    ColdLaunch(loading = s.loading || awaitingRecommendations, enabled = coldStart,
+        waitForPosters = showingRecommendations && s.recommendations.isNotEmpty()) {
     CardRouteHost(routes, canCaptureParent=recommendation==null) {
     val motion=LocalCardReturn.current
     if(playback != null) {
@@ -490,4 +498,5 @@ class MainActivity : ComponentActivity() {
         }
     }
     } // CardRouteHost
+    } // ColdLaunch
 }

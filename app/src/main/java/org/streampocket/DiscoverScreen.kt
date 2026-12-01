@@ -67,14 +67,6 @@ import androidx.compose.ui.text.style.TextOverflow
     var draftGenres by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var draftSources by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var draftCategory by rememberSaveable { mutableStateOf<String?>(null) }
-    val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle,model) {
-        val observer=androidx.lifecycle.LifecycleEventObserver { _,event ->
-            if(event==androidx.lifecycle.Lifecycle.Event.ON_START) model.discoveryForeground()
-        }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
     val catalogProbeVisible=!recommendations.value && !liveTab.value && s.catalogQuery.isNotBlank()
     SourceTrialLifecycle(model,trialVisible && catalogProbeVisible,catalog=true)
     val keyboard=LocalSoftwareKeyboardController.current
@@ -332,6 +324,18 @@ import androidx.compose.ui.text.style.TextOverflow
 @Composable private fun RecommendationList(s:UiState,model:AppModel,searchTitle:(String)->Unit,sort:DiscoverySort,onSort:(DiscoverySort)->Unit,onTop:()->Unit,categoryPicker:MutableState<Boolean>) {
     val videos=remember(s.recommendations,sort) { sort.apply(s.recommendations) }
     val grid=rememberLazyStaggeredGridState()
+    val launchPosters = LocalFirstViewportPosters.current
+    if (launchPosters != null) {
+        LaunchedEffect(launchPosters, grid) {
+            snapshotFlow { grid.layoutInfo }.collect { layout ->
+                if (layout.totalItemsCount > 0) {
+                    launchPosters.visibleIds = layout.visibleItemsInfo
+                        .filter { it.contentType == "featured" || it.contentType == "recommendation" }
+                        .map { it.key as String }.toSet()
+                }
+            }
+        }
+    }
     val scope=rememberCoroutineScope()
     val latest by rememberUpdatedState(s)
     ScrollToTopOnChange(s.recommendType,s.recommendTag,sort.name) { grid.scrollToItem(0) }
