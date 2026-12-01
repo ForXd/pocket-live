@@ -32,6 +32,7 @@ class PlaybackController(
     private var smoothMode:Boolean = false,
     private val durationChanged:(Long)->Unit = {},
     private val playbackConfirmed:()->Unit = {},
+    private val bufferingChanged:(Boolean)->Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaCalls:MediaCallOwner?=null
@@ -115,6 +116,11 @@ class PlaybackController(
             PlaybackMetrics.recordRelease("player-created owner=$diagnosticOwner playerIdentity=${System.identityHashCode(p)}")
             PlaybackMetrics.created++
             val events = object : Player.Listener {
+                override fun onEvents(eventPlayer: Player, events: Player.Events) {
+                    if(player === p && !closed && events.containsAny(Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED)) {
+                        bufferingChanged(p.playWhenReady && p.playbackState == Player.STATE_BUFFERING)
+                    }
+                }
                 override fun onRenderedFirstFrame() { if(player===p && !closed) PlaybackMetrics.frames++ }
                 override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                     // The initial masking timeline precedes playlist parsing. Wait for the
@@ -259,6 +265,7 @@ class PlaybackController(
         view?.player=null
         lookAhead?.close();lookAhead=null
         mediaCalls?.close();mediaCalls=null
+        bufferingChanged(false)
         health(PlaybackHealth())
         try {
             if(p != null) {

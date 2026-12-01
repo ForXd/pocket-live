@@ -132,13 +132,8 @@ private fun detailCoverHeight(height: androidx.compose.ui.unit.Dp) = minOf(heigh
         val height = detailCoverHeight(maxHeight)
         Column {
             TitleCover(video,model,height,back)
-            Box(Modifier.fillMaxSize().testTag("detailLoading"),contentAlignment=Alignment.Center) {
-                Column(Modifier.padding(24.dp).widthIn(max=320.dp),horizontalAlignment=Alignment.CenterHorizontally,
-                    verticalArrangement=Arrangement.spacedBy(16.dp)) {
-                    PocketLoading()
-                    Text("正在加载剧集…",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    GlassTextButton(onClick=back) { Text("取消详情请求") }
-                }
+            PageLoading("正在加载剧集…", Modifier.testTag("detailLoading")) {
+                GlassTextButton(onClick=back) { Text("取消详情请求") }
             }
         }
     }

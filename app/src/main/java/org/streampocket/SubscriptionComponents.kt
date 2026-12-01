@@ -109,7 +109,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                 GroupRow(shape, index < lastIndex) {
                     PreferenceRow(sub.name, if (importing) "正在更新订阅…" else if(sub.id==addedId) "刚刚添加 · ${sub.summary(state.saved.disabled)}" else sub.summary(state.saved.disabled),
                         { onOpen(sub) }, Modifier.testTag("subscription:${sub.id}")) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp),
+                        if(importing) PocketLoading(compact=true) else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -160,7 +160,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                     Text(sub.summary(state.saved.disabled), style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(2.dp))
-                    Text(if (importing) "正在更新订阅…" else "更新于 ${historyTime(sub.updated)}",
+                    if(importing) LoadingStatus("正在更新订阅…") else Text("更新于 ${historyTime(sub.updated)}",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

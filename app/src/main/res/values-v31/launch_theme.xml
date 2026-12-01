@@ -1,0 +1,8 @@
+<resources>
+    <style name="LaunchTheme.Platform" parent="AppTheme">
+        <item name="android:windowSplashScreenBackground">@color/launch_stage</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_projection</item>
+        <item name="android:windowSplashScreenAnimationDuration">240</item>
+    </style>
+    <style name="LaunchTheme" parent="LaunchTheme.Platform"/>
+</resources>

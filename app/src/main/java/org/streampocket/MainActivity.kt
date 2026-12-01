@@ -8,6 +8,8 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material.icons.Icons
@@ -46,15 +48,24 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 class MainActivity : ComponentActivity() {
+    private companion object { var openedInProcess = false }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        val coldStart = !openedInProcess
+        openedInProcess = true
+        setTheme(R.style.AppTheme)
         super.onCreate(savedInstanceState); enableEdgeToEdge(
             statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = androidx.activity.SystemBarStyle.auto(android.graphics.Color.TRANSPARENT,android.graphics.Color.TRANSPARENT))
         androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF)
         setContent {
-            PocketTheme {
-                Surface(Modifier.fillMaxSize()) { Pocket(viewModel()) }
-            }
+            val model = viewModel<AppModel>()
+            val app: @Composable () -> Unit = { PocketTheme { Surface(Modifier.fillMaxSize()) { Pocket(model) } } }
+            if (coldStart) {
+                val loading by remember(model) { model.state.map { it.loading }.distinctUntilChanged() }
+                    .collectAsStateWithLifecycle(initialValue=model.state.value.loading)
+                ColdLaunch(loading, app)
+            } else app()
         }
     }
 }
@@ -277,7 +288,9 @@ class MainActivity : ComponentActivity() {
                 }) { Text("前往播放与网络") }
             }
             GlassButton(shape=MaterialTheme.shapes.medium,onClick={model.importSubscription(url)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=url.isNotBlank() && "new" !in s.importing) {
-                Icon(Icons.Default.Add,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("添加订阅")
+                if("new" in s.importing) LoadingStatus("正在导入…") else {
+                    Icon(Icons.Default.Add,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("添加订阅")
+                }
             }
             GlassButton(shape=MaterialTheme.shapes.medium,onClick={chooseJson()},enabled="new" !in s.importing,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("选择 JSON 文件") }
             GlassTextButton(onClick={showLink=false;model.clearImportFeedback();jsonDialog=true},enabled="new" !in s.importing,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("粘贴 JSON") }
@@ -398,7 +411,7 @@ class MainActivity : ComponentActivity() {
         }
         Box(Modifier.weight(1f).fillMaxSize()) {
             if(s.loadFailed) { Text("本地数据损坏，已停止读写以保留原文件。可在系统应用设置清除数据后重新导入。",Modifier.padding(24.dp)); return@Box }
-            if(s.loading) { LoadingStatus("正在读取本地数据…",Modifier.align(Alignment.Center)); return@Box }
+            if(s.loading) { PageLoading("正在读取本地数据…", Modifier.padding(bottom=LocalDockInset.current)); return@Box }
             val detail = s.detail
             val loadingVideo = s.detailLoadingVideo
             if(!inline && (detail != null || loadingVideo != null)) {

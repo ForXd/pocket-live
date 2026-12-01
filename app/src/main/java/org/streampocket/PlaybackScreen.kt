@@ -96,6 +96,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
     var episodesOpen by remember { mutableStateOf(false) }
     var optionsOpen by remember { mutableStateOf(false) }
     var filterSummary by remember(playback.sessionId) { mutableStateOf("") }
+    var buffering by remember(playback.sessionId) { mutableStateOf(false) }
     var health by remember(playback.sessionId) { mutableStateOf(PlaybackHealth()) }
     var keepPosition by remember { mutableStateOf(true) }
     var error by remember(playback.sessionId) { mutableStateOf<String?>(null) }
@@ -141,7 +142,11 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
             automaticAds=state.saved.adFilter,
             adPaths=if(state.saved.adFilter) state.saved.adRules[playback.video.source.key].orEmpty().toSet() else emptySet(),
             filterReport={filterSummary=it},health={health=it},smoothMode=state.smoothPlayback,durationChanged={knownDuration=it},
-            playbackConfirmed={model.playbackConfirmed(playback.sessionId)})
+            playbackConfirmed={model.playbackConfirmed(playback.sessionId)},
+            bufferingChanged={ waiting ->
+                buffering=waiting
+                if(!waiting && health.slow) health=health.copy(buffering=false,slow=false)
+            })
     }
     LaunchedEffect(controller,state.smoothPlayback) { controller.setSmoothMode(state.smoothPlayback) }
     fun showAlternatives() {
@@ -201,7 +206,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
     val hasEpisodes=currentLine!=null
     val previous=remember(state.detail,playback.sessionId,playback.episode) { adjacentEpisode(state.detail,playback,-1) }
     val next=remember(state.detail,playback.sessionId,playback.episode) { adjacentEpisode(state.detail,playback,1) }
-    val slowBuffering by remember(playback.sessionId) { derivedStateOf { health.slow } }
+    val slowBuffering by remember(playback.sessionId) { derivedStateOf { buffering && health.slow } }
     val openEpisodes={ controller.checkpointNow();playerView?.cancelGestures(keepLockedSpeed=true);playerView?.hideController();episodesOpen=true }
     val openOptions={ playerView?.cancelGestures(keepLockedSpeed=true);playerView?.hideController();optionsOpen=true }
     val leavePlayback={ playerView?.cancelGestures();motion.commit(model::stopPlayback) }
@@ -374,7 +379,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                 }},
                 update={
                     controller.attach(it)
-                    it.setShowBuffering(if(full && slowBuffering) PlayerView.SHOW_BUFFERING_NEVER else PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                    it.setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     it.liveSource=isLive
                     it.onSpeedHint={ hint, locked -> speedHint=hint;lockedSpeed=locked }
                     it.verticalFeedback={ left,message ->
@@ -397,6 +402,9 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                 onReset=null,onRelease={it.cancelGestures();controller.detach(it);if(playerView===it) playerView=null},
                 modifier=Modifier.fillMaxSize().padding(bottom=if(separateActions) IconTarget else 0.dp)
             )
+            if(buffering && error==null && (pip || !slowBuffering)) Box(Modifier.matchParentSize().padding(bottom=if(separateActions) IconTarget else 0.dp),contentAlignment=Alignment.Center) {
+                PocketLoading(color=Color.White)
+            }
             if(!pip && controlsVisible && (!full || supportsPip) && !episodesOpen) {
                 Row(Modifier.align(Alignment.BottomEnd).then(if(full) fullscreenPadding.padding(end=PageGutter-IconFaceInset) else Modifier.padding(end=PageGutter)),
                     horizontalArrangement=Arrangement.spacedBy(ActionGap),verticalAlignment=Alignment.CenterVertically) {
@@ -610,7 +618,7 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
             }
             if(!shortPanel) Text(browseLabel,style=MaterialTheme.typography.labelMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
             when {
-                loading -> Text("正在加载 ${chosen.title}…",style=MaterialTheme.typography.bodySmall)
+                loading -> LoadingStatus("正在加载 ${chosen.title}…")
                 problem!=null -> { Text(problem!!,style=MaterialTheme.typography.bodySmall);TextButton(onClick={attempt++}) { Text("重试") } }
                 entries.isEmpty() -> Text("当前来源暂无剧集，可选择其他来源",style=MaterialTheme.typography.bodySmall)
                 else -> PlaybackEpisodeGrid(entries,current.episode.url,{episode -> shown?.let { if(it.video.probeKey()!=current.video.probeKey() || episode.url!=current.episode.url) model.playDetail(it,episode);close() }},progress,Modifier.weight(1f))
@@ -654,7 +662,7 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
         BoxWithConstraints(Modifier.verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=8.dp)) {
             val label:@Composable (Modifier)->Unit={ area ->
                 Row(area,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    if(buffering) CircularProgressIndicator(Modifier.size(16.dp),color=Color.White,strokeWidth=2.dp)
+                    if(buffering) PocketLoading(compact=true, color=Color.White)
                     Column {
                         Text(problem,Modifier.semantics { liveRegion=LiveRegionMode.Polite },style=MaterialTheme.typography.titleSmall)
                         Text(source,style=MaterialTheme.typography.bodySmall,color=Color(0xFFD6DADE),maxLines=1,overflow=TextOverflow.Ellipsis)

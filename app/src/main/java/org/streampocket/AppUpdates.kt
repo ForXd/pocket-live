@@ -100,7 +100,7 @@ object AppUpdates {
                 when(transfer.phase) {
                     UpdatePhase.DOWNLOADING -> {
                         val total=(transfer.release?.bytes ?: 1L).coerceAtLeast(1L)
-                        LinearProgressIndicator(progress={ (transfer.received.toFloat()/total).coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth())
+                        TransferProgress(progress={ (transfer.received.toFloat()/total).coerceIn(0f,1f) })
                         Text("正在下载 ${transfer.received*100/total}% · ${transfer.received/1024} / ${total/1024} KiB",style=MaterialTheme.typography.bodySmall)
                     }
                     UpdatePhase.VERIFYING -> LoadingStatus("正在校验安装包和签名…",Modifier.fillMaxWidth())

@@ -94,7 +94,7 @@ class SearchUiDeviceTest {
             val firstFrame=bar.captureToImage().asAndroidBitmap()
             ui.mainClock.advanceTimeBy(420)
             assertFalse("Waiting indicator advances before the first response",firstFrame.sameAs(bar.captureToImage().asAndroidBitmap()))
-            assertFalse("Skeleton light sweeps while waiting", skeletonFrame.sameAs(skeleton.captureToImage().asAndroidBitmap()))
+            assertTrue("List slots stay still while search progress animates", skeletonFrame.sameAs(skeleton.captureToImage().asAndroidBitmap()))
             capture("00-first-search")
             ui.mainClock.autoAdvance=true
             firstSearch.countDown()
@@ -123,6 +123,11 @@ class SearchUiDeviceTest {
             ui.onNodeWithTag("nav:3").performClick()
             ui.onNodeWithTag("settingsList").performScrollToNode(hasText("搜索历史"))
             ui.onNodeWithText("搜索历史").performClick()
+            ui.onNodeWithText("关闭并清空搜索历史？").assertIsDisplayed()
+            ui.onNodeWithText("将删除 1 个最近搜索词。").assertIsDisplayed()
+            assertTrue(model.state.value.saved.searchHistoryEnabled)
+            assertEquals(listOf("星河"), model.state.value.saved.recentSearches)
+            ui.onNodeWithText("清空搜索词").performClick()
             ui.waitUntil(10000) { !model.state.value.saved.searchHistoryEnabled && model.state.value.saved.recentSearches.isEmpty() }
             ui.onNodeWithTag("nav:0").performClick()
             assertEquals("exact",model.state.value.results.first().id)

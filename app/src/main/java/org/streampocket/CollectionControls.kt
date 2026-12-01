@@ -144,7 +144,7 @@ import androidx.compose.ui.unit.dp
         val sources=remember(options,current) { options.filter { VideoGroups.sameWork(it,current) } }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             GlassTextButton(onClick={sourcesOpen=!sourcesOpen},modifier=Modifier.weight(1f,false).testTag("collectionSources")) { Text(if(sourcesOpen) "收起来源" else "${sources.size} 个来源",maxLines=1) }
-            GlassTextButton(onClick={model.related(current,true)},enabled=!state.relatedLoading,modifier=Modifier.testTag("findSeasons")) { Text(if(state.relatedLoading) "查找中…" else "查找更多") }
+            GlassTextButton(onClick={model.related(current,true)},enabled=!state.relatedLoading,modifier=Modifier.testTag("findSeasons")) { if(state.relatedLoading) LoadingStatus("查找中…") else Text("查找更多") }
         }
         if(sourcesOpen) SourceChoices(sources,current,state.probes,state.probeResolutions,choose)
         state.relatedError?.let { Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }

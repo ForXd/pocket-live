@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.sp
@@ -264,7 +263,17 @@ import androidx.compose.ui.text.style.TextOverflow
     val showTop by remember { derivedStateOf { catalogState.firstVisibleItemIndex>2 } }
     var refreshing by remember { mutableStateOf(false) }
     LaunchedEffect(s.catalogLoading) { if(!s.catalogLoading) refreshing=false }
-    PullToRefreshBox(isRefreshing=refreshing && s.catalogLoading,onRefresh={if(!s.catalogLoading && sources.isNotEmpty()) {
+    val firstLoad = s.catalogLoading && catalogVideos.isEmpty()
+    val completed = s.catalogCompleted
+    val progress: (() -> Float)? = if(completed > 0 && s.catalogTotal > 0) ({ completed.toFloat()/s.catalogTotal }) else null
+    val status = if(s.catalogTotal > 1) "正在查找片库 · $completed/${s.catalogTotal}" else "正在加载片库…"
+    if(firstLoad) {
+        PageLoading(status, Modifier.padding(bottom=LocalDockInset.current), progress) {
+            GlassTextButton(onClick=model::cancelCatalog) { Text("取消") }
+        }
+        return
+    }
+    PocketRefreshBox(refreshing=refreshing && s.catalogLoading,onRefresh={if(!s.catalogLoading && sources.isNotEmpty()) {
         refreshing=true;resetSort();model.shuffleCatalog();scope.launch { catalogState.scrollToItem(0) }
     }},modifier=Modifier.fillMaxSize().testTag("catalogRefresh")) {
         LazyVerticalStaggeredGrid(columns=StaggeredGridCells.Fixed(2),modifier=Modifier.fillMaxSize().testTag("catalogList"),state=catalogState,contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=8.dp,bottom=16.dp+LocalDockInset.current),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalItemSpacing=12.dp) {
@@ -294,9 +303,7 @@ import androidx.compose.ui.text.style.TextOverflow
                         verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         if(s.catalogLoading) {
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                if(!refreshing) LinearProgressIndicator(
-                                    progress={ s.catalogCompleted.toFloat()/s.catalogTotal.coerceAtLeast(1) },
-                                    modifier=Modifier.weight(1f))
+                                if(!refreshing) LoadingStatus(status, Modifier.weight(1f), progress)
                                 GlassTextButton(onClick=model::cancelCatalog) { Text("取消") }
                             }
                         } else {
@@ -327,8 +334,6 @@ import androidx.compose.ui.text.style.TextOverflow
     val grid=rememberLazyStaggeredGridState()
     val scope=rememberCoroutineScope()
     val latest by rememberUpdatedState(s)
-    var refreshing by remember { mutableStateOf(false) }
-    LaunchedEffect(s.recommendLoading) { if(!s.recommendLoading) refreshing=false }
     ScrollToTopOnChange(s.recommendType,s.recommendTag,sort.name) { grid.scrollToItem(0) }
     var recommendationDemand by remember(s.recommendType,s.recommendTag) { mutableIntStateOf(-1) }
     LaunchedEffect(s.recommendations.size,s.recommendLoading,s.recommendType,s.recommendTag) {
@@ -341,7 +346,7 @@ import androidx.compose.ui.text.style.TextOverflow
             }
         }
     }
-    fun refresh() { if(!s.recommendLoading) { refreshing=true;recommendationDemand=-1;model.recommend() } }
+    fun refresh() { if(!s.recommendLoading) { recommendationDemand=-1;model.recommend() } }
     if(categoryPicker.value) HandleOnlySheet(onDismissRequest={categoryPicker.value=false}) {
         var draftType by rememberSaveable { mutableStateOf(s.recommendType) }
         var draftTag by rememberSaveable { mutableStateOf(s.recommendTag) }
@@ -380,7 +385,12 @@ import androidx.compose.ui.text.style.TextOverflow
         }
     }
     Column(Modifier.fillMaxSize()) {
-    PullToRefreshBox(isRefreshing=refreshing,onRefresh={refresh()},modifier=Modifier.weight(1f).testTag("recommendRefresh")) {
+    val firstLoad = s.recommendLoading && videos.isEmpty()
+    if(firstLoad) {
+        PageLoading("正在加载推荐…", Modifier.padding(bottom=LocalDockInset.current).testTag("recommendFirstLoad"))
+        return@Column
+    }
+    PocketRefreshBox(refreshing=s.recommendLoading && !s.recommendAppending,onRefresh={refresh()},modifier=Modifier.weight(1f).testTag("recommendRefresh")) {
     LazyVerticalStaggeredGrid(columns=StaggeredGridCells.Fixed(2),state=grid,
         modifier=Modifier.fillMaxSize().testTag("recommendationGrid"),contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=12.dp,bottom=16.dp+LocalDockInset.current),
         horizontalArrangement=Arrangement.spacedBy(12.dp),verticalItemSpacing=12.dp) {
@@ -405,7 +415,7 @@ import androidx.compose.ui.text.style.TextOverflow
             PosterGridCard(video,model,Modifier.testTag("recommendation:${video.id}"),"recommend") { model.openRecommendation(video) }
         }
 
-        if(s.recommendLoading && !refreshing) item(span=StaggeredGridItemSpan.FullLine) { LoadingStatus(if(s.recommendAppending) "正在加载更多…" else "正在加载推荐…",Modifier.fillMaxWidth()) }
+        if(s.recommendLoading && s.recommendAppending) item(span=StaggeredGridItemSpan.FullLine) { LoadingStatus("正在加载更多…",Modifier.fillMaxWidth()) }
         s.recommendError?.let { error -> item(span=StaggeredGridItemSpan.FullLine) {
             Column { Text("推荐加载失败：$error")
                 GlassTextButton(onClick={model.recommend(more=s.recommendAppending)}) { Text("重试推荐") } }

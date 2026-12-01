@@ -183,23 +183,20 @@ import androidx.compose.ui.unit.dp
             minLines=lines,maxLines=lines,overflow=TextOverflow.Ellipsis)
         val track=Modifier.fillMaxWidth().height(3.dp)
         if(!searching) Spacer(track)
-        else if(completed==0) LinearProgressIndicator(modifier=track.testTag("searchProgress"),color=tones.onSurfaceVariant,trackColor=tones.outlineVariant)
-        else LinearProgressIndicator(progress={completed.toFloat()/total.coerceAtLeast(1)},modifier=track.testTag("searchProgress"),
-            color=tones.onSurfaceVariant,trackColor=tones.outlineVariant)
+        else TransferProgress(Modifier.testTag("searchProgress"), if(completed==0) null else ({ completed.toFloat()/total.coerceAtLeast(1) }))
     }
 }
 
 /** Match a result's cover and text column without exposing decorative nodes. */
 @Composable private fun SearchResultPlaceholder() {
-    val sweep = rememberLightSweep()
     val tones=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().background(tones.surfaceContainerLow,ContentCardShape).padding(MediaCardInset).testTag("searchResultPlaceholder"),
         horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-        Spacer(Modifier.size(68.dp,88.dp).clip(MaterialTheme.shapes.small).background(tones.surfaceContainerHigh).lightSweep(sweep))
+        Spacer(Modifier.size(68.dp,88.dp).clip(MaterialTheme.shapes.small).background(tones.surfaceContainerHigh))
         Column(Modifier.weight(1f).padding(top=4.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Spacer(Modifier.fillMaxWidth(.68f).height(15.dp).clip(MaterialTheme.shapes.small).background(tones.surfaceContainerHigh).lightSweep(sweep))
-            Spacer(Modifier.fillMaxWidth(.45f).height(10.dp).clip(MaterialTheme.shapes.small).background(tones.surfaceContainer).lightSweep(sweep))
-            Spacer(Modifier.width(46.dp).height(10.dp).clip(MaterialTheme.shapes.small).background(tones.surfaceContainer).lightSweep(sweep))
+            Spacer(Modifier.fillMaxWidth(.68f).height(15.dp).clip(MaterialTheme.shapes.small).background(tones.surfaceContainerHigh))
+            Spacer(Modifier.fillMaxWidth(.45f).height(10.dp).clip(MaterialTheme.shapes.small).background(tones.surfaceContainer))
+            Spacer(Modifier.width(46.dp).height(10.dp).clip(MaterialTheme.shapes.small).background(tones.surfaceContainer))
         }
     }
 }

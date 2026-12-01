@@ -11,6 +11,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.BorderStroke
@@ -36,14 +40,6 @@ internal val IconFace = 36.dp
 internal val IconFaceInset = (IconTarget - IconFace) / 2
 
 internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
-
-@Composable internal fun PocketLoading(modifier:Modifier=Modifier, progress:(()->Float)?=null) {
-    Box(modifier,contentAlignment=androidx.compose.ui.Alignment.Center) {
-        val ring=Modifier.size(28.dp)
-        if(progress==null) CircularProgressIndicator(modifier=ring,strokeWidth=3.dp)
-        else CircularProgressIndicator(progress=progress,modifier=ring,strokeWidth=3.dp)
-    }
-}
 
 @Composable internal fun GlassTextButton(onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,
     shape:Shape=MaterialTheme.shapes.medium, colors:ButtonColors=ButtonDefaults.textButtonColors(),
@@ -128,16 +124,19 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
 
 /** Compact phone destinations use a single named, selectable touch target. */
 @Composable internal fun DockDestination(selected:Boolean,label:String,onClick:()->Unit,modifier:Modifier=Modifier,icon:@Composable ()->Unit) {
-    val interactions=androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Column(modifier.heightIn(min=48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-        .selectable(selected=selected,role=androidx.compose.ui.semantics.Role.Tab,onClick=onClick,interactionSource=interactions,
-            indication=androidx.compose.foundation.LocalIndication.current)
+    val interactions = androidx.compose.runtime.remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val focused by interactions.collectIsFocusedAsState()
+    Column(modifier.heightIn(min=48.dp)
+        .selectable(selected=selected,role=androidx.compose.ui.semantics.Role.Tab,onClick=onClick,
+            interactionSource=interactions,indication=null)
         .semantics { contentDescription=label }.padding(top=2.dp,bottom=3.dp),
         horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally) {
         val tint=if(selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-        androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides tint) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides tint.copy(alpha=if(pressed) .65f else tint.alpha)) {
             Box(Modifier.size(IconFace),contentAlignment=androidx.compose.ui.Alignment.Center) { icon() }
             Text(label,style=MaterialTheme.typography.labelSmall,maxLines=1,
+                textDecoration=if(focused) TextDecoration.Underline else null,
                 modifier=Modifier.clearAndSetSemantics {})
         }
     }
@@ -207,14 +206,6 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
     Row(Modifier.fillMaxWidth(), verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), style=MaterialTheme.typography.titleLarge)
         PocketClose(close)
-    }
-}
-
-@Composable internal fun LoadingStatus(text:String,modifier:Modifier=Modifier) {
-    Row(modifier, verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,
-        horizontalArrangement=Arrangement.spacedBy(12.dp,androidx.compose.ui.Alignment.CenterHorizontally)) {
-        PocketLoading()
-        Text(text,style=MaterialTheme.typography.bodyMedium)
     }
 }
 

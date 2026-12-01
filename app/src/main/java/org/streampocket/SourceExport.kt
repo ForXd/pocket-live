@@ -87,7 +87,7 @@ internal suspend fun uploadSourceDocument(document:String,client:okhttp3.OkHttpC
                     catch(e:Exception) { status=safeError(e) }
                     finally { busy=false }
                 }
-            }) { Text(if(busy) "正在发布…" else "发布到 paste.rs") }
+            }) { if(busy) LoadingStatus("正在发布…") else Text("发布到 paste.rs") }
             else {
                 SelectionContainer { Text(link) }
                 GlassButton(onClick={
