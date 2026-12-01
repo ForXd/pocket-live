@@ -12,6 +12,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -27,6 +30,11 @@ internal class FirstViewportPosters {
     val ready: Boolean get() = visibleIds?.all { it in settledIds } == true
 }
 internal val LocalFirstViewportPosters = compositionLocalOf<FirstViewportPosters?> { null }
+
+private val launchNavigationKeys = setOf(
+    Key.Tab, Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight,
+    Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar,
+)
 
 /** The ready screen receives input underneath the draw-only film strip throughout its fade. */
 @Composable internal fun ColdLaunch(loading: Boolean, enabled: Boolean = true, waitForPosters: Boolean = false, content: @Composable () -> Unit) {
@@ -49,7 +57,11 @@ internal val LocalFirstViewportPosters = compositionLocalOf<FirstViewportPosters
         if (handedOff || !loading) {
             // Lay out the real grid beneath the film so its own image requests supply the first frame.
             CompositionLocalProvider(LocalFirstViewportPosters provides posters.takeIf { preparingPosters }) {
-                Box(if (preparingPosters) Modifier.clearAndSetSemantics {} else Modifier) { content() }
+                val inputGuard = if (preparingPosters) Modifier
+                    .clearAndSetSemantics {}
+                    .onPreviewKeyEvent { it.key in launchNavigationKeys }
+                else Modifier
+                Box(inputGuard) { content() }
             }
         }
         if (!finished && (motion || !ready)) {

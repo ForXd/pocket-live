@@ -2,11 +2,13 @@
 package org.streampocket
 
 import android.graphics.Bitmap
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
 import okhttp3.mockwebserver.MockResponse
@@ -26,6 +28,7 @@ class ColdRecommendationDeviceTest {
     private val server = MockWebServer()
     private lateinit var storage: Storage
     private lateinit var previous: Saved
+    private lateinit var model: AppModel
     private val success = """{"subjects":[{"id":"qa-film","title":"冷启动测试影片"}]}"""
 
     @Before fun start() {
@@ -39,7 +42,7 @@ class ColdRecommendationDeviceTest {
         val dns = object : Dns {
             override fun lookup(hostname: String) = listOf(InetAddress.getByName("127.0.0.1"))
         }
-        val model = ui.runOnUiThread {
+        model = ui.runOnUiThread {
             ViewModelProvider(ui.activity, object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -124,9 +127,18 @@ class ColdRecommendationDeviceTest {
         server.enqueue(MockResponse().setBody(
             """{"subjects":[{"id":"qa-film","title":"冷启动测试影片","cover":"$url"}]}"""
         ))
-        assertEquals(path, server.takeRequest(8, TimeUnit.SECONDS)?.path)
+        // Completing the JSON schedules a composition and lazy-grid measure on the test clock.
+        // Pump frames until that grid's Poster has issued its own network request.
+        ui.waitUntil(8_000) { server.requestCount >= 2 }
+        assertEquals(url, model.state.value.recommendations.single().poster)
+        assertEquals(path, server.takeRequest(1, TimeUnit.SECONDS)?.path)
         ui.onNodeWithTag("coldLaunch").assertIsDisplayed()
         ui.onNodeWithTag("recommendFirstLoad").assertDoesNotExist()
+        val input = InstrumentationRegistry.getInstrumentation()
+        input.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+        input.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        ui.onNodeWithTag("coldLaunch").assertIsDisplayed()
+        ui.onNode(isDialog()).assertDoesNotExist()
     }
 
     private fun awaitHome() {
