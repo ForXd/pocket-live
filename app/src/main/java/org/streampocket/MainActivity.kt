@@ -262,7 +262,7 @@ class MainActivity : ComponentActivity() {
     val showingDiscovery = tab == 0 && playback == null && (inline || !s.detailLoading && s.detail == null) &&
         !searchMode && (!searchOpen || inLive || inCatalog)
     if (showingDiscovery && !s.loading && !s.loadFailed) {
-        // Start the same request while the film is still covering the screen.
+        // Start the same request while the launch animation is still covering the screen.
         androidx.lifecycle.compose.LifecycleStartEffect(model) {
             model.discoveryForeground()
             onStopOrDispose {}

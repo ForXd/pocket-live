@@ -2,16 +2,14 @@
 package org.streampocket
 
 import android.animation.ValueAnimator
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -36,7 +34,7 @@ private val launchNavigationKeys = setOf(
     Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar,
 )
 
-/** The ready screen receives input underneath the draw-only film strip throughout its fade. */
+/** The destination receives input as soon as it is ready, including during the wave reveal. */
 @Composable internal fun ColdLaunch(loading: Boolean, enabled: Boolean = true, waitForPosters: Boolean = false, content: @Composable () -> Unit) {
     val motion = ValueAnimator.areAnimatorsEnabled()
     // Once the first destination is available, retries and navigation belong to that page.
@@ -45,37 +43,52 @@ private val launchNavigationKeys = setOf(
     val preparingPosters = !handedOff && !loading && waitForPosters && !posters.ready
     val ready = handedOff || (!loading && !preparingPosters)
     var finished by remember { mutableStateOf(handedOff) }
-    val opacity = remember { Animatable(1f) }
+    var reveal by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(ready, motion) {
         if (ready && !finished) {
             handedOff = true
-            if (motion) opacity.animateTo(0f, tween(320, easing = FastOutLinearInEasing))
+            if (motion) {
+                // Initial grid layout or texture uploads can stall a frame. Do not skip the
+                // visible middle of the reveal to catch up after that stall.
+                val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+                val durationNanos = 580_000_000.0 * scale
+                var previous = withFrameNanos { it }
+                var elapsed = 0L
+                while (elapsed < durationNanos) {
+                    withFrameNanos { now ->
+                        elapsed += (now - previous).coerceIn(0L, 32_000_000L)
+                        previous = now
+                        reveal = FastOutSlowInEasing.transform((elapsed / durationNanos).toFloat().coerceAtMost(1f))
+                    }
+                }
+            }
             finished = true
         }
     }
     Box(Modifier.fillMaxSize()) {
         if (handedOff || !loading) {
-            // Lay out the real grid beneath the film so its own image requests supply the first frame.
+            // Lay out the real grid beneath the wave so its own image requests supply the first frame.
             CompositionLocalProvider(LocalFirstViewportPosters provides posters.takeIf { preparingPosters }) {
                 val inputGuard = if (preparingPosters) Modifier
                     .clearAndSetSemantics {}
                     .onPreviewKeyEvent { it.key in launchNavigationKeys }
                 else Modifier
-                Box(inputGuard) { content() }
+                val lens = if (motion && !finished) Modifier.waveRefraction { reveal } else Modifier
+                Box(inputGuard.then(lens)) { content() }
             }
         }
         if (!finished && (motion || !ready)) {
             val blockTouches = if (preparingPosters) Modifier.pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
             } else Modifier
-            Box(Modifier.fillMaxSize().clipToBounds().then(blockTouches).graphicsLayer { alpha = opacity.value }
+            Box(Modifier.fillMaxSize().clipToBounds().then(blockTouches)
                 .testTag("coldLaunch").clearAndSetSemantics {
                     if (!ready) {
                         contentDescription = "正在打开口袋片源"
                         progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                     }
                 }) {
-                LaunchFilmStrip(motion)
+                LaunchWave(motion) { reveal }
             }
         }
     }
