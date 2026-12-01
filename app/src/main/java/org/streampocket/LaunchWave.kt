@@ -70,44 +70,50 @@ private fun bell(distance: Float, spread: Float): Float {
     return bellTable[i] + (bellTable[i + 1] - bellTable[i]) * (t - i)
 }
 
-/** A cross section through the glass. The mesh bends this small texture around the moving crest. */
+private fun smoothStep(value: Float): Float {
+    val t = value.coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+/** Two overlapping faces of the same fold. Only the near shoulder catches a silver reflection. */
 private fun opticalMaterial(): Bitmap {
     val width = 320
     val height = 480
     val argb = IntArray(width * height)
     for (i in 0 until width) {
         val x = i.toFloat() / (width - 1)
-        val violet = bell(x - .25f, .27f)
-        val cyan = bell(x - .84f, .23f)
-        val coral = bell(x - .595f, .075f)
-        val flank = bell(x, .036f) + bell(1f - x, .043f)
-        val rimWidth = .027f + .020f * violet + .011f * cyan
-        val innerOffset = .13f + .16f * bell(x - .55f, .23f)
-        val diagonal = .07f + .78f * (x - .56f)
-        val reflection = bell(x - .79f, .17f)
-        val glint = .10f + .47f * bell(x - .385f, .16f) + .27f * bell(x - .89f, .10f)
+        val blend = smoothStep(x)
+        val farEdge = -.32f + .51f * x - .028f * sin(5f * x)
+        val farLight = .35f + .63f * bell(x - .32f, .38f)
+        val farGlint = bell(x - .22f, .20f)
+        val nearWidth = .075f + .16f * smoothStep((x - .16f) / .75f)
+        val nearOffset = .038f + .068f * smoothStep((x - .21f) / .72f)
+        val nearEdge = .005f * sin(8f * x)
+        val nearLight = .73f + .27f * bell(x - .65f, .4f)
+        val shoulder = bell(x - .69f, .28f)
+        val glint = bell(x - .66f, .12f)
+        val glintWidth = .008f + .014f * (1f - bell(x - .66f, .18f))
+        val blueShadow = bell(x - .84f, .31f)
+
         for (j in 0 until height) {
             val d = MaterialTop + MaterialSpan * j / (height - 1)
-            val air = bell(d + .17f, .22f)
-            val rim = bell(d, rimWidth)
-            val outer = bell(d + .047f + .025f * violet, .062f)
-            val inner = bell(d - .054f + .016f * cyan, .055f)
-            val wall = bell(d - innerOffset, .14f + .08f * violet)
-            val ray = reflection * bell(d - diagonal, .044f + .055f * x)
-            val sharp = glint * bell(d - .008f + .006f * x, .0065f + .006f * coral)
-            val glancing = flank * bell(d - .09f, .25f)
-            val depth = bell(d - .44f, .29f) * (.28f + .72f * cyan)
-            // Violet outside the curve, blue-green within it. A local warm reflection crosses
-            // the crown and dies out before the cyan shoulder.
-            val r = 7f + air * (7f + 18f * violet) + rim * (81f + 37f * violet + 41f * coral) +
-                outer * (16f + 58f * violet + 83f * coral) + inner * (6f + 33f * coral) +
-                wall * (5f + 27f * violet) + sharp * 71f + glancing * (16f + 36f * violet) + depth * 6f + ray * 17f
-            val g = 11f + air * (6f + 9f * cyan) + rim * (78f + 43f * cyan + 18f * coral) +
-                outer * (8f + 10f * violet + 30f * coral) + inner * (18f + 53f * cyan) +
-                wall * (7f + 57f * cyan) + sharp * 67f + glancing * (8f + 32f * cyan) + depth * 18f + ray * 25f
-            val b = 25f + air * (15f + 23f * violet) + rim * (66f + 27f * violet) +
-                outer * (24f + 52f * violet - 18f * coral) + inner * (34f + 27f * cyan) +
-                wall * (16f + 40f * cyan + 37f * violet) + sharp * 50f + glancing * 29f + depth * 22f + ray * 43f
+            val far = d - farEdge
+            val near = d + nearEdge
+            val backFace = farLight * smoothStep((far + .035f) / (.045f + .040f * x)) *
+                bell(far - .025f, .16f + .032f * x)
+            val backReflection = farGlint * smoothStep((far + .012f) / .023f) * bell(far, .038f)
+            val frontFace = nearLight * smoothStep((near + .011f + .014f * (1f - x)) / (.038f + .018f * x)) *
+                bell(near + nearOffset, nearWidth)
+            val grazingLight = shoulder * bell(near + .020f, .050f + .075f * blend)
+            val silver = glint * bell(near - .006f, glintWidth)
+            val shadow = blueShadow * bell(d - .25f, .24f)
+
+            val r = 7f + backFace * (68f - 47f * blend) + frontFace * (92f - 19f * blend) +
+                grazingLight * (48f + 19f * blend) + 54f * silver + 28f * backReflection + 9f * shadow
+            val g = 11f + backFace * (59f + 13f * blend) + frontFace * (86f + 41f * blend) +
+                grazingLight * (46f + 39f * blend) + 64f * silver + 25f * backReflection + 23f * shadow
+            val b = 23f + backFace * (96f - 3f * blend) + frontFace * (141f + 7f * blend) +
+                grazingLight * (67f + 21f * blend) + 61f * silver + 36f * backReflection + 38f * shadow
             val grain = (((i * 97 + j * 61 + i * j * 17) and 15) - 7.5f) * .11f
             argb[j * width + i] = android.graphics.Color.rgb(
                 (r + grain).roundToInt().coerceIn(0, 255),
@@ -137,11 +143,11 @@ internal fun LaunchWave(motion: Boolean, reveal: () -> Float) {
         val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG or Paint.ANTI_ALIAS_FLAG)
         val mask = Path()
         val edge = Path()
-        val edgeLight = Brush.horizontalGradient(listOf(
-            Color(0xFF8D76D7), Color(0xFFD4BAF7), Color(0xFFFFC1B3), Color(0xFF9AEAD5),
-        ))
-        val softLip = Stroke(width = size.minDimension * .014f)
-        val fineLip = Stroke(width = maxOf(1f, size.minDimension * .003f))
+        val edgeLight = Brush.horizontalGradient(
+            0f to Color.Transparent, .36f to Color.Transparent, .67f to Color(0xFFBAD7E3),
+            .86f to Color(0x665B8299), 1f to Color.Transparent,
+        )
+        val lip = Stroke(width = maxOf(1f, size.minDimension * .003f))
         onDrawBehind {
             val exit = reveal().coerceIn(0f, 1f)
             if (exit >= 1f || width <= 0f || height <= 0f) return@onDrawBehind
@@ -153,6 +159,7 @@ internal fun LaunchWave(motion: Boolean, reveal: () -> Float) {
             // Both side edges stay pinned; as the wave opens the moving light settles.
             val lightDrift = .088f * sin(angle - .58f) * amplitude
             val boundaryOffset = frontOffset(exit)
+            val joinFront = smoothStep(exit / .9f)
             val materialOffset = minOf(0f, boundaryOffset) - .025f * exit
             mask.reset()
             edge.reset()
@@ -161,6 +168,11 @@ internal fun LaunchWave(motion: Boolean, reveal: () -> Float) {
                 val u = column.toFloat() / MeshColumns
                 val x = u + 4f * u * (1f - u) * lightDrift
                 val crest = crestHeight(x, drift, tide)
+                // The waiting fold and the reveal mask have independent shapes. Bring the
+                // light back to the original arc as the underlying page opens.
+                val fold = .70f - .46f * x + .072f * sin(5.86f * x + .32f * drift) +
+                    .060f * cos(angle - 3.1f * x)
+                val lightHeight = fold + (crest - fold) * joinFront
                 val front = (crest + boundaryOffset) * height
                 val along = x * width
                 mask.lineTo(along, front)
@@ -170,7 +182,7 @@ internal fun LaunchWave(motion: Boolean, reveal: () -> Float) {
                     val d = MaterialTop + MaterialSpan * row / MeshRows
                     val index = (row * (MeshColumns + 1) + column) * 2
                     vertices[index] = along
-                    vertices[index + 1] = (crest + materialOffset + d * spread) * height
+                    vertices[index + 1] = (lightHeight + materialOffset + d * spread) * height
                 }
             }
             mask.lineTo(width, 0f)
@@ -183,8 +195,7 @@ internal fun LaunchWave(motion: Boolean, reveal: () -> Float) {
             }
             if (exit > 0f) {
                 val catchLight = sin(PI.toFloat() * exit)
-                drawPath(edge, edgeLight, alpha = .16f * catchLight, style = softLip)
-                drawPath(edge, edgeLight, alpha = .57f * catchLight, style = fineLip)
+                drawPath(edge, edgeLight, alpha = .35f * catchLight, style = lip)
             }
         }
     })
