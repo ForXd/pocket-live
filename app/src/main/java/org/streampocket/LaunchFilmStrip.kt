@@ -29,10 +29,10 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun LaunchFilmStrip(motion: Boolean) {
-    val passenger = ImageBitmap.imageResource(R.drawable.launch_passenger)
-    val ferry = ImageBitmap.imageResource(R.drawable.launch_ferry)
+    val cinema = ImageBitmap.imageResource(R.drawable.launch_cinema)
+    val lighthouse = ImageBitmap.imageResource(R.drawable.launch_lighthouse)
     val platform = ImageBitmap.imageResource(R.drawable.launch_platform)
-    val posters = remember(passenger, ferry, platform) { listOf(passenger, ferry, platform) }
+    val posters = remember(cinema, lighthouse, platform) { listOf(cinema, lighthouse, platform) }
     val restingPosition = .065f
     val position = remember(motion) { Animatable(if (motion) -.25f else restingPosition) }
     LaunchedEffect(motion) {

@@ -82,8 +82,8 @@ class LaunchArtworkDeviceTest {
             ui.mainClock.advanceTimeBy(600)
             poster.captureToImage().toPixelMap()
         }
-        assertNeutral(first)
-        assertNeutral(later)
+        assertFilmColors(first)
+        assertFilmColors(later)
         val motion = ValueAnimator.areAnimatorsEnabled()
         val change = meanColorDifference(first, later)
         if (motion) assertTrue("The launch artwork should change during a wait: $change", change > .001f)
@@ -96,6 +96,7 @@ class LaunchArtworkDeviceTest {
         assertEquals("The registered frame should hold still", 0f, meanColorDifference(settled, held), 0f)
         ui.mainClock.advanceTimeBy(2500)
         val next = poster.captureToImage().toPixelMap()
+        assertFilmColors(next)
         val frameDifference = meanColorDifference(settled, next)
         if (motion) assertTrue("The next film frame should enter during a longer wait", frameDifference > .025f)
         else assertEquals("Reduced motion keeps the same poster during a longer wait", 0f, frameDifference, 0f)
@@ -141,16 +142,43 @@ class LaunchArtworkDeviceTest {
             brightest - darkest > minimumRange)
     }
 
-    private fun assertNeutral(pixels: PixelMap) {
-        var maxChroma = 0f
-        for (y in 0 until pixels.height step 6) {
-            for (x in 0 until pixels.width step 6) {
-                val c = pixels[x,y]
-                val spread = maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue)
-                maxChroma = maxOf(maxChroma, spread)
+    private fun assertFilmColors(pixels: PixelMap) {
+        val vertical = pixels.height >= pixels.width
+        val length = maxOf(pixels.width, pixels.height)
+        val breadth = minOf(pixels.width, pixels.height)
+        fun sample(along: Int, across: Int) = if (vertical) pixels[across, along] else pixels[along, across]
+        var darkRail = 0
+        var lightHoles = 0
+        var railSamples = 0
+        var blackDividerLines = 0
+        var colored = 0
+        var pictureSamples = 0
+        for (along in 0 until length step maxOf(1, length / 200)) {
+            // This line passes through the holes and the stock between them.
+            val edge = sample(along, (breadth * .015f).toInt())
+            val railPeak = maxOf(edge.red, edge.green, edge.blue)
+            val railLow = minOf(edge.red, edge.green, edge.blue)
+            assertTrue("The film rail and perforations should be neutral", railPeak - railLow < .025f)
+            if (railPeak < .13f) darkRail++
+            if (railLow > .55f) lightHoles++
+            railSamples++
+
+            var blackAcrossFrame = true
+            for (across in (breadth * .08f).toInt() until breadth step maxOf(1, breadth / 96)) {
+                val pixel = sample(along, across)
+                val peak = maxOf(pixel.red, pixel.green, pixel.blue)
+                val chroma = peak - minOf(pixel.red, pixel.green, pixel.blue)
+                if (chroma > .08f) colored++
+                if (peak > .065f || chroma > .025f) blackAcrossFrame = false
+                pictureSamples++
             }
+            if (blackAcrossFrame) blackDividerLines++
         }
-        assertTrue("The posters must remain neutral gray: RGB spread $maxChroma", maxChroma < .025f)
+        assertTrue("The rail should be charcoal between light perforations",
+            darkRail > railSamples * .55f && lightHoles > railSamples * .08f)
+        assertTrue("A neutral black divider should span the film frames", blackDividerLines > 0)
+        assertTrue("Too little of the poster is visibly colored: $colored/$pictureSamples samples",
+            colored > pictureSamples * .20f)
     }
 
     private fun meanColorDifference(a: PixelMap, b: PixelMap): Float {
