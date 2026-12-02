@@ -123,7 +123,26 @@ class MainActivity : ComponentActivity() {
         expansion.selected=null
         search(title)
     }
+    var previousSourceQuery by rememberSaveable { mutableStateOf<String?>(null) }
+    var sourceReturnTab by rememberSaveable { mutableIntStateOf(0) }
+    fun searchDetailSources(title:String) {
+        model.closeDetail()
+        expansion.selected=null
+        if (tab==0 && searchMode && submittedQuery==title) return
+        if (previousSourceQuery==null) {
+            previousSourceQuery=if(tab==0 && searchMode) submittedQuery else ""
+            sourceReturnTab=tab
+        }
+        search(title)
+    }
     fun closeSearch() {
+        val previous=previousSourceQuery
+        previousSourceQuery=null
+        if (!previous.isNullOrEmpty()) {
+            search(previous)
+            return
+        }
+        if (previous!=null) tab=sourceReturnTab
         resultScroll.reveal()
         model.dismissSearch()
         homeState.removeState("search")
@@ -326,6 +345,7 @@ class MainActivity : ComponentActivity() {
             returnToImport=false
             settingsPage=null
         }
+        previousSourceQuery=null
         tab=index
         model.closeDetail()
     }
@@ -422,7 +442,7 @@ class MainActivity : ComponentActivity() {
             val loadingVideo = s.detailLoadingVideo
             if(!inline && (detail != null || loadingVideo != null)) {
                 val detailPane: @Composable () -> Unit = {
-                    if(detail != null) DetailScreen(detail,model)
+                    if(detail != null) DetailScreen(detail,model,::searchDetailSources)
                     else if(loadingVideo != null) PendingDetail(loadingVideo,model) { motion.commit(model::closeDetail) }
                 }
                 if(wide && searchMode) Row(Modifier.fillMaxSize()) {
@@ -478,7 +498,7 @@ class MainActivity : ComponentActivity() {
         }) {
             when {
                 isRecommendation -> RecommendationPreview(s,model,::searchRecommendation)
-                detail!=null -> DetailScreen(detail,model)
+                detail!=null -> DetailScreen(detail,model,::searchDetailSources)
                 loadingVideo!=null -> PendingDetail(loadingVideo,model,checkNotNull(LocalPosterClose.current))
             }
         }

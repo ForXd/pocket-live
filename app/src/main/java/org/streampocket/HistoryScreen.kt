@@ -199,6 +199,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable internal fun SwipeActionCard(tag:String,revealed:Boolean,onReveal:(Boolean)->Unit,
     actionWidth:androidx.compose.ui.unit.Dp,actionLabel:String,shape:Shape=ContentCardShape,actions:@Composable RowScope.()->Unit,content:@Composable ()->Unit) {
+    val flingThreshold=with(LocalDensity.current) { 600.dp.toPx() }
     val width=with(LocalDensity.current) { actionWidth.toPx() }
     var offset by remember { mutableFloatStateOf(if(revealed) -width else 0f) }
     var release by remember { mutableIntStateOf(0) }
@@ -211,7 +212,7 @@ import androidx.compose.ui.unit.dp
         Box(Modifier.offset { IntOffset(offset.roundToInt(),0) }.draggable(
             state=rememberDraggableState { offset=(offset+it).coerceIn(-width,0f) },orientation=Orientation.Horizontal,
             onDragStopped={ velocity ->
-                val open=if(kotlin.math.abs(velocity)>600f) velocity<0 else offset < -width/2
+                val open=if(kotlin.math.abs(velocity)>flingThreshold) velocity<0 else offset < -width/2
                 onReveal(open)
                 release++
             })) { content() }

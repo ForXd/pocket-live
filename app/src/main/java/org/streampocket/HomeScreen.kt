@@ -222,7 +222,13 @@ import androidx.compose.ui.unit.dp
                     Text(video.title,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                     val metadata=SearchRules.metadata(video)
                     if(metadata.isNotEmpty()) Text(metadata,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    val summary=if(expanded && options.size>1) "${options.size} 个来源 · $playable 个可播放" else "${options.size} 个来源"
+                    val summary = when {
+                        !expanded || options.size == 1 -> "${options.size} 个来源"
+                        playable > 0 -> "${options.size} 个来源 · $playable 个可播放"
+                        options.all { state.probes[it.probeKey()] == ProbeStatus.FAILED } -> "${options.size} 个来源 · 均不可播放"
+                        running -> "${options.size} 个来源 · 正在试播"
+                        else -> "${options.size} 个来源 · 尚有来源未试播"
+                    }
                     Text(summary,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(if(expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,if(expanded) "收起来源" else "查看来源",Modifier.align(Alignment.CenterVertically))

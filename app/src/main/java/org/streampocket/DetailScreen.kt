@@ -25,7 +25,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-@Composable fun DetailScreen(detail:Detail,model:AppModel) {
+@Composable fun DetailScreen(detail:Detail,model:AppModel,searchSources:(String)->Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val progress = remember(detail.video,state.saved.history) { episodeProgress(detail.video,state.saved.history) }
     val key = detail.video.probeKey()
@@ -82,7 +82,14 @@ import androidx.compose.ui.unit.dp
                 recent?.takeIf { resume }?.let { HistoryGroups.breakpointLabel(it.position) },
                 detail.video.source.name.takeIf { it.isNotBlank() }, resolution
             ).joinToString(" · ")
-            Row(Modifier.fillMaxWidth().padding(horizontal=PageGutter,vertical=8.dp),
+            if (primary == null) {
+                Column(Modifier.fillMaxWidth().padding(horizontal=PageGutter, vertical=8.dp)) {
+                    Text("暂无可播放剧集", style=MaterialTheme.typography.bodyMedium)
+                    GlassButton(onClick={searchSources(detail.video.title)}, modifier=Modifier.testTag("detailSearchSources")) {
+                        Text("查找其他片源")
+                    }
+                }
+            } else Row(Modifier.fillMaxWidth().padding(horizontal=PageGutter,vertical=8.dp),
                 horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
                 GlassButton(
                     onClick = { primary?.let { model.play(detail.video, it) } },

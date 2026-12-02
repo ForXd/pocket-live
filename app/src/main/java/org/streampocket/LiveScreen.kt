@@ -28,9 +28,11 @@ import androidx.compose.ui.unit.dp
     val groups=remember(s.liveChannels) { s.liveChannels.map { it.typeName }.filter { it.isNotBlank() }.distinct() }
     if(picker) HandleOnlySheet(onDismissRequest={picker=false}) {
         SheetSystemBars()
-        LazyColumn(Modifier.selectableGroup(),contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=20.dp,bottom=20.dp)) {
-            item { Row(verticalAlignment=Alignment.CenterVertically) { Text("直播来源",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);PocketClose { picker=false } } }
+        Column(Modifier.padding(horizontal=PageGutter,vertical=20.dp)) {
+            SheetHeading("直播来源") { picker=false }
+            LazyColumn(Modifier.weight(1f,false).selectableGroup()) {
             items(sources,key={it.key}) { source -> ListItem(colors=ListItemDefaults.colors(containerColor=androidx.compose.ui.graphics.Color.Transparent),headlineContent={Text(source.name)},leadingContent={RadioButton(source.key==s.liveSourceKey,onClick=null)},modifier=Modifier.selectable(selected=source.key==s.liveSourceKey,role=Role.RadioButton,onClick={ model.loadLive(source.key);picker=false }).testTag("liveSource:${source.key}")) }
+            }
         }
     }
     Column(Modifier.fillMaxWidth()) {
@@ -87,7 +89,6 @@ import androidx.compose.ui.unit.dp
                         Text(channel.title,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                         Text(channel.typeName.ifBlank { channel.source.name },style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text("直播",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.tertiary)
                 }
                 ContentDivider()
             } }

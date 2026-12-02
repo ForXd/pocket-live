@@ -127,7 +127,7 @@ class SearchUiDeviceTest {
             ui.onNodeWithText("将删除 1 个最近搜索词。").assertIsDisplayed()
             assertTrue(model.state.value.saved.searchHistoryEnabled)
             assertEquals(listOf("星河"), model.state.value.saved.recentSearches)
-            ui.onNodeWithText("清空搜索词").performClick()
+            ui.onNodeWithText("关闭并清空").performClick()
             ui.waitUntil(10000) { !model.state.value.saved.searchHistoryEnabled && model.state.value.saved.recentSearches.isEmpty() }
             ui.onNodeWithTag("nav:0").performClick()
             assertEquals("exact",model.state.value.results.first().id)

@@ -82,7 +82,7 @@ class DetailLayoutDeviceTest {
     }
     @Test fun firstVisitShowsFirstEpisodeWithoutHistoryRing() {
         val fresh = Detail(video.copy(id="new"),"",listOf(Line("主线路",listOf(Episode("第1集","$base/main/1.mp4")))))
-        ui.runOnUiThread { ui.activity.setContent { PocketTheme { DetailScreen(fresh,model) } } }
+        ui.runOnUiThread { ui.activity.setContent { PocketTheme { DetailScreen(fresh,model) {} } } }
         ui.onNodeWithText("第1集").assertIsDisplayed()
         ui.onNodeWithText("星河片库").assertIsDisplayed()
         ui.onNodeWithText("清晰度未知", substring = true).assertDoesNotExist()
@@ -90,9 +90,11 @@ class DetailLayoutDeviceTest {
         ui.onNodeWithTag("detailPlay").assertContentDescriptionContains("立即播放")
     }
     @Test fun emptyDetailDisablesPlayback() {
-        ui.runOnUiThread { ui.activity.setContent { PocketTheme { DetailScreen(Detail(video,"",emptyList()),model) } } }
-        ui.onNodeWithTag("detailPlay").assertIsNotEnabled()
-        ui.onNodeWithTag("detailEpisodes").assertIsNotEnabled()
+        var searched = ""
+        ui.runOnUiThread { ui.activity.setContent { PocketTheme { DetailScreen(Detail(video,"",emptyList()),model) { searched=it } } } }
+        ui.onNodeWithTag("detailSearchSources").performClick()
+        org.junit.Assert.assertEquals(video.title,searched)
+        ui.onNodeWithTag("detailEpisodes").assertDoesNotExist()
     }
     @Test fun longEpisodeAndSourceKeepSeparateTouchTargetsAtDoubleFontSize() {
         val source = video.source.copy(name = "星河影视资料馆长片与纪录片精选来源".repeat(5))
@@ -100,7 +102,7 @@ class DetailLayoutDeviceTest {
         val fresh = Detail(video.copy(id="long", source=source), "遥远的观测站", listOf(Line("主线路", listOf(episode))))
         ui.runOnUiThread { ui.activity.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-                PocketTheme { Box(Modifier.width(320.dp).fillMaxHeight()) { DetailScreen(fresh, model) } }
+                PocketTheme { Box(Modifier.width(320.dp).fillMaxHeight()) { DetailScreen(fresh, model) {} } }
             }
         } }
         val play = ui.onNodeWithTag("detailPlay").assertHeightIsAtLeast(48.dp)
@@ -120,7 +122,7 @@ class DetailLayoutDeviceTest {
     @Test fun finishedEpisodeRestartsWithoutShowingAnOldBreakpoint() {
         val record = model.state.value.saved.history.single().playback
         val detail = requireNotNull(model.state.value.detail)
-        ui.runOnUiThread { ui.activity.setContent { PocketTheme { DetailScreen(detail,model) } } }
+        ui.runOnUiThread { ui.activity.setContent { PocketTheme { DetailScreen(detail,model) {} } } }
         ui.runOnIdle { model.checkpoint(record, record.duration, duration=record.duration) }
         ui.waitUntil(10000) { model.state.value.saved.history.single().playback.watchedToEnd }
         val replay = ui.onNodeWithTag("detailPlay").assertContentDescriptionContains("重新播放")

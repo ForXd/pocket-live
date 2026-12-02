@@ -548,7 +548,7 @@ import androidx.compose.ui.text.style.TextOverflow
                     Text(video.title,Modifier.testTag("recommendTitle:${video.id}"),style=MaterialTheme.typography.headlineLarge,
                         color=Color.White,maxLines=2,overflow=TextOverflow.Ellipsis)
                 }
-                Surface(shape=androidx.compose.foundation.shape.CircleShape,color=Color.Black.copy(alpha=.42f),contentColor=Color.White) {
+                Surface(shape=androidx.compose.foundation.shape.CircleShape,color=Color.Black.copy(alpha=.68f),contentColor=Color.White) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,"查看简介",Modifier.size(48.dp).padding(12.dp))
                 }
             }

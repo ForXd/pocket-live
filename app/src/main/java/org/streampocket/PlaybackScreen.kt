@@ -294,6 +294,10 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
     }
     val playbackInformation: @Composable ()->Unit = {
                 Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(20.dp)) {
+                    (error ?: if(slowBuffering) "缓冲较慢" else null)?.let { problem ->
+                        PlaybackNotice(problem,error==null,playback.video.source.name,isLive,
+                            code=playerView?.player?.playerError?.errorCode,retry={error=null;controller.retry()},alternatives=::showAlternatives)
+                    }
                     Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(4.dp)) {
                             Text(if(isLive) playback.video.typeName.ifBlank { "直播频道" } else playback.video.title,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -310,7 +314,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                         }
                     }
                     val line=currentLine
-                    if(!isLive && line!=null && line.episodes.size>1 && (windowSize.width<840.dp || windowSize.height<480.dp)) {
+                    if(error==null && !slowBuffering && !isLive && line!=null && line.episodes.size>3 && (windowSize.width<840.dp || windowSize.height<480.dp)) {
                         val index=remember(line,playback.episode.url) { line.episodes.indexOfFirst { it.url==playback.episode.url }.coerceAtLeast(0) }
                         val first=(index-1).coerceAtLeast(0)
                         val end=minOf(line.episodes.size,index+3)
@@ -345,10 +349,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                         Text(if(state.detailError!=null) "选集暂不可用：${state.detailError}" else "当前集不在可用线路中，选集暂不可用",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         GlassTextButton(onClick=model::retryPlaybackDetail) { Text("重试选集") }
                     }
-                    (error ?: if(slowBuffering) "缓冲较慢" else null)?.let { problem ->
-                        PlaybackNotice(problem,error==null,playback.video.source.name,isLive,
-                            code=playerView?.player?.playerError?.errorCode,retry={error=null;controller.retry()},alternatives=::showAlternatives)
-                    }
+
                 }
     }
     MaterialTheme(colorScheme=if(full || pip) NightColors else MaterialTheme.colorScheme) {

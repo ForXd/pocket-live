@@ -29,7 +29,7 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
     var showUsage by rememberSaveable { mutableStateOf(false) }
     if (clearTerms) GlassAlertDialog(onDismissRequest={clearTerms=false},title={Text(if(disableHistory) "关闭并清空搜索历史？" else "清空搜索历史？")},
         text={Text("将删除 ${s.saved.recentSearches.size} 个最近搜索词。")},
-        confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={if(disableHistory) model.setSearchHistory(false) else model.clearSearchHistory();clearTerms=false}) { Text("清空搜索词") }},
+        confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={if(disableHistory) model.setSearchHistory(false) else model.clearSearchHistory();clearTerms=false}) { Text(if(disableHistory) "关闭并清空" else "清空搜索词") }},
         dismissButton={GlassTextButton(onClick={clearTerms=false}) { Text("取消") }})
     Box(Modifier.fillMaxSize(), contentAlignment=Alignment.TopCenter) {
     LazyColumn(Modifier.widthIn(max=720.dp).fillMaxSize().testTag("settingsList"),contentPadding=PaddingValues(start=PageGutter,end=PageGutter,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(if(page==SettingsPage.RULES) 0.dp else 12.dp)) {
