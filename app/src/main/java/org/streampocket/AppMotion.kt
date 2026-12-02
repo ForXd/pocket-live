@@ -7,6 +7,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -43,6 +45,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private const val BackReleaseIdleMillis = 80L
+
 internal class CardReturn(private val scope: CoroutineScope, private val onReturnStart: () -> Unit = {},
     private val canPreview: () -> Boolean) {
     var progress by mutableFloatStateOf(0f)
@@ -53,7 +57,8 @@ internal class CardReturn(private val scope: CoroutineScope, private val onRetur
     var returning by mutableStateOf(false)
         private set
     var touchHandlers by mutableIntStateOf(0)
-    fun canDrag() = !committed && width > 0 && canPreview()
+    fun canDrag() = !committed && width > 0
+    private var finishingFling = false
     private var startX = 0f
     private var settling: Job? = null
     private var pendingNavigation: (() -> Unit)? = null
@@ -91,7 +96,21 @@ internal class CardReturn(private val scope: CoroutineScope, private val onRetur
     }
 
     fun updateTouch(distance:Float) {
-        if (!committed && width>0) progress=(distance/width).coerceIn(0f,1f)
+        if (!committed && width>0 && canPreview()) progress=(distance/width).coerceIn(0f,1f)
+    }
+
+    fun releaseTouch(distance: Float, inwardVelocity: Float, flingThreshold: Float, dispatchBack: () -> Unit) {
+        val fling = inwardVelocity >= flingThreshold && distance > 0f
+        if (!fling && (inwardVelocity <= -flingThreshold || distance < width * .33f)) {
+            cancel()
+            return
+        }
+        finishingFling = fling
+        try {
+            dispatchBack()
+        } finally {
+            finishingFling = false
+        }
     }
 
     fun cancel() {
@@ -116,6 +135,11 @@ internal class CardReturn(private val scope: CoroutineScope, private val onRetur
         beginReturn()
         committed = true
         pendingNavigation = action
+        if (finishingFling) {
+            progress = 1f
+            completeNavigation()
+            return
+        }
         settling = scope.launch {
             animate(progress,1f,animationSpec=tween((170*(1f-progress)).toInt(),easing=FastOutSlowInEasing)) { value,_ -> progress=value }
             completeNavigation()
@@ -175,6 +199,7 @@ internal fun CardReturn?.commit(action: () -> Unit) {
     if (!enabled || motion.touchHandlers == 0) return this
     val density = androidx.compose.ui.platform.LocalDensity.current
     val edge = with(density) { 32.dp.toPx() }
+    val flingThreshold = with(density) { 600.dp.toPx() }
     val halfHeight = with(density) { 96.dp.toPx() }
     fun edgeRegion(width:Float,height:Float,right:Boolean):androidx.compose.ui.geometry.Rect {
         val mid=height/2
@@ -189,6 +214,10 @@ internal fun CardReturn?.commit(action: () -> Unit) {
                 val right=down.position.x>=size.width-edge
                 if ((!right && down.position.x>edge) || !motion.canDrag()) return@awaitEachGesture
                 val sign=if(right) -1f else 1f
+                val velocity = VelocityTracker()
+                velocity.addPointerInputChange(down)
+                var lastMove = down.uptimeMillis
+                var movingSamples = 0
                 var tracking=false
                 var finished=false
                 try {
@@ -198,9 +227,17 @@ internal fun CardReturn?.commit(action: () -> Unit) {
                         if (motion.systemTracking || change.id!=down.id || change.isConsumed) break
                         val delta=change.position-down.position
                         val travel=delta.x*sign
+                        velocity.addPointerInputChange(change)
+                        if (change.position != change.previousPosition) {
+                            lastMove = change.uptimeMillis
+                            if (change.pressed) movingSamples++
+                        }
                         if (!tracking) {
-                            if (!change.pressed || (abs(delta.y)>viewConfiguration.touchSlop && abs(delta.y)>=travel)) break
-                            if (travel<=viewConfiguration.touchSlop) continue
+                            if (abs(delta.y)>viewConfiguration.touchSlop && abs(delta.y)>=travel) break
+                            if (travel<=viewConfiguration.touchSlop) {
+                                if (!change.pressed) break
+                                continue
+                            }
                             motion.startAt(down.position.x,right)
                             tracking=true
                         }
@@ -208,7 +245,18 @@ internal fun CardReturn?.commit(action: () -> Unit) {
                         change.consume()
                         if (!change.pressed) {
                             finished=true
-                            if (motion.progress>=.33f) dispatcher.onBackPressed() else motion.cancel()
+                            val duration = change.uptimeMillis - down.uptimeMillis
+                            val speed = velocity.calculateVelocity()
+                            val inward = when {
+                                change.uptimeMillis - lastMove >= BackReleaseIdleMillis -> 0f
+                                // A quick release can reach Compose with too few samples to fit a velocity.
+                                movingSamples <= 1 && speed.x == 0f && speed.y == 0f &&
+                                    duration in 1..BackReleaseIdleMillis && travel > abs(delta.y) ->
+                                    travel * 1000f / duration
+                                abs(speed.x) > abs(speed.y) -> speed.x * sign
+                                else -> 0f
+                            }
+                            motion.releaseTouch(travel,inward,flingThreshold,dispatcher::onBackPressed)
                             break
                         }
                     }

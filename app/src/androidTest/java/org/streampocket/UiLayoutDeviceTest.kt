@@ -226,6 +226,55 @@ class UiLayoutDeviceTest {
                     var scene="subscription"
                     val y=display.height*(InstrumentationRegistry.getArguments().getString("touchHeight")?.toFloat() ?: .5f)
                     val automation=instrument.uiAutomation
+                    if (InstrumentationRegistry.getArguments().getString("flingBack")=="true") {
+                        // Timed touch events keep identical travel distances comparable regardless of host load.
+                        fun stroke(right:Boolean, vararg segments:Pair<Float,Int>) {
+                            val start=android.os.SystemClock.uptimeMillis()
+                            var elapsed=0
+                            fun send(action:Int,fraction:Float) {
+                                val time=start+elapsed
+                                android.os.SystemClock.sleep((time-android.os.SystemClock.uptimeMillis()).coerceAtLeast(0))
+                                val x=if(right) w-3f-w*fraction else 3f+w*fraction
+                                val e=android.view.MotionEvent.obtain(start,time,action,x,y,0)
+                                try {
+                                    e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
+                                    assertTrue(automation.injectInputEvent(e,false))
+                                } finally { e.recycle() }
+                            }
+                            send(android.view.MotionEvent.ACTION_DOWN,0f)
+                            var previous=0f
+                            for ((end,duration) in segments) {
+                                val begin=elapsed
+                                val steps=(duration/8).coerceAtLeast(1)
+                                for (step in 1..steps) {
+                                    elapsed=begin+duration*step/steps
+                                    send(android.view.MotionEvent.ACTION_MOVE,previous+(end-previous)*step/steps)
+                                }
+                                previous=end
+                            }
+                            elapsed++
+                            send(android.view.MotionEvent.ACTION_UP,previous)
+                            android.os.SystemClock.sleep(300)
+                        }
+                        val platformEdge=InstrumentationRegistry.getArguments().getString("touchHeight")!=null
+                        for(right in listOf(false,true)) {
+                            if (!platformEdge) {
+                                stroke(right,.14f to 360)
+                                ui.onNodeWithTag("subscriptionSources").assertIsDisplayed()
+                                stroke(right,.14f to 48,.14f to 160)
+                                ui.onNodeWithTag("subscriptionSources").assertIsDisplayed()
+                                stroke(right,.60f to 330,.38f to 48)
+                                ui.onNodeWithTag("subscriptionSources").assertIsDisplayed()
+                            }
+                            stroke(right,.14f to 48)
+                            ui.onNodeWithTag("subscription:fixture").assertIsDisplayed()
+                            if (!right) {
+                                ui.onNodeWithTag("subscription:fixture").performClick()
+                                ui.onNodeWithTag("subscriptionSources").assertIsDisplayed()
+                            }
+                        }
+                        return
+                    }
                     fun swipe(right:Boolean, commit:Boolean) {
                         val down=android.os.SystemClock.uptimeMillis()
                         val sign=if(right) -1 else 1
