@@ -84,6 +84,11 @@ internal class CardReturn(private val scope: CoroutineScope, private val canPrev
         settling = scope.launch {
             animate(progress,1f,animationSpec=tween((170*(1f-progress)).toInt(),easing=FastOutSlowInEasing)) { value,_ -> progress=value }
             completeNavigation()
+            // A route can handle Back without replacing the host. Once the destination
+            // has drawn, the surviving host must accept input at its resting position.
+            withFrameNanos { }
+            progress = 0f
+            committed = false
         }
     }
 
