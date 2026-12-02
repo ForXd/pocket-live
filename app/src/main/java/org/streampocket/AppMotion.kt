@@ -74,12 +74,12 @@ internal class CardReturn(private val scope: CoroutineScope, private val canPrev
 
     fun finish(action: () -> Unit) {
         if (committed) return
-        committed = true
         settling?.cancel()
         if (!canPreview()) {
             action()
             return
         }
+        committed = true
         pendingNavigation = action
         settling = scope.launch {
             animate(progress,1f,animationSpec=tween((170*(1f-progress)).toInt(),easing=FastOutSlowInEasing)) { value,_ -> progress=value }
@@ -188,7 +188,7 @@ private class RoutePreviews {
     val parent = routes.getOrNull(routes.lastIndex - 1)
     val latestParent by rememberUpdatedState(parent)
     val scope = key(route) { rememberCoroutineScope() }
-    val motion = remember(scope, previews) { CardReturn(scope) { previews.preview(latestParent) != null } }
+    val motion = remember(route, scope, previews) { CardReturn(scope) { previews.preview(latestParent) != null } }
     var handoff by remember(previews, route) {
         mutableStateOf(if (previews.motion?.committed == true) previews.preview(route) else null)
     }

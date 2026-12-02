@@ -54,6 +54,11 @@ class SubscriptionUiDeviceTest {
         val film=ui.onNodeWithTag("subscription:group-a")
         val live=ui.onNodeWithTag("subscription:group-b")
         val back=ui.onNodeWithContentDescription("返回订阅")
+        fun awaitDetail(open:Boolean) {
+            ui.waitUntil(5000) {
+                ui.onAllNodesWithTag("subscriptionSources").fetchSemanticsNodes().isNotEmpty() == open
+            }
+        }
         val firstSwitch=ui.onNodeWithContentDescription("启用或停用 精选来源 1")
         try {
             ui.waitUntil(10000) { !model.state.value.loading }
@@ -62,6 +67,7 @@ class SubscriptionUiDeviceTest {
             ui.onNodeWithText("精选来源 1").assertDoesNotExist()
             captureUi(ui,"subscriptions-list")
             film.performClick()
+            awaitDetail(true)
             list.assertDoesNotExist()
             details.assertIsDisplayed()
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
@@ -77,18 +83,23 @@ class SubscriptionUiDeviceTest {
             ui.onNodeWithText("精选来源 40").assertIsDisplayed()
             restoration.emulateSavedInstanceStateRestore()
             ui.onNodeWithText("精选来源 40").assertIsDisplayed()
-            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-            ui.waitUntil(5000) { ui.onAllNodesWithTag("subscriptionSources").fetchSemanticsNodes().isEmpty() }
+            ui.waitUntil(5000) { ui.runOnUiThread { ui.activity.hasWindowFocus() } }
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input keyevent 4").use {
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+            }
+            awaitDetail(false)
             details.assertDoesNotExist()
             film.assertIsDisplayed()
 
             list.performScrollToKey("subscription:group-b")
             val liveTop=live.assertIsDisplayed().getUnclippedBoundsInRoot().top
             live.performClick()
+            awaitDetail(true)
             list.assertDoesNotExist()
             ui.onNodeWithText("直播来源").assertIsDisplayed()
             ui.onNodeWithText("精选来源 1").assertDoesNotExist()
             back.performClick()
+            awaitDetail(false)
             details.assertDoesNotExist()
             assertEquals("Return restores the tapped subscription",liveTop.value,live.assertIsDisplayed().getUnclippedBoundsInRoot().top.value,1f)
 
@@ -115,6 +126,7 @@ class SubscriptionUiDeviceTest {
             ui.waitUntil(15000) { model.state.value.saved.subscriptions.first().sources.size==2 }
             assertTrue(sources[0].key in model.state.value.saved.disabled)
             film.performClick()
+            awaitDetail(true)
             details.performScrollToNode(hasText("新增来源"))
             ui.onNodeWithText("新增来源").assertIsDisplayed()
             firstSwitch.assertIsOff()
@@ -125,6 +137,7 @@ class SubscriptionUiDeviceTest {
             details.assertIsDisplayed().performScrollToIndex(0)
             ui.onNodeWithText("2 个源 · 已启用 1 个").assertIsDisplayed()
             back.performClick()
+            awaitDetail(false)
             list.performScrollToKey("subscription:group-b")
             // The refresh snackbar temporarily covers the last visible subscription above the dock.
             ui.waitUntil(8000) { model.state.value.message==null }
@@ -133,6 +146,7 @@ class SubscriptionUiDeviceTest {
             ui.onNodeWithText("取消").performClick()
             assertEquals(subscriptions.size,model.state.value.saved.subscriptions.size)
             live.performClick()
+            awaitDetail(true)
             ui.onNodeWithContentDescription("订阅选项").performClick()
             ui.onNodeWithText("删除订阅").performClick()
             ui.onNodeWithText("删除",useUnmergedTree=true).performClick()

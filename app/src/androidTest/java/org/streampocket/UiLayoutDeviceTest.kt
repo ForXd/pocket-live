@@ -253,6 +253,7 @@ class UiLayoutDeviceTest {
                 ui.onNodeWithTag("swipeSubscription:fixture").performTouchInput { swipeRight() }
                 ui.onNodeWithText("分享片源").performClick();capture("sheet-share");back()
                 ui.onNodeWithTag("subscription:fixture").performClick()
+                ui.waitUntil(5000) { ui.onAllNodesWithTag("subscriptionSources").fetchSemanticsNodes().isNotEmpty() }
                 ui.onNodeWithTag("subscriptionsList").assertDoesNotExist()
                 ui.onNodeWithTag("subscriptionSources").assertIsDisplayed()
                 capture("design-subscription-detail")

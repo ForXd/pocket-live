@@ -199,9 +199,7 @@ class MainActivity : ComponentActivity() {
         dismissButton={GlassTextButton(onClick={model.cancelImport("new");jsonDialog=false;model.clearImportFeedback()}) { Text("取消") }})
     var deleteSubscriptionId by rememberSaveable { mutableStateOf<String?>(null) }
     var subscriptionId by rememberSaveable { mutableStateOf<String?>(null) }
-    val activeSubscription = remember(subscriptionId, s.saved.subscriptions) {
-        s.saved.subscriptions.find { it.id == subscriptionId }
-    }
+    val activeSubscription by remember { derivedStateOf { s.saved.subscriptions.find { it.id == subscriptionId } } }
     val subscriptionListState = rememberLazyListState()
     val sourceListState = key(subscriptionId) { rememberLazyListState() }
     LaunchedEffect(s.loading, subscriptionId, activeSubscription == null) {
@@ -272,7 +270,7 @@ class MainActivity : ComponentActivity() {
         if(searchOpen) add("search")
         if(tab!=0) add(if(tab==3 && returnToImport) "tab:1" else "tab:$tab")
         if(tab==3 && settingsPage==SettingsPage.RULES && rulesFromNetwork) add("settings:NETWORK")
-        if(tab==1 && activeSubscription!=null) add("subscription:${activeSubscription.id}")
+        if(tab==1 && activeSubscription!=null) add("subscription:${activeSubscription!!.id}")
         if(tab==3 && settingsPage!=null) add("settings:${settingsPage!!.name}")
         if(!inline && recommendation!=null) add("preview")
         if(!inline && !s.directPlayback && (s.detail!=null || s.detailLoading)) add("detail")
@@ -476,11 +474,13 @@ class MainActivity : ComponentActivity() {
                     SubscriptionList(s, subscriptionListState, onOpen = { subscriptionId = it.id },
                         onAdd = ::openAddSubscription, addedId = newSubscription, onExport = { exportOpen = true }, canShare = model.verifiedSources().isNotEmpty(),
                         onUpdate = ::updateSubscription, onCancel = model::cancelImport, onDelete = { deleteSubscriptionId = it.id })
-                } else {
-                    SubscriptionDetail(activeSubscription, s, sourceListState,
-                        onBack = { motion.commit { subscriptionId = null } },
-                        onUpdate = { updateSubscription(activeSubscription) }, onCancel = { model.cancelImport(activeSubscription.id) },
-                        onDelete = { deleteSubscriptionId = activeSubscription.id }, onToggle = model::toggle)
+                } else key(subscriptionId) {
+                    val subscription = checkNotNull(activeSubscription)
+                    val returnMotion = LocalCardReturn.current
+                    SubscriptionDetail(subscription, s, sourceListState,
+                        onBack = { returnMotion.commit { subscriptionId = null } },
+                        onUpdate = { updateSubscription(subscription) }, onCancel = { model.cancelImport(subscription.id) },
+                        onDelete = { deleteSubscriptionId = subscription.id }, onToggle = model::toggle)
                 }
                 2 -> historyState.SaveableStateProvider("history") { HistoryScreen(s.saved.history,model::resume,model::removeHistoryGroup,model::clearHistory,model,historySearch) }
             }
