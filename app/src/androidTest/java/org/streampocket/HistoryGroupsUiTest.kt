@@ -13,6 +13,34 @@ import org.junit.Assert.*
 
 class HistoryGroupsUiTest {
     @get:Rule val ui=createAndroidComposeRule<MainActivity>()
+    @Test fun remainingHistoryMovesIntoTheRemovedRowsPlace() {
+        val source=Source("收藏","https://history.example/api")
+        val entries=listOf("山河","候鸟","星海").mapIndexed { index,title ->
+            History(Playback(Video(source,title,title),Episode("正片","https://history.example/$index.mp4")),100L-index)
+        }
+        val records=mutableStateOf(entries)
+        ui.runOnUiThread { ui.activity.setContent {
+            PocketTheme { HistoryScreen(records.value,{},{},{}) }
+        } }
+        fun top(entry:History)=ui.onNodeWithTag("historyGroup:"+HistoryGroups.key(entry.playback.video).stableKey)
+            .getUnclippedBoundsInRoot().top.value
+        val destination=top(entries.first())
+        val original=top(entries[1])
+        ui.mainClock.autoAdvance=false
+        try {
+            ui.runOnIdle { records.value=entries.drop(1) }
+            ui.mainClock.advanceTimeBy(64)
+            val middle=top(entries[1])
+            if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                assertEquals(destination,middle,1f)
+                return
+            }
+            assertTrue("Surviving row moves through the gap: $original, $middle, $destination",middle>destination && middle<original)
+            ui.mainClock.advanceTimeBy(600)
+            assertEquals(destination,top(entries[1]),1f)
+        } finally { ui.mainClock.autoAdvance=true }
+    }
+
     @Test fun groupedCardsExpandContinueAndDelete() {
         val source=Source("源一","https://one.example/api")
         fun history(id:String,ep:Int,src:Source=source)=History(Playback(Video(src,id,"剧目$id"),Episode("第${ep}集","https://media.example/$id/$ep.mp4"),ep*1000L,duration=100_000),ep.toLong())

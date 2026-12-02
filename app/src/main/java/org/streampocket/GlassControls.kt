@@ -6,7 +6,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -105,18 +105,18 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit
 ) {
-    val animatedIndex = if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
-        animateFloatAsState(selectedIndex.toFloat(), tween(180), label = "dockSelection")
-    } else null
     BoxWithConstraints(modifier) {
         val cellWidth = maxWidth / count
+        val target = selectedIndex.toFloat()
+        val enabled = android.animation.ValueAnimator.areAnimatorsEnabled()
+        val head = if (enabled) animateFloatAsState(target, spring(stiffness=820f), label="dockLeadingEdge").value else target
+        val tail = if (enabled) animateFloatAsState(target, spring(stiffness=450f), label="dockTrailingEdge").value else target
+        // Bound the stretch even when a tap skips several tabs. Both springs accept a new target in flight.
+        val lag = (cellWidth * (head-tail)).coerceIn((-8).dp,8.dp)
+        val start = cellWidth * (head + .5f) - IconFace/2 - maxOf(0.dp,lag)
         Box(Modifier.align(androidx.compose.ui.Alignment.TopStart)
-            .offset {
-                val index = animatedIndex?.value ?: selectedIndex.toFloat()
-                val center = cellWidth * (index + .5f)
-                androidx.compose.ui.unit.IntOffset((center - IconFace / 2).roundToPx(), 2.dp.roundToPx())
-            }
-            .size(IconFace).testTag("dockSelection")
+            .offset(x=start,y=2.dp)
+            .size(IconFace + kotlin.math.abs(lag.value).dp, IconFace).testTag("dockSelection")
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .08f), CircleShape))
         Row(Modifier.fillMaxWidth().selectableGroup(), content = content)
     }

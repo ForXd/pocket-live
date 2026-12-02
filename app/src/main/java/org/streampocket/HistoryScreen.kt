@@ -136,7 +136,7 @@ import androidx.compose.ui.unit.dp
             if(history.isNotEmpty()) GlassTextButton(onClick={query="";source=null;period=HistoryPeriod.ALL;kind=HistoryKind.ALL}) { Text("清除搜索与筛选") }
         } }
         datedGroups.forEach { (day,entries) ->
-        item(key="day:$day") { Text(day,style=MaterialTheme.typography.titleLarge) }
+        item(key="day:$day") { Text(day,rowPlacement(),style=MaterialTheme.typography.titleLarge) }
         items(entries,key={it.key.stableKey}) { group ->
             val shown = group.latest
             val id = group.key.stableKey
@@ -144,7 +144,7 @@ import androidx.compose.ui.unit.dp
             val title = VideoGroups.familyTitle(playback.video)
             val live = playback.video.source.kind == SourceKind.LIVE
             val finished = playback.watchedToEnd
-            SwipeHistoryCard(id,revealed==id,{revealed=if(it) id else null},{pendingRemoval=group}) {
+            SwipeHistoryCard(rowPlacement(),id,revealed==id,{revealed=if(it) id else null},{pendingRemoval=group}) {
                 Column(Modifier.fillMaxWidth().clip(ContentCardShape).background(MaterialTheme.colorScheme.surfaceContainerLow).clickable { if(revealed==id) revealed=null else resume(shown) }.testTag("historyGroup:$id").padding(MediaCardInset)) {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         if(model!=null) Poster(shown.playback.video,model,Modifier.size(68.dp,88.dp),shape=MaterialTheme.shapes.small,contentScale=ContentScale.Crop)
@@ -178,10 +178,13 @@ import androidx.compose.ui.unit.dp
     if(clearing) GlassAlertDialog(onDismissRequest={clearing=false},title={Text("清空全部观看历史？")},text={Text("将删除全部 ${history.size} 条观看记录及其断点。")},confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={clear();clearing=false}) { Text("清空") }},dismissButton={GlassTextButton(onClick={clearing=false}) { Text("取消") }})
 }
 
+internal fun androidx.compose.foundation.lazy.LazyItemScope.rowPlacement(): Modifier =
+    if (android.animation.ValueAnimator.areAnimatorsEnabled()) Modifier.animateItem(fadeInSpec=null,fadeOutSpec=null) else Modifier
+
 /** A swipe only reveals the action; deleting always requires an explicit tap. */
-@Composable private fun SwipeHistoryCard(id:String,revealed:Boolean,onReveal:(Boolean)->Unit,onDelete:()->Unit,content:@Composable ()->Unit) {
+@Composable private fun SwipeHistoryCard(modifier:Modifier,id:String,revealed:Boolean,onReveal:(Boolean)->Unit,onDelete:()->Unit,content:@Composable ()->Unit) {
     val haptic=androidx.compose.ui.platform.LocalHapticFeedback.current
-    SwipeActionCard("swipeHistory:$id",revealed,onReveal,64.dp,"显示删除按钮",actions={
+    SwipeActionCard("swipeHistory:$id",revealed,onReveal,64.dp,"显示删除按钮",modifier=modifier,actions={
         SwipeTile(onClick={haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress);onDelete()},
             modifier=Modifier.testTag("deleteHistory:$id"),destructive=true) { Icon(Icons.Default.Delete,"删除") }
     },content=content)
@@ -198,21 +201,39 @@ import androidx.compose.ui.unit.dp
 }
 
 @Composable internal fun SwipeActionCard(tag:String,revealed:Boolean,onReveal:(Boolean)->Unit,
-    actionWidth:androidx.compose.ui.unit.Dp,actionLabel:String,shape:Shape=ContentCardShape,actions:@Composable RowScope.()->Unit,content:@Composable ()->Unit) {
+    actionWidth:androidx.compose.ui.unit.Dp,actionLabel:String,shape:Shape=ContentCardShape,modifier:Modifier=Modifier,actions:@Composable RowScope.()->Unit,content:@Composable ()->Unit) {
     val flingThreshold=with(LocalDensity.current) { 600.dp.toPx() }
     val width=with(LocalDensity.current) { actionWidth.toPx() }
     var offset by remember { mutableFloatStateOf(if(revealed) -width else 0f) }
     var release by remember { mutableIntStateOf(0) }
+    var releaseVelocity by remember { mutableFloatStateOf(0f) }
+    var settling by remember { mutableStateOf(false) }
+    val drag = rememberDraggableState { offset=(offset+it).coerceIn(-width,0f) }
     LaunchedEffect(revealed,width,release) {
-        androidx.compose.animation.core.animate(offset,if(revealed) -width else 0f) { value,_->offset=value }
+        val target = if (revealed) -width else 0f
+        val velocity = releaseVelocity
+        releaseVelocity = 0f
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            offset = target
+        } else if (offset != target) {
+            settling = true
+            try {
+                // User input takes priority over this mutation, including a new press during settling.
+                drag.drag {
+                    androidx.compose.animation.core.animate(offset,target,initialVelocity=velocity,
+                        animationSpec=androidx.compose.animation.core.spring(stiffness=640f)) { value,_ -> dragBy(value-offset) }
+                }
+            } finally { settling = false }
+        }
     }
-    Box(Modifier.fillMaxWidth().clip(shape).testTag(tag).semantics { customActions=listOf(CustomAccessibilityAction(actionLabel) { onReveal(true);true }) }) {
+    Box(modifier.fillMaxWidth().clip(shape).testTag(tag).semantics { customActions=listOf(CustomAccessibilityAction(actionLabel) { onReveal(true);true }) }) {
         if(offset < -1f) Row(Modifier.matchParentSize(),horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.End),
             content=actions)
         Box(Modifier.offset { IntOffset(offset.roundToInt(),0) }.draggable(
-            state=rememberDraggableState { offset=(offset+it).coerceIn(-width,0f) },orientation=Orientation.Horizontal,
+            state=drag,orientation=Orientation.Horizontal,startDragImmediately=settling,
             onDragStopped={ velocity ->
                 val open=if(kotlin.math.abs(velocity)>flingThreshold) velocity<0 else offset < -width/2
+                releaseVelocity = velocity
                 onReveal(open)
                 release++
             })) { content() }

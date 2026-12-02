@@ -43,12 +43,15 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal class CardReturn(private val scope: CoroutineScope, private val canPreview: () -> Boolean) {
+internal class CardReturn(private val scope: CoroutineScope, private val onReturnStart: () -> Unit = {},
+    private val canPreview: () -> Boolean) {
     var progress by mutableFloatStateOf(0f)
         private set
     var direction = 1f
         private set
     var width = 0
+    var returning by mutableStateOf(false)
+        private set
     var touchHandlers by mutableIntStateOf(0)
     fun canDrag() = !committed && width > 0 && canPreview()
     private var startX = 0f
@@ -62,6 +65,11 @@ internal class CardReturn(private val scope: CoroutineScope, private val canPrev
     var systemTracking = false
         private set
 
+    private fun beginReturn() {
+        if (!returning) onReturnStart()
+        returning = true
+    }
+
     fun start(event: BackEventCompat) {
         systemTracking = true
         startAt(event.touchX, event.swipeEdge == BackEventCompat.EDGE_RIGHT)
@@ -70,6 +78,7 @@ internal class CardReturn(private val scope: CoroutineScope, private val canPrev
     fun startAt(x:Float, right:Boolean) {
         if (committed) return
         settling?.cancel()
+        beginReturn()
         startX = x
         direction = if (right) -1f else 1f
         progress = 0f
@@ -92,6 +101,7 @@ internal class CardReturn(private val scope: CoroutineScope, private val canPrev
         settling = scope.launch {
             animate(progress,0f,animationSpec=tween(130)) { value,_ -> progress=value }
             direction = 1f
+            returning = false
         }
     }
 
@@ -103,6 +113,7 @@ internal class CardReturn(private val scope: CoroutineScope, private val canPrev
             action()
             return
         }
+        beginReturn()
         committed = true
         pendingNavigation = action
         settling = scope.launch {
@@ -120,6 +131,7 @@ internal class CardReturn(private val scope: CoroutineScope, private val canPrev
     fun windowHidden() {
         systemTracking = false
         settling?.cancel()
+        returning = committed
         progress = if (committed) 1f else 0f
         direction = 1f
         completeNavigation()

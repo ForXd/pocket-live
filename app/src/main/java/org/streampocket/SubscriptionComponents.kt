@@ -97,6 +97,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
             SwipeActionCard(
                 "swipeSubscription:${sub.id}", revealedId == sub.id, { revealedId = if (it) sub.id else null },
                 128.dp, if (importing) "显示取消和删除" else "显示更新和删除", shape = shape,
+                modifier = rowPlacement(),
                 actions = {
                     SwipeTile(onClick = { revealedId = null; if (importing) onCancel(sub.id) else onUpdate(sub) }) {
                         if (importing) Icon(Icons.Default.Close, "取消更新") else Icon(Icons.Default.Refresh, sub.updateLabel)

@@ -6,6 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
@@ -69,6 +72,82 @@ class MotionDeviceTest {
         ui.runOnIdle { detail=false }
         ui.waitForIdle()
         assertTrue(colorAt(.5f).red>.8f)
+    }
+
+    @Test fun grabbingOpeningPosterFreezesItsArtworkUntilBackIsCancelled() {
+        var opened by mutableStateOf(false)
+        val selection = PosterSelection("poster","detail")
+        ui.runOnUiThread {
+            ui.activity.setContent {
+                Box(Modifier.fillMaxSize().background(Color.White)) {
+                    if (opened) ExpandedPosterCard(selection,{opened=false}) { Text("作品详情") }
+                }
+            }
+        }
+        fun backdrop():Float {
+            val pixels = ui.onRoot().captureToImage().toPixelMap()
+            return pixels[2,pixels.height/2].red
+        }
+        val dispatcher = ui.activity.onBackPressedDispatcher
+        ui.waitForIdle()
+        ui.mainClock.autoAdvance=false
+        try {
+            ui.runOnIdle { opened=true }
+            ui.mainClock.advanceTimeBy(112)
+            val before=backdrop()
+            if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                org.junit.Assert.assertEquals("Reduced motion opens directly",.55f,before,.025f)
+                return
+            }
+            assertTrue("Backdrop is partway open: $before",before in .59f.. .99f)
+            ui.runOnIdle { dispatcher.dispatchOnBackStarted(BackEventCompat(1f,100f,0f,BackEventCompat.EDGE_LEFT)) }
+            ui.mainClock.advanceTimeBy(320)
+            org.junit.Assert.assertEquals("Grab holds the current frame",before,backdrop(),.035f)
+            ui.runOnIdle {
+                val x=ui.activity.window.decorView.width*.5f
+                dispatcher.dispatchOnBackProgressed(BackEventCompat(x,100f,.5f,BackEventCompat.EDGE_LEFT))
+            }
+            ui.mainClock.advanceTimeByFrame()
+            assertTrue("Pulling back returns toward the original artwork",backdrop()>before+.02f)
+            ui.runOnIdle { dispatcher.dispatchOnBackCancelled() }
+            ui.mainClock.advanceTimeBy(640)
+            org.junit.Assert.assertEquals(.55f,backdrop(),.035f)
+        } finally { ui.mainClock.autoAdvance=true }
+    }
+
+    @Test fun swipeRowCanBeGrabbedDuringSettling() {
+        var revealed by mutableStateOf(false)
+        ui.runOnUiThread {
+            ui.activity.setContent {
+                Box(Modifier.safeDrawingPadding()) {
+                    SwipeActionCard("row",revealed,{revealed=it},128.dp,"显示操作",actions={}) {
+                        Box(Modifier.size(250.dp,80.dp).testTag("movingRow"))
+                    }
+                }
+            }
+        }
+        val row=ui.onNodeWithTag("row")
+        fun position()=ui.onNodeWithTag("movingRow").getUnclippedBoundsInRoot().left.value
+        val start=position()
+        ui.mainClock.autoAdvance=false
+        try {
+            ui.runOnIdle { revealed=true }
+            ui.mainClock.advanceTimeBy(64)
+            val moving=position()
+            if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                org.junit.Assert.assertEquals("Reduced motion places the row directly",start-128,moving,1f)
+                return
+            }
+            assertTrue("Row is still travelling",moving<start-1 && moving>start-125)
+            row.performTouchInput { down(center) }
+            ui.mainClock.advanceTimeBy(320)
+            val held=position()
+            org.junit.Assert.assertEquals("Press stops the settling row",moving,held,1.5f)
+            row.performTouchInput { moveBy(Offset(20.dp.toPx(),0f)) }
+            ui.mainClock.advanceTimeByFrame()
+            org.junit.Assert.assertEquals("Drag resumes from held position",minOf(start,held+20),position(),1.5f)
+            row.performTouchInput { up() }
+        } finally { ui.mainClock.autoAdvance=true }
     }
 
     @Test fun interruptedSettingsExpansionSettlesAndRemainsInteractive() {

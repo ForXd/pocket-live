@@ -283,6 +283,8 @@ class HomeBrowseDeviceTest {
             val towardSettings=offset()
             if(motion) {
                 assertTrue("Highlight must move between the two tabs: $towardSettings",towardSettings>0f && towardSettings<1f)
+                val moving = indicator.getUnclippedBoundsInRoot().let { (it.right-it.left).value }
+                assertTrue("Selection stretches within its 8dp allowance: $moving",moving>36f && moving<=44.5f)
                 if(args.getString("captureDock")=="true") captureUi(ui,"dock-moving-to-settings")
             } else assertEquals(1f,towardSettings,.01f)
 
@@ -301,6 +303,8 @@ class HomeBrowseDeviceTest {
             ui.mainClock.advanceTimeBy(320)
             subscriptions.assertIsSelected()
             assertEquals(center(subscriptions),center(indicator),1f)
+            ui.mainClock.advanceTimeBy(200)
+            indicator.assertWidthIsEqualTo(36.dp)
         } finally { ui.mainClock.autoAdvance=true }
     }
 

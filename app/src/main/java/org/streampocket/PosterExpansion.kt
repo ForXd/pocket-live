@@ -89,14 +89,21 @@ private val LocalCoverHeight = staticCompositionLocalOf<((Int) -> Unit)?> { null
 /** A modal card in the existing composition. Only this card and its scrim respond to Back. */
 @Composable internal fun ExpandedPosterCard(selection: PosterSelection, onClose: () -> Unit, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
-    val enter = remember(selection) { Animatable(if(selection.opened) 1f else 0f) }
-    val back = remember(selection,scope) { CardReturn(scope) { true } }
+    val motionEnabled = android.animation.ValueAnimator.areAnimatorsEnabled()
+    val enter = remember(selection) { Animatable(if(selection.opened || !motionEnabled) 1f else 0f) }
+    var heldEntry by remember(selection) { mutableFloatStateOf(enter.value) }
+    val back = remember(selection,scope) { CardReturn(scope, onReturnStart={ heldEntry=enter.value }) { true } }
     val close by rememberUpdatedState(onClose)
     var panel by remember { mutableStateOf(Rect.Zero) }
     var coverHeight by remember { mutableIntStateOf(0) }
     val measureCover = remember { { h:Int -> coverHeight=h } }
     val dismiss = remember(back) { { back.finish { close() } } }
-    val t = remember(enter,back) { { enter.value * (1f-back.progress) } }
+    val t = remember(enter,back,motionEnabled) {
+        {
+            val expansion = if (back.returning) heldEntry else enter.value
+            if (motionEnabled) expansion * (1f - back.progress) else 1f
+        }
+    }
     DisposableEffect(selection,back) {
         // At the origin the real card owns the pixels, including its rating and clipped corners.
         selection.thumbnailAlpha={
@@ -106,9 +113,14 @@ private val LocalCoverHeight = staticCompositionLocalOf<((Int) -> Unit)?> { null
         onDispose { selection.thumbnailAlpha=null }
     }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { back.windowHidden() }
-    LaunchedEffect(selection) {
-        enter.animateTo(1f,tween(280))
-        selection.opened=true
+    LaunchedEffect(selection, back.returning, motionEnabled) {
+        if (back.returning) {
+            enter.snapTo(heldEntry)
+        } else {
+            val remaining = (280 * (1f - enter.value)).roundToInt()
+            if (motionEnabled) enter.animateTo(1f,tween(remaining)) else enter.snapTo(1f)
+            selection.opened = true
+        }
     }
     CompositionLocalProvider(LocalCardReturn provides back, LocalPosterClose provides dismiss, LocalCoverHeight provides measureCover) {
         CardBackHandler(onBack={ close() })
