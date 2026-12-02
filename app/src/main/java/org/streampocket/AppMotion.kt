@@ -84,11 +84,6 @@ internal class CardReturn(private val scope: CoroutineScope, private val canPrev
         settling = scope.launch {
             animate(progress,1f,animationSpec=tween((170*(1f-progress)).toInt(),easing=FastOutSlowInEasing)) { value,_ -> progress=value }
             completeNavigation()
-            // A route can handle Back without replacing the host. Once the destination
-            // has drawn, the surviving host must accept input at its resting position.
-            withFrameNanos { }
-            progress = 0f
-            committed = false
         }
     }
 
@@ -138,6 +133,7 @@ private class ReturnPreview(val bounds: Rect) {
 private class RoutePreviews {
     private val entries = mutableMapOf<String,ReturnPreview>()
     private val handler = Handler(Looper.getMainLooper())
+    var parent: String? = null
     var motion: CardReturn? = null
     var current: String? = null
     var bounds = Rect()
@@ -185,17 +181,19 @@ private class RoutePreviews {
 }
 
 /** Keep only bounded, in-memory previews of ancestors. Forward navigation just draws the new screen. */
-@Composable internal fun CardRouteHost(routes: List<String>, canCaptureParent: Boolean = true, content: @Composable () -> Unit) {
+@Composable internal fun CardRouteHost(routes: List<String>, branch:Int = 0, canCaptureParent: Boolean = true, content: @Composable () -> Unit) {
     val window=LocalActivity.current?.window
-    val previews=remember(window) { RoutePreviews() }
-    DisposableEffect(previews) { onDispose { previews.clear() } }
+    val branches=remember(window) { mutableMapOf<Int, RoutePreviews>() }
+    DisposableEffect(branches) { onDispose { branches.values.forEach { it.clear() } } }
+    val previews=branches.getOrPut(branch) { RoutePreviews() }
+    var previousBranch by remember(window) { mutableIntStateOf(branch) }
     val route = routes.last()
     val parent = routes.getOrNull(routes.lastIndex - 1)
     val latestParent by rememberUpdatedState(parent)
     val scope = key(route) { rememberCoroutineScope() }
     val motion = remember(route, scope, previews) { CardReturn(scope) { previews.preview(latestParent) != null } }
     var handoff by remember(previews, route) {
-        mutableStateOf(if (previews.motion?.committed == true) previews.preview(route) else null)
+        mutableStateOf(if (previousBranch == branch && previews.parent == route && previews.motion?.committed == true) previews.preview(route) else null)
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, motion) {
@@ -218,6 +216,8 @@ private class RoutePreviews {
     }
     SideEffect {
         previews.enter(routes,window,canCaptureParent)
+        previews.parent = parent
+        previousBranch = branch
         previews.motion = motion
     }
     val surface=MaterialTheme.colorScheme.background

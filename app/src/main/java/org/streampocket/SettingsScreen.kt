@@ -31,43 +31,47 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
         text={Text("将删除 ${s.saved.recentSearches.size} 个最近搜索词。")},
         confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={if(disableHistory) model.setSearchHistory(false) else model.clearSearchHistory();clearTerms=false}) { Text(if(disableHistory) "关闭并清空" else "清空搜索词") }},
         dismissButton={GlassTextButton(onClick={clearTerms=false}) { Text("取消") }})
+    val pages=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize(), contentAlignment=Alignment.TopCenter) {
+    pages.SaveableStateProvider(page?.name ?: "root") {
     LazyColumn(Modifier.widthIn(max=720.dp).fillMaxSize().testTag("settingsList"),contentPadding=PaddingValues(start=PageGutter,end=PageGutter,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(if(page==SettingsPage.RULES) 0.dp else 12.dp)) {
         if(page!=null) {
             item {
                 val motion=LocalCardReturn.current
                 BackHeading(page.title,"返回设置",{ motion.commit { navigate(null) } },inset=0.dp)
+                if (page==SettingsPage.RULES) Spacer(Modifier.height(12.dp))
             }
             when(page) {
-                SettingsPage.NETWORK -> item { Column {
-            SettingSwitch("允许未加密 HTTP","可能被监听或篡改，仅用于可信源",s.saved.allowHttp,model::allowHttp)
-            ContentDivider()
-            SettingSwitch("自动 HLS 广告过滤","默认关闭，仅识别明确广告路径；不按短片段猜测，复杂流保持原样。",s.saved.adFilter,model::filterAds)
-
-                SettingsEntry("管理来源规则",null,{navigate(SettingsPage.RULES)},"networkSourceRules")
-                } }
-                SettingsPage.STORAGE -> item { Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            s.storageUsage?.let { u ->
-                Text("缓存占用 · " + android.text.format.Formatter.formatFileSize(androidx.compose.ui.platform.LocalContext.current,u.responseBytes+u.posterBytes),style=MaterialTheme.typography.titleLarge)
-                GlassTextButton(onClick={showUsage=!showUsage}) { Text(if(showUsage) "收起用量明细" else "查看用量明细") }
-                if(showUsage) {
-                Text("用户数据：${u.userDataBytes/1024} KiB",style=MaterialTheme.typography.bodyMedium)
-                Text("响应缓存：${u.responseBytes/1024} KiB / 8 MiB · ${u.entries}/64 条",style=MaterialTheme.typography.bodyMedium)
-                Text("封面缓存：${u.posterBytes/1024} KiB / 20 MB",style=MaterialTheme.typography.bodyMedium)
-                Text("响应内存：${u.memoryBytes/1024} KiB / 2 MiB",style=MaterialTheme.typography.bodyMedium)
+                SettingsPage.NETWORK -> item {
+                    SettingsPanel {
+                        SettingSwitch("允许未加密 HTTP","可能被监听或篡改，仅用于可信源",s.saved.allowHttp,model::allowHttp)
+                    }
                 }
-            }
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                GlassButton(shape=MaterialTheme.shapes.medium,onClick={model.clearCache()},modifier=Modifier.heightIn(min=48.dp)) { Text("清理缓存") }
-                GlassTextButton(onClick=model::refreshStorage,modifier=Modifier.heightIn(min=48.dp)) { Text("刷新用量") }
-            }
-
-                } }
+                SettingsPage.STORAGE -> item {
+                    SettingsPanel {
+                        s.storageUsage?.let { usage ->
+                            val bytes = usage.responseBytes + usage.posterBytes
+                            Text("缓存占用 · " + android.text.format.Formatter.formatFileSize(
+                                androidx.compose.ui.platform.LocalContext.current, bytes), style=MaterialTheme.typography.bodyLarge)
+                            GlassTextButton(onClick={showUsage=!showUsage}) { Text(if(showUsage) "收起用量明细" else "查看用量明细") }
+                            if(showUsage) {
+                                Text("用户数据：${usage.userDataBytes/1024} KiB")
+                                Text("响应缓存：${usage.responseBytes/1024} KiB / 8 MiB · ${usage.entries}/64 条")
+                                Text("封面缓存：${usage.posterBytes/1024} KiB / 20 MB")
+                                Text("响应内存：${usage.memoryBytes/1024} KiB / 2 MiB")
+                            }
+                        }
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            GlassButton(onClick={model.clearCache()},modifier=Modifier.heightIn(min=48.dp)) { Text("清理缓存") }
+                            GlassTextButton(onClick=model::refreshStorage,modifier=Modifier.heightIn(min=48.dp)) { Text("刷新用量") }
+                        }
+                    }
+                }
                 SettingsPage.RULES -> {
-                    item { SettingSwitch("自动 HLS 广告过滤","控制全部来源的广告过滤",s.saved.adFilter,model::filterAds) }
-                    if(sources.isEmpty()) item { Text("在订阅页添加点播来源后，可在这里配置规则。") }
+                    item { SettingsPanel { SettingSwitch("自动 HLS 广告过滤","仅过滤匹配明确广告路径的片段",s.saved.adFilter,model::filterAds) } }
+                    if(sources.isEmpty()) item { Text("在订阅页添加点播来源后，可在这里配置规则。",Modifier.padding(horizontal=16.dp,vertical=12.dp)) }
                     else item {
-                        Text("按来源配置精确路径规则", Modifier.padding(top=4.dp,bottom=12.dp),
+                        Text("按来源配置精确路径规则", Modifier.padding(horizontal=16.dp,vertical=12.dp),
                             style=MaterialTheme.typography.bodyMedium, color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     itemsIndexed(sources, key = { _, source -> "rules:${source.key}" }) { index, source ->
@@ -109,7 +113,7 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
                 SettingsPage.entries.forEach { destination ->
                     ContentDivider(Modifier.padding(horizontal=16.dp))
                     val (summary,tag)=when(destination) {
-                        SettingsPage.NETWORK -> "HTTP 访问、广告过滤" to "settingsNetwork"
+                        SettingsPage.NETWORK -> "未加密 HTTP 访问" to "settingsNetwork"
                         SettingsPage.STORAGE -> "查看用量与清理缓存" to "settingsStorage"
                         SettingsPage.RULES -> "按来源配置精确路径" to "settingsSourceRules"
                     }
@@ -119,7 +123,15 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
         }
     }
     }
+    }
 }
+
+@Composable private fun SettingsPanel(content:@Composable ColumnScope.()->Unit) {
+    ContentCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
+    }
+}
+
 @Composable private fun SettingsEntry(title: String, summary: String?, action: () -> Unit, tag: String) {
     PreferenceRow(title, summary, action, Modifier.testTag(tag).semantics { contentDescription = title }) {
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)

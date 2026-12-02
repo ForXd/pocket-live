@@ -175,6 +175,50 @@ class UiLayoutDeviceTest {
                 ui.waitUntil(10000) { model.state.value.catalogVideos.size==2 }
                 noHomeBack()
                 assertRightRail("discoverySort")
+                // The previously visible home channel must never appear behind a subscription.
+                fun routeFrame():android.graphics.Bitmap {
+                    val image=ui.onRoot().captureToImage().asAndroidBitmap()
+                    return android.graphics.Bitmap.createScaledBitmap(image,80,120,true)
+                }
+                fun distance(a:android.graphics.Bitmap,b:android.graphics.Bitmap):Long {
+                    var sum=0L
+                    for(y in 6 until 95) for(x in 2 until 70) {
+                        val lhs=a.getPixel(x,y)
+                        val rhs=b.getPixel(x,y)
+                        for(shift in listOf(0,8,16)) sum+=kotlin.math.abs(((lhs shr shift) and 255)-((rhs shr shift) and 255))
+                    }
+                    return sum
+                }
+                val catalogFrame=routeFrame()
+                ui.onNodeWithTag("nav:1").performClick()
+                ui.onNodeWithTag("subscription:fixture").assertIsDisplayed()
+                val subscriptionsFrame=routeFrame()
+                val dispatch=ui.activity.onBackPressedDispatcher
+                fun previewEnd() {
+                    ui.runOnIdle {
+                        val width=ui.activity.window.decorView.width.toFloat()
+                        dispatch.dispatchOnBackStarted(androidx.activity.BackEventCompat(0f,0f,0f,0))
+                        dispatch.dispatchOnBackProgressed(androidx.activity.BackEventCompat(width,0f,1f,0))
+                    }
+                    ui.mainClock.advanceTimeByFrame()
+                }
+                previewEnd()
+                assertTrue("Root destination stays still during Back",distance(routeFrame(),subscriptionsFrame)<distance(catalogFrame,subscriptionsFrame)/2)
+                ui.runOnIdle { dispatch.dispatchOnBackCancelled() }
+                ui.onNodeWithTag("subscription:fixture").performClick()
+                ui.waitUntil(5000) { ui.onAllNodesWithTag("subscriptionSources").fetchSemanticsNodes().isNotEmpty() }
+                val detailFrame=routeFrame()
+                previewEnd()
+                val preview=routeFrame()
+                for((name,image) in mapOf("catalog" to catalogFrame,"parent" to subscriptionsFrame,"detail" to detailFrame,"preview" to preview)) {
+                    java.io.File(instrument.targetContext.getExternalFilesDir(null),"route-$name.png").outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }
+                }
+                assertTrue("Detail reveals subscriptions, including after visiting the catalog",
+                    distance(preview,subscriptionsFrame)<minOf(distance(preview,catalogFrame),distance(preview,detailFrame)))
+                ui.runOnIdle { dispatch.onBackPressed() }
+                ui.waitUntil(5000) { ui.onAllNodesWithTag("subscription:fixture").fetchSemanticsNodes().isNotEmpty() }
+                ui.onNodeWithTag("nav:0").performClick()
+                if(InstrumentationRegistry.getArguments().getString("routeOnly")=="true") return
                 val tabs=ui.onNodeWithTag("recommendToolbar").getUnclippedBoundsInRoot()
                 val sourceButton=ui.onNodeWithTag("catalogSourcePicker").assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
                 val genreButton=ui.onNodeWithTag("catalogGenrePicker").assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
@@ -381,6 +425,10 @@ class UiLayoutDeviceTest {
             ui.onNodeWithTag("settingsList").performScrollToNode(hasText("允许未加密 HTTP"))
             ui.onNodeWithText("允许未加密 HTTP").assertIsDisplayed()
             capture("03-settings")
+            ui.onNodeWithText("自动 HLS 广告过滤").assertDoesNotExist()
+            ui.onNodeWithContentDescription("返回设置").performClick()
+            ui.onNodeWithTag("settingsList").performScrollToNode(hasTestTag("settingsSourceRules"))
+            ui.onNodeWithTag("settingsSourceRules").performClick()
             ui.onNodeWithTag("settingsList").performScrollToNode(hasText("自动 HLS 广告过滤"))
             ui.onNodeWithText("自动 HLS 广告过滤").performClick()
             ui.waitUntil(5000) { model.state.value.saved.adFilter }
@@ -389,8 +437,8 @@ class UiLayoutDeviceTest {
             ui.onNodeWithContentDescription("返回设置").performClick()
             ui.onNodeWithTag("settingsList").performScrollToNode(hasText("存储与缓存"))
             ui.onNodeWithText("存储与缓存").performClick()
-            ui.onNodeWithTag("settingsList").performScrollToNode(hasText("清缓存（保留配置）"))
-            ui.onNodeWithText("清缓存（保留配置）").assertHeightIsAtLeast(48.dp)
+            ui.onNodeWithTag("settingsList").performScrollToNode(hasText("清理缓存"))
+            ui.onNodeWithText("清理缓存").assertHeightIsAtLeast(48.dp)
             ui.onNodeWithTag("nav:2").performClick()
             ui.onNodeWithTag("historyGroups").performScrollToNode(hasTestTag("continue:${HistoryGroups.key(video).stableKey}"))
             ui.onNodeWithTag("continue:${HistoryGroups.key(video).stableKey}").assertHeightIsAtLeast(48.dp)

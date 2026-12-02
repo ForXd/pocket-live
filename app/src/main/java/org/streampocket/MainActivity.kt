@@ -169,7 +169,6 @@ class MainActivity : ComponentActivity() {
     var addingSubscription by remember { mutableStateOf(false) }
     var jsonDialog by remember { mutableStateOf(false) }
     var showLink by remember { mutableStateOf(false) }
-    var rulesFromNetwork by rememberSaveable { mutableStateOf(false) }
     var returnToImport by rememberSaveable { mutableStateOf(false) }
     var newSubscription by remember { mutableStateOf<String?>(null) }
     var jsonText by remember { mutableStateOf("") }
@@ -237,10 +236,7 @@ class MainActivity : ComponentActivity() {
         addingSubscription=false
     }
     fun backFromSettings() {
-        if(settingsPage==SettingsPage.RULES && rulesFromNetwork) {
-            rulesFromNetwork=false
-            settingsPage=SettingsPage.NETWORK
-        } else if(returnToImport) {
+        if(returnToImport) {
             returnToImport=false
             settingsPage=null
             openAddSubscription()
@@ -264,18 +260,6 @@ class MainActivity : ComponentActivity() {
         if(cardVideo == null && s.playback == null) expansion.selected=null
     }
     val playback = s.playback
-    // The same hierarchy supplies the destination preview for buttons and system gestures.
-    val routes = buildList {
-        add(when { liveTab.value -> "live"; !recommendations.value -> "catalog"; else -> "tab:0" })
-        if(searchOpen) add("search")
-        if(tab!=0) add(if(tab==3 && returnToImport) "tab:1" else "tab:$tab")
-        if(tab==3 && settingsPage==SettingsPage.RULES && rulesFromNetwork) add("settings:NETWORK")
-        if(tab==1 && activeSubscription!=null) add("subscription:${activeSubscription!!.id}")
-        if(tab==3 && settingsPage!=null) add("settings:${settingsPage!!.name}")
-        if(!inline && recommendation!=null) add("preview")
-        if(!inline && !s.directPlayback && (s.detail!=null || s.detailLoading)) add("detail")
-        if(playback!=null) add("playback")
-    }
     val showingDiscovery = tab == 0 && playback == null && (inline || !s.detailLoading && s.detail == null) &&
         !searchMode && (!searchOpen || inLive || inCatalog)
     if (showingDiscovery && !s.loading && !s.loadFailed) {
@@ -289,7 +273,23 @@ class MainActivity : ComponentActivity() {
     val awaitingRecommendations = showingRecommendations && !s.loadFailed && s.recommendPage == 0 && s.recommendError == null
     ColdLaunch(loading = s.loading || awaitingRecommendations, enabled = coldStart,
         waitForPosters = showingRecommendations && s.recommendations.isNotEmpty()) {
-    CardRouteHost(routes, canCaptureParent=recommendation==null) {
+    // Read navigation state in this composition so the route host observes the visible page.
+    val discoveryRoute = when {
+        liveTab.value -> "live"
+        recommendations.value -> "recommend"
+        else -> "catalog"
+    }
+    val routes = listOfNotNull(
+        if (tab == 0) discoveryRoute else "tab:$tab",
+        "search".takeIf { tab == 0 && searchOpen },
+        "history-search".takeIf { tab == 2 && historySearch.value },
+        activeSubscription?.takeIf { tab == 1 }?.let { "subscription:${it.id}" },
+        settingsPage?.takeIf { tab == 3 }?.let { "settings:${it.name}" },
+        "preview".takeIf { !inline && recommendation != null },
+        "detail".takeIf { !inline && !s.directPlayback && (s.detail != null || s.detailLoading) },
+        "playback".takeIf { playback != null }
+    )
+    CardRouteHost(routes, branch=tab, canCaptureParent=recommendation==null) {
     val motion=LocalCardReturn.current
     if(playback != null) {
         val playerState by remember { derivedStateOf(structuralEqualityPolicy()) { s.playerUiState() } }
@@ -465,10 +465,7 @@ class MainActivity : ComponentActivity() {
                             manageSources=::openSubscriptions,clearLiveSearch={liveQuery=""},onOpenSearch=::openSearch,showHeader=!searchOpen,trialVisible=!inline)
                     }
                 }
-                3 -> SettingsScreen(s,model,settingsPage,{if(it==null) backFromSettings() else {
-                    rulesFromNetwork=settingsPage==SettingsPage.NETWORK && it==SettingsPage.RULES
-                    settingsPage=it
-                }},{appearanceOpen=true},{updatesOpen=true;model.checkUpdates(force=true)},
+                3 -> SettingsScreen(s,model,settingsPage,{if(it==null) backFromSettings() else settingsPage=it},{appearanceOpen=true},{updatesOpen=true;model.checkUpdates(force=true)},
                     { source -> ruleSource=source;ruleText=s.saved.adRules[source.key].orEmpty().joinToString("\n") })
                 1 -> if (activeSubscription == null) {
                     SubscriptionList(s, subscriptionListState, onOpen = { subscriptionId = it.id },
