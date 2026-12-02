@@ -83,13 +83,13 @@ class DetailLayoutDeviceTest {
     @Test fun firstVisitShowsFirstEpisodeWithoutHistoryRing() {
         val fresh = Detail(video.copy(id="new"),"",listOf(Line("主线路",listOf(Episode("第1集","$base/main/1.mp4")))))
         ui.runOnUiThread { ui.activity.setContent { PocketTheme { DetailScreen(fresh,model) {} } } }
-        ui.onNodeWithText("第1集").assertIsDisplayed()
+        ui.onNodeWithText("播放第1集").assertIsDisplayed()
         ui.onNodeWithText("星河片库").assertIsDisplayed()
         ui.onNodeWithText("清晰度未知", substring = true).assertDoesNotExist()
         ui.onNodeWithTag("detailProgress", useUnmergedTree=true).assertDoesNotExist()
         ui.onNodeWithTag("detailPlay").assertContentDescriptionContains("立即播放")
     }
-    @Test fun emptyDetailDisablesPlayback() {
+    @Test fun emptyDetailOffersSameTitleSearch() {
         var searched = ""
         ui.runOnUiThread { ui.activity.setContent { PocketTheme { DetailScreen(Detail(video,"",emptyList()),model) { searched=it } } } }
         ui.onNodeWithTag("detailSearchSources").performClick()
@@ -108,7 +108,7 @@ class DetailLayoutDeviceTest {
         val play = ui.onNodeWithTag("detailPlay").assertHeightIsAtLeast(48.dp)
         val chooser = ui.onNodeWithTag("detailEpisodes").assertHeightIsAtLeast(48.dp)
         assertTrue(play.getUnclippedBoundsInRoot().right < chooser.getUnclippedBoundsInRoot().left)
-        for (text in listOf(episode.name, source.name)) {
+        for (text in listOf("播放${episode.name}", source.name)) {
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             ui.onNodeWithText(text, useUnmergedTree=true)
                 .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }

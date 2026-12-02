@@ -78,6 +78,7 @@ class SubscriptionUiDeviceTest {
             restoration.emulateSavedInstanceStateRestore()
             ui.onNodeWithText("精选来源 40").assertIsDisplayed()
             InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            ui.waitUntil(5000) { ui.onAllNodesWithTag("subscriptionSources").fetchSemanticsNodes().isEmpty() }
             details.assertDoesNotExist()
             film.assertIsDisplayed()
 

@@ -92,8 +92,7 @@ import androidx.compose.ui.unit.dp
             } else Row(Modifier.fillMaxWidth().padding(horizontal=PageGutter,vertical=8.dp),
                 horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
                 GlassButton(
-                    onClick = { primary?.let { model.play(detail.video, it) } },
-                    enabled = primary != null,
+                    onClick = { model.play(detail.video, primary) },
                     modifier = Modifier.weight(1f).testTag("detailPlay"),
                     shape = MaterialTheme.shapes.large,
                     colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface),
