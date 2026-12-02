@@ -85,6 +85,14 @@ class UiLayoutDeviceTest {
         }
         try {
             ui.waitUntil(10000) { !model.state.value.loading }
+            if(InstrumentationRegistry.getArguments().getString("compactHome")=="true") {
+                ui.waitUntil(10000) { !model.state.value.recommendLoading && model.state.value.recommendations.isNotEmpty() }
+                ui.onNodeWithTag("recommendCategoryPicker").assertHeightIsAtLeast(48.dp).performClick()
+                ui.onNodeWithContentDescription("刷新推荐").assertIsDisplayed().performClick()
+                ui.onNodeWithTag("openSearch").assertIsDisplayed()
+                capture("compact-home")
+                return
+            }
             if(InstrumentationRegistry.getArguments().getString("motionReview")=="true") {
                 ui.waitUntil(10000) { model.state.value.recommendations.isNotEmpty() }
                 ui.mainClock.autoAdvance=false
@@ -156,6 +164,9 @@ class UiLayoutDeviceTest {
                 assertEquals("Title bottom inset",20f,(hero.bottom-title.bottom).value,1f)
                 assertEquals("Rating is aligned above the title",title.left.value,badge.left.value,1f)
                 assertTrue("Rating and details affordance stay over artwork",badge.bottom<=title.top && arrow.left>=title.right && arrow.bottom<=hero.bottom)
+                ui.onNodeWithText("为你推荐").assertDoesNotExist()
+                val firstPoster=ui.onNodeWithTag("recommendation:2").getUnclippedBoundsInRoot()
+                assertEquals("Grid follows hero at the normal row gap",12f,(firstPoster.top-card.getUnclippedBoundsInRoot().bottom).value,1f)
                 capture("design-home")
                 for(label in listOf("推荐","分类","直播")) {
                     val results=mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
@@ -164,7 +175,7 @@ class UiLayoutDeviceTest {
                     assertTrue("$label: ${layout.size}, ${layout.lineCount} lines, ellipsized=${layout.isLineEllipsized(0)}", layout.lineCount==1 && !layout.isLineEllipsized(0))
                 }
                 val searchTarget=ui.onNodeWithTag("openSearch").assertWidthIsEqualTo(48.dp).getUnclippedBoundsInRoot()
-                val filterTarget=ui.onNodeWithTag("recommendCategoryPicker").assertWidthIsEqualTo(48.dp).getUnclippedBoundsInRoot()
+                val filterTarget=ui.onNodeWithTag("recommendCategoryPicker").assertWidthIsAtLeast(48.dp).getUnclippedBoundsInRoot()
                 assertTrue("Home actions have separate hit areas",filterTarget.right<=searchTarget.left)
                 assertEquals("Home actions share a row",filterTarget.top.value,searchTarget.top.value,1f)
                 ui.onNodeWithText("口袋片源").assertDoesNotExist()
@@ -208,6 +219,92 @@ class UiLayoutDeviceTest {
                 ui.onNodeWithTag("subscription:fixture").performClick()
                 ui.waitUntil(5000) { ui.onAllNodesWithTag("subscriptionSources").fetchSemanticsNodes().isNotEmpty() }
                 val detailFrame=routeFrame()
+                if(InstrumentationRegistry.getArguments().getString("physicalBack")=="true") {
+                    val display=ui.activity.window.decorView
+                    val w=display.width.toFloat()
+                    var reference=detailFrame
+                    var scene="subscription"
+                    val y=display.height*(InstrumentationRegistry.getArguments().getString("touchHeight")?.toFloat() ?: .5f)
+                    val automation=instrument.uiAutomation
+                    fun swipe(right:Boolean, commit:Boolean) {
+                        val down=android.os.SystemClock.uptimeMillis()
+                        val sign=if(right) -1 else 1
+                        fun touch(action:Int, fraction:Float) {
+                            val x=(if(right) w-3f else 3f)+sign*fraction*w
+                            val event=android.view.MotionEvent.obtain(down,android.os.SystemClock.uptimeMillis(),action,x,y,0)
+                            try {
+                                event.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
+                                assertTrue(automation.injectInputEvent(event,true))
+                            } finally { event.recycle() }
+                        }
+                        fun move(from:Float,to:Float) {
+                            for(step in 1..8) {
+                                touch(android.view.MotionEvent.ACTION_MOVE,from+(to-from)*step/8)
+                                android.os.SystemClock.sleep(12)
+                            }
+                        }
+                        fun assertDisplacement(fraction:Float) {
+                            android.os.SystemClock.sleep(120)
+                            val frame=routeFrame()
+                            val samples= (0..55).map { shift ->
+                                var error=0L
+                                // Match the moving detail toolbar and source rows inside the visible slice.
+                                for(y0 in 8..42) for(x0 in 2 until 76-shift) {
+                                    val x=if(right) 79-x0 else x0
+                                    val a=frame.getPixel(x+sign*shift,y0)
+                                    val b=reference.getPixel(x,y0)
+                                    for(c in listOf(0,8,16)) error+=kotlin.math.abs(((a shr c) and 255)-((b shr c) and 255))
+                                }
+                                error.toDouble()/(74-shift)
+                            }
+                            val shift=samples.indices.minBy { samples[it] }
+                            val file=java.io.File(instrument.targetContext.getExternalFilesDir(null),"physical-$scene-$right-$fraction.png")
+                            file.outputStream().use { frame.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }
+                            assertEquals("Visible displacement while finger held, right=$right",fraction,shift/80f,.09f)
+                        }
+                        touch(android.view.MotionEvent.ACTION_DOWN,0f)
+                        try {
+                            move(0f,.25f); assertDisplacement(.25f)
+                            move(.25f,.50f); assertDisplacement(.50f)
+                            move(.50f,.20f); assertDisplacement(.20f)
+                            val end=if(commit) .63f else .01f
+                            move(.20f,end); touch(android.view.MotionEvent.ACTION_UP,end)
+                        } catch (failure:Throwable) {
+                            touch(android.view.MotionEvent.ACTION_CANCEL,0f)
+                            throw failure
+                        }
+                        android.os.SystemClock.sleep(300)
+                    }
+                    swipe(false,false)
+                    ui.onNodeWithTag("subscriptionSources").assertIsDisplayed()
+                    assertTrue(distance(routeFrame(),detailFrame)<distance(subscriptionsFrame,detailFrame)/4)
+                    swipe(true,true)
+                    ui.waitUntil(5000) { ui.onAllNodesWithTag("subscription:fixture").fetchSemanticsNodes().isNotEmpty() }
+                    ui.onNodeWithTag("nav:3").performClick()
+                    ui.onNodeWithTag("settingsList").performScrollToNode(hasTestTag("settingsNetwork"))
+                    ui.onNodeWithTag("settingsNetwork").performClick()
+                    ui.onNodeWithContentDescription("返回设置").assertIsDisplayed()
+                    reference=routeFrame()
+                    scene="settings"
+                    swipe(true,false)
+                    ui.onNodeWithContentDescription("返回设置").assertIsDisplayed()
+                    swipe(false,true)
+                    ui.waitUntil(5000) { ui.onAllNodesWithTag("settingsNetwork").fetchSemanticsNodes().isNotEmpty() }
+                    ui.onNodeWithTag("nav:0").performClick()
+                    ui.onNodeWithText("推荐").performClick()
+                    ui.onNodeWithTag("openSearch").performClick()
+                    ui.onNodeWithTag("searchInput").performTextInput("星河")
+                    ui.onNodeWithTag("searchInput").performImeAction()
+                    ui.waitUntil(10000) { !model.state.value.searching && model.state.value.results.size==2 }
+                    capture("physical-search-ready")
+                    reference=routeFrame()
+                    scene="search"
+                    swipe(false,false)
+                    ui.onNodeWithTag("searchResults").assertIsDisplayed()
+                    swipe(true,true)
+                    ui.onNodeWithTag("recommendationGrid").assertIsDisplayed()
+                    return
+                }
                 previewEnd()
                 val preview=routeFrame()
                 for((name,image) in mapOf("catalog" to catalogFrame,"parent" to subscriptionsFrame,"detail" to detailFrame,"preview" to preview)) {
@@ -492,7 +589,7 @@ class UiLayoutDeviceTest {
                 if(id=="4") assertTrue("Episode metadata has a line below the title",bottomInset>10f)
                 else assertEquals("Title-only card has no reserved metadata slot",8f,bottomInset,1f)
             }
-            grid.performScrollToIndex(2)
+            grid.performScrollToIndex(1)
             fun bounds(id:String)=ui.onNodeWithTag("recommendation:$id").getUnclippedBoundsInRoot()
             val short=bounds("2")
             val long=bounds("3")
@@ -557,7 +654,8 @@ class UiLayoutDeviceTest {
             ui.onNodeWithTag("searchInput").assertIsNotDisplayed()
             capture("08-aligned-grid")
             grid.performScrollToIndex(0)
-            ui.onNodeWithTag("recommendationGrid").performScrollToNode(hasContentDescription("刷新推荐"))
+            ui.onNodeWithTag("recommendationGrid").performScrollToIndex(0)
+            if (ui.onAllNodesWithContentDescription("刷新推荐").fetchSemanticsNodes().isEmpty()) ui.onNodeWithTag("recommendCategoryPicker").performClick()
             ui.onNodeWithContentDescription("刷新推荐").assertHeightIsAtLeast(48.dp).performClick()
             ui.waitUntil(10000) { !model.state.value.recommendLoading }
             ui.onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))

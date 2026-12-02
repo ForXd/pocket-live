@@ -289,7 +289,7 @@ class MainActivity : ComponentActivity() {
         "detail".takeIf { !inline && !s.directPlayback && (s.detail != null || s.detailLoading) },
         "playback".takeIf { playback != null }
     )
-    CardRouteHost(routes, branch=tab, canCaptureParent=recommendation==null) {
+    CardRouteHost(routes, branch=tab, touchEnabled=!inline && !imeVisible, canCaptureParent=recommendation==null) {
     val motion=LocalCardReturn.current
     if(playback != null) {
         val playerState by remember { derivedStateOf(structuralEqualityPolicy()) { s.playerUiState() } }

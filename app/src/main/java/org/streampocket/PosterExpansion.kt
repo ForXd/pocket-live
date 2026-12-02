@@ -112,7 +112,7 @@ private val LocalCoverHeight = staticCompositionLocalOf<((Int) -> Unit)?> { null
     }
     CompositionLocalProvider(LocalCardReturn provides back, LocalPosterClose provides dismiss, LocalCoverHeight provides measureCover) {
         CardBackHandler(onBack={ close() })
-        Box(Modifier.fillMaxSize().onSizeChanged { back.width=it.width }.testTag("expandedPoster"),contentAlignment=Alignment.Center) {
+        Box(Modifier.fillMaxSize().routeEdgeDrag(back).onSizeChanged { back.width=it.width }.testTag("expandedPoster"),contentAlignment=Alignment.Center) {
             Box(Modifier.matchParentSize().drawBehind { drawRect(Color.Black,alpha=.45f*t()) }
                 .clickable(remember { MutableInteractionSource() },indication=null,onClick=dismiss).clearAndSetSemantics {})
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=20.dp,vertical=12.dp),

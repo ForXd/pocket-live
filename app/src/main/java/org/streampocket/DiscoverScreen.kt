@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.*
@@ -56,6 +57,13 @@ import androidx.compose.ui.text.style.TextOverflow
     manageSources:()->Unit=addSource,clearLiveSearch:()->Unit={},onOpenSearch:()->Unit={},showHeader:Boolean=true,trialVisible:Boolean=true) {
     val sources = remember(s.saved.subscriptions, s.saved.disabled) { s.saved.enabledSources(SourceKind.VOD) }
     val recommendationFilters=rememberSaveable { mutableStateOf(false) }
+    val recommendationDemand = remember(s.recommendType,s.recommendTag) { mutableIntStateOf(-1) }
+    fun refreshRecommendations() {
+        if (!s.recommendLoading) {
+            recommendationDemand.intValue=-1
+            model.recommend()
+        }
+    }
     var recommendationSort by rememberSaveable { mutableStateOf(DiscoverySort.DEFAULT) }
     var catalogSort by rememberSaveable { mutableStateOf(DiscoverySort.DEFAULT) }
     val sortedCatalog=remember(s.catalogVideos,catalogSort) { catalogSort.apply(s.catalogVideos) }
@@ -172,6 +180,9 @@ import androidx.compose.ui.text.style.TextOverflow
         }
     }
     val revealTop={ toolbarScroll.reveal();onTop() }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val tagWidth=(maxWidth-292.dp).coerceIn(48.dp,84.dp)
+    val compactTools=maxWidth < 360.dp || LocalDensity.current.fontScale>1.3f
     Column(Modifier.fillMaxSize().nestedScroll(connection)) {
         val header:@Composable ()->Unit = {
             Column(Modifier.fillMaxWidth()) {
@@ -186,8 +197,26 @@ import androidx.compose.ui.text.style.TextOverflow
                             }
                         }
                     }
-                    if(selectedTab==0) GlassIconButton(onClick={recommendationFilters.value=true},modifier=Modifier.testTag("recommendCategoryPicker")) {
-                        Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_sort),"筛选推荐")
+                    if(selectedTab==0) {
+                        val picker=Modifier.testTag("recommendCategoryPicker").semantics {
+                            contentDescription="筛选推荐"
+                            stateDescription=s.recommendTag
+                        }
+                        if (compactTools) {
+                            GlassIconButton(onClick={recommendationFilters.value=true},modifier=picker) {
+                                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_sort),null)
+                            }
+                        } else {
+                            GlassTextButton(onClick={recommendationFilters.value=true},modifier=picker.widthIn(max=tagWidth),
+                                contentPadding=PaddingValues(horizontal=4.dp)) {
+                                Text(s.recommendTag,Modifier.weight(1f,fill=false),style=MaterialTheme.typography.labelLarge,
+                                    maxLines=1,overflow=TextOverflow.Ellipsis)
+                                Icon(Icons.Default.ArrowDropDown,null,Modifier.size(16.dp))
+                            }
+                            GlassIconButton(onClick=::refreshRecommendations,enabled=!s.recommendLoading) {
+                                Icon(Icons.Default.Refresh,"刷新推荐")
+                            }
+                        }
                     }
                     GlassIconButton(onClick=onOpenSearch,modifier=Modifier.testTag("openSearch")) {
                         Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_search),"搜索")
@@ -202,13 +231,14 @@ import androidx.compose.ui.text.style.TextOverflow
         if(showHeader) CollapsingHomeSearch(toolbarScroll,statusBars=false,content=header) else header()
         val pageContent:@Composable (Int)->Unit = { page ->
             when(page) {
-                0 -> RecommendationList(s,model,searchTitle,recommendationSort,{recommendationSort=it},revealTop,recommendationFilters)
+                0 -> RecommendationList(s,model,searchTitle,recommendationSort,{recommendationSort=it},revealTop,recommendationFilters,compactTools,recommendationDemand,::refreshRecommendations)
                 2 -> LiveScreen(s,model,liveQuery,liveGroup,manageSources,addSource,{liveGroup="";clearLiveSearch()},searchTitle)
                 else -> CatalogList(s,model,sources,catalogVideos,catalogState,addSource,manageSources,searchTitle,::openPicker,{catalogSort=DiscoverySort.DEFAULT},revealTop)
             }
         }
         if(showHeader) HorizontalPager(state=pager,modifier=Modifier.fillMaxSize().testTag("discoveryPages"),pageContent={ pageContent(it) })
         else pageContent(selectedTab)
+    }
     }
 }
 
@@ -321,7 +351,8 @@ import androidx.compose.ui.text.style.TextOverflow
 }
 
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
-@Composable private fun RecommendationList(s:UiState,model:AppModel,searchTitle:(String)->Unit,sort:DiscoverySort,onSort:(DiscoverySort)->Unit,onTop:()->Unit,categoryPicker:MutableState<Boolean>) {
+@Composable private fun RecommendationList(s:UiState,model:AppModel,searchTitle:(String)->Unit,sort:DiscoverySort,onSort:(DiscoverySort)->Unit,onTop:()->Unit,categoryPicker:MutableState<Boolean>,compactTools:Boolean,
+    recommendationDemand:MutableIntState,refresh:()->Unit) {
     val videos=remember(s.recommendations,sort) { sort.apply(s.recommendations) }
     val grid=rememberLazyStaggeredGridState()
     val launchPosters = LocalFirstViewportPosters.current
@@ -339,18 +370,16 @@ import androidx.compose.ui.text.style.TextOverflow
     val scope=rememberCoroutineScope()
     val latest by rememberUpdatedState(s)
     ScrollToTopOnChange(s.recommendType,s.recommendTag,sort.name) { grid.scrollToItem(0) }
-    var recommendationDemand by remember(s.recommendType,s.recommendTag) { mutableIntStateOf(-1) }
     LaunchedEffect(s.recommendations.size,s.recommendLoading,s.recommendType,s.recommendTag) {
         if(s.recommendations.isNotEmpty()) snapshotFlow {
             grid.firstVisibleItemIndex>0 && (grid.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: 0)>=grid.layoutInfo.totalItemsCount-5
         }.distinctUntilChanged().collect { nearEnd ->
             val current=latest
-            if(nearEnd && current.recommendMore && !current.recommendLoading && current.recommendError==null && recommendationDemand!=current.recommendations.size) {
-                recommendationDemand=current.recommendations.size;model.recommend(more=true)
+            if(nearEnd && current.recommendMore && !current.recommendLoading && current.recommendError==null && recommendationDemand.intValue!=current.recommendations.size) {
+                recommendationDemand.intValue=current.recommendations.size;model.recommend(more=true)
             }
         }
     }
-    fun refresh() { if(!s.recommendLoading) { recommendationDemand=-1;model.recommend() } }
     if(categoryPicker.value) HandleOnlySheet(onDismissRequest={categoryPicker.value=false}) {
         var draftType by rememberSaveable { mutableStateOf(s.recommendType) }
         var draftTag by rememberSaveable { mutableStateOf(s.recommendTag) }
@@ -360,6 +389,9 @@ import androidx.compose.ui.text.style.TextOverflow
             LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false).testTag("recommendCategorySheet"),contentPadding=PaddingValues(horizontal=PageGutter,vertical=12.dp)) {
                 item { Row(verticalAlignment=Alignment.CenterVertically) {
                     Text("推荐分类",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                    if (compactTools) GlassIconButton(onClick={categoryPicker.value=false;refresh()},enabled=!s.recommendLoading) {
+                        Icon(Icons.Default.Refresh,"刷新推荐")
+                    }
                     PocketClose { categoryPicker.value=false }
                 } }
                 item { Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -407,13 +439,7 @@ import androidx.compose.ui.text.style.TextOverflow
                     Box(Modifier.width(width)) { FeaturedRecommendation(featured,model) { model.openRecommendation(featured) } }
                 }
             }
-            item(key="recommend-heading",span=StaggeredGridItemSpan.FullLine) {
-                Row(Modifier.fillMaxWidth().padding(top=12.dp,bottom=4.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text("为你推荐",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
-                    Text(s.recommendTag,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    GlassIconButton(onClick=::refresh,enabled=!s.recommendLoading) { Icon(Icons.Default.Refresh,"刷新推荐") }
-                }
-            }
+
         }
         items(videos.drop(1),key={it.id},contentType={"recommendation"}) { video ->
             PosterGridCard(video,model,Modifier.testTag("recommendation:${video.id}"),"recommend") { model.openRecommendation(video) }

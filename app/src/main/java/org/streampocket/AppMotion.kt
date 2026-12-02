@@ -2,6 +2,12 @@
 package org.streampocket
 
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.*
@@ -43,24 +49,32 @@ internal class CardReturn(private val scope: CoroutineScope, private val canPrev
     var direction = 1f
         private set
     var width = 0
+    var touchHandlers by mutableIntStateOf(0)
+    fun canDrag() = !committed && width > 0 && canPreview()
     private var startX = 0f
     private var settling: Job? = null
     private var pendingNavigation: (() -> Unit)? = null
     var committed = false
         private set
 
-    fun start(event: BackEventCompat) {
+    fun start(event: BackEventCompat) = startAt(event.touchX, event.swipeEdge == BackEventCompat.EDGE_RIGHT)
+
+    fun startAt(x:Float, right:Boolean) {
         if (committed) return
         settling?.cancel()
-        startX = event.touchX
-        direction = if (event.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+        startX = x
+        direction = if (right) -1f else 1f
         progress = 0f
     }
 
     fun drag(event: BackEventCompat) {
         if (committed || !canPreview()) return
-        progress = if (width > 0 && event.touchX.isFinite() && event.touchX != startX)
-            (abs(event.touchX-startX)/width).coerceIn(0f,1f) else event.progress.coerceIn(0f,1f)
+        progress = if (width > 0 && event.touchX.isFinite() && (event.touchX != 0f || startX != 0f))
+            ((event.touchX-startX)*direction/width).coerceIn(0f,1f) else event.progress.coerceIn(0f,1f)
+    }
+
+    fun updateTouch(distance:Float) {
+        if (!committed && width>0) progress=(distance/width).coerceIn(0f,1f)
     }
 
     fun cancel() {
@@ -119,11 +133,67 @@ internal fun CardReturn?.commit(action: () -> Unit) {
             override fun handleOnBackPressed() { motion.commit(latest) }
         }
     }
+    DisposableEffect(motion, enabled) {
+        if (enabled && motion != null) motion.touchHandlers++
+        onDispose { if (enabled && motion != null) motion.touchHandlers-- }
+    }
     SideEffect { callback.isEnabled = enabled }
     DisposableEffect(owner, dispatcher, callback) {
         dispatcher.addCallback(owner, callback)
         onDispose { callback.remove() }
     }
+}
+
+/** Track edge touches delivered to the app, including devices with commit-only Back.
+ * Outside the central exclusion region Android retains its own edge gesture.
+ */
+@Composable internal fun Modifier.routeEdgeDrag(motion: CardReturn, enabled: Boolean = true): Modifier {
+    val dispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+    if (!enabled || motion.touchHandlers == 0) return this
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val edge = with(density) { 32.dp.toPx() }
+    val halfHeight = with(density) { 96.dp.toPx() }
+    fun edgeRegion(width:Float,height:Float,right:Boolean):androidx.compose.ui.geometry.Rect {
+        val mid=height/2
+        return androidx.compose.ui.geometry.Rect(if(right) width-edge else 0f, (mid-halfHeight).coerceAtLeast(0f),
+            if(right) width else edge, (mid+halfHeight).coerceAtMost(height))
+    }
+    return this.systemGestureExclusion { edgeRegion(it.size.width.toFloat(),it.size.height.toFloat(),false) }
+        .systemGestureExclusion { edgeRegion(it.size.width.toFloat(),it.size.height.toFloat(),true) }
+        .pointerInput(motion,dispatcher,edge) {
+            awaitEachGesture {
+                val down=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
+                val right=down.position.x>=size.width-edge
+                if ((!right && down.position.x>edge) || !motion.canDrag()) return@awaitEachGesture
+                val sign=if(right) -1f else 1f
+                var tracking=false
+                var finished=false
+                try {
+                    while(true) {
+                        val event=awaitPointerEvent(PointerEventPass.Initial)
+                        val change=event.changes.singleOrNull() ?: break
+                        if (change.id!=down.id || change.isConsumed) break
+                        val delta=change.position-down.position
+                        val travel=delta.x*sign
+                        if (!tracking) {
+                            if (!change.pressed || (abs(delta.y)>viewConfiguration.touchSlop && abs(delta.y)>=travel)) break
+                            if (travel<=viewConfiguration.touchSlop) continue
+                            motion.startAt(down.position.x,right)
+                            tracking=true
+                        }
+                        motion.updateTouch(travel)
+                        change.consume()
+                        if (!change.pressed) {
+                            finished=true
+                            if (motion.progress>=.33f) dispatcher.onBackPressed() else motion.cancel()
+                            break
+                        }
+                    }
+                } finally {
+                    if(tracking && !finished) motion.cancel()
+                }
+            }
+        }
 }
 
 private class ReturnPreview(val bounds: Rect) {
@@ -181,7 +251,7 @@ private class RoutePreviews {
 }
 
 /** Keep only bounded, in-memory previews of ancestors. Forward navigation just draws the new screen. */
-@Composable internal fun CardRouteHost(routes: List<String>, branch:Int = 0, canCaptureParent: Boolean = true, content: @Composable () -> Unit) {
+@Composable internal fun CardRouteHost(routes: List<String>, branch:Int = 0, touchEnabled:Boolean = true, canCaptureParent: Boolean = true, content: @Composable () -> Unit) {
     val window=LocalActivity.current?.window
     val branches=remember(window) { mutableMapOf<Int, RoutePreviews>() }
     DisposableEffect(branches) { onDispose { branches.values.forEach { it.clear() } } }
@@ -222,7 +292,7 @@ private class RoutePreviews {
     }
     val surface=MaterialTheme.colorScheme.background
     CompositionLocalProvider(LocalCardReturn provides motion) {
-        Box(Modifier.fillMaxSize().clipToBounds().onGloballyPositioned {
+        Box(Modifier.fillMaxSize().clipToBounds().routeEdgeDrag(motion,parent!=null && touchEnabled).onGloballyPositioned {
             val rect=it.boundsInWindow()
             previews.bounds=Rect(rect.left.roundToInt(),rect.top.roundToInt(),rect.right.roundToInt(),rect.bottom.roundToInt())
             motion.width=it.size.width
