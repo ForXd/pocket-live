@@ -57,7 +57,15 @@ internal class CardReturn(private val scope: CoroutineScope, private val canPrev
     var committed = false
         private set
 
-    fun start(event: BackEventCompat) = startAt(event.touchX, event.swipeEdge == BackEventCompat.EDGE_RIGHT)
+    // Android can take an edge stream after Compose has already seen its first moves.
+    // A subsequent pointer cancellation must not rewind the system-owned animation.
+    var systemTracking = false
+        private set
+
+    fun start(event: BackEventCompat) {
+        systemTracking = true
+        startAt(event.touchX, event.swipeEdge == BackEventCompat.EDGE_RIGHT)
+    }
 
     fun startAt(x:Float, right:Boolean) {
         if (committed) return
@@ -78,6 +86,7 @@ internal class CardReturn(private val scope: CoroutineScope, private val canPrev
     }
 
     fun cancel() {
+        systemTracking = false
         if (committed) return
         settling?.cancel()
         settling = scope.launch {
@@ -87,6 +96,7 @@ internal class CardReturn(private val scope: CoroutineScope, private val canPrev
     }
 
     fun finish(action: () -> Unit) {
+        systemTracking = false
         if (committed) return
         settling?.cancel()
         if (!canPreview()) {
@@ -108,6 +118,7 @@ internal class CardReturn(private val scope: CoroutineScope, private val canPrev
     }
 
     fun windowHidden() {
+        systemTracking = false
         settling?.cancel()
         progress = if (committed) 1f else 0f
         direction = 1f
@@ -172,7 +183,7 @@ internal fun CardReturn?.commit(action: () -> Unit) {
                     while(true) {
                         val event=awaitPointerEvent(PointerEventPass.Initial)
                         val change=event.changes.singleOrNull() ?: break
-                        if (change.id!=down.id || change.isConsumed) break
+                        if (motion.systemTracking || change.id!=down.id || change.isConsumed) break
                         val delta=change.position-down.position
                         val travel=delta.x*sign
                         if (!tracking) {
@@ -190,7 +201,7 @@ internal fun CardReturn?.commit(action: () -> Unit) {
                         }
                     }
                 } finally {
-                    if(tracking && !finished) motion.cancel()
+                    if(tracking && !finished && !motion.systemTracking) motion.cancel()
                 }
             }
         }
