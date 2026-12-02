@@ -258,6 +258,7 @@ class UiLayoutDeviceTest {
                 ui.onNodeWithTag("subscriptionSources").assertIsDisplayed()
                 capture("design-subscription-detail")
                 ui.onNodeWithContentDescription("返回订阅").performClick()
+                ui.waitUntil(5000) { ui.onAllNodesWithTag("subscription:fixture").fetchSemanticsNodes().isNotEmpty() }
                 ui.onNodeWithTag("subscription:fixture").assertIsDisplayed()
                 ui.onNodeWithTag("nav:2").performClick()
                 capture("design-history")
