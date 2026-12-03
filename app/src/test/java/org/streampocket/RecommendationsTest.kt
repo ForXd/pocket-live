@@ -1,11 +1,41 @@
 package org.streampocket
 import org.junit.Assert.*
 import org.junit.Test
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 class RecommendationsTest {
     @Test fun urlEncodesTypeTagAndOffset() {
-        val url=Recommendations.url("movie","豆瓣高分",2)
-        assertTrue(url.contains("type=movie"));assertTrue(url.contains("page_start=20"));assertFalse(url.contains("豆瓣"))
+        val url=Recommendations.url("movie","豆瓣高分",2).toHttpUrl()
+        assertEquals("/rexxar/api/v2/subject/recent_hot/movie",url.encodedPath)
+        assertEquals("豆瓣高分",url.queryParameter("category"))
+        assertEquals("20",url.queryParameter("start"))
+    }
+    @Test fun tvDefaultAndFiltersUseTheirPublishedFeeds() {
+        val hot=Recommendations.url("tv","热门",1).toHttpUrl()
+        assertEquals("m.douban.com",hot.host)
+        assertEquals("/rexxar/api/v2/subject/recent_hot/tv",hot.encodedPath)
+        assertEquals("tv",hot.queryParameter("type"))
+        val show=Recommendations.url("tv","综艺",1).toHttpUrl()
+        assertEquals("show",show.queryParameter("category"))
+        val anime=Recommendations.url("tv","日本动画",2).toHttpUrl()
+        assertEquals("/rexxar/api/v2/tv/recommend",anime.encodedPath)
+        val filters=JsonData.parse(anime.queryParameter("selected_categories")!!).asJsonObject
+        assertEquals("日本",filters.scalar("地区"))
+        assertEquals("动画",filters.scalar("类型"))
+        assertEquals("20",anime.queryParameter("start"))
+    }
+
+    @Test fun readsCurrentItemsAndStopsAtReportedTotal() {
+        val item="""{"id":"35235320","title":"两京十五日","pic":{"large":"https://img2.doubanio.com/poster.jpg"},"rating":{"value":8.2},"episodes_info":"26集全"}"""
+        val rows=(1..20).joinToString(",") { item.replace("35235320",it.toString()) }
+        val page=Recommendations.parse("""{"items":[$rows],"total":40}""",2)
+        val first=page.videos.first()
+        assertEquals(20,page.videos.size)
+        assertEquals("两京十五日",first.title)
+        assertEquals("26集全",first.subtitle)
+        assertEquals("https://img2.doubanio.com/poster.jpg",first.poster)
+        assertEquals(8.2,first.rating!!,0.0)
+        assertFalse(page.more)
     }
     @Test fun parsesRatingsCoversWithoutInventingData() {
         val page=Recommendations.parse("""{"subjects":[{"id":"1","title":"剧集","cover":"https://img2.doubanio.com/test.jpg","rate":"8.5","episodes_info":"更新至第 6 集"},{"id":"2","title":"新剧","rate":"0","cover":"javascript:bad"},{"id":"1","title":"重复"}]}""",1)

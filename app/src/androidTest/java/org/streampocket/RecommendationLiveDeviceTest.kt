@@ -4,6 +4,28 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.Assert.*
 class RecommendationLiveDeviceTest {
+    @Test fun publishedHomeFeedsReturnTitlesAndAdvance() = runBlocking {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("liveHomeFeeds")=="true")
+        val network=Network({false})
+        try {
+            for (type in listOf("tv","movie")) {
+                for (tag in Recommendations.tags(type)) {
+                    val page=Recommendations.parse(network.text(Recommendations.url(type,tag,1)),1)
+                    assertTrue("$type/$tag has no titles",page.videos.isNotEmpty())
+                    assertTrue("$type/$tag has no posters",page.videos.any { it.poster!=null })
+                    val ids=page.videos.map { it.id }.toSet()
+                    if (page.more && tag in listOf("热门","美剧","经典")) {
+                        val next=Recommendations.parse(network.text(Recommendations.url(type,tag,2)),2)
+                        assertTrue("$type/$tag repeats page one",next.videos.any { it.id !in ids })
+                    }
+                    InstrumentationRegistry.getInstrumentation().sendStatus(0,android.os.Bundle().apply {
+                        putString("home_feed","$type/$tag: ${page.videos.size} titles")
+                    })
+                }
+            }
+        } finally { network.client.dispatcher.cancelAll(); network.client.connectionPool.evictAll() }
+    }
+
     @Test fun publicMovieAndSeriesIntroAreAvailable()=runBlocking {
         val address=InstrumentationRegistry.getArguments().getString("doubanAddress")
         val dns=if(address==null) PublicNetwork.dns else object:okhttp3.Dns { override fun lookup(hostname:String):List<java.net.InetAddress> {
