@@ -9,7 +9,6 @@ class PlaybackAlternativesTest {
         val lines=listOf(Line("new",listOf(Episode("预告","https://example.org/trailer"),Episode("01","https://example.org/1"),Episode("02","https://example.org/2"))))
         assertEquals("02",PlaybackAlternatives.from(Detail(video,"",lines),current).single().episode.name)
         assertTrue(PlaybackAlternatives.from(Detail(video.copy(title="剧集 第一季"),"",lines),current).isEmpty())
-        assertFalse(PlaybackAlternatives.matches(current.episode,Episode("第12集","https://example.org/12")))
     }
     @Test fun verifiesEveryDistinctLineForTheCurrentEpisode() {
         val expected=(1..100).map { "https://example.org/$it" }
@@ -20,9 +19,17 @@ class PlaybackAlternativesTest {
         assertEquals(options,PlaybackAlternatives.merge(options,options))
     }
     @Test fun labelsMustBeUnambiguous() {
-        assertTrue(PlaybackAlternatives.matches(Episode("EP 002","x"),Episode("第2集","y")))
-        assertFalse(PlaybackAlternatives.matches(Episode("第2集预告","x"),Episode("第2集","y")))
-        assertFalse(PlaybackAlternatives.matches(Episode("正片","x"),Episode("第1集","y")))
+        val candidates = listOf("第12集", "第2集预告", "第2集", "正片", "幕后 花絮", "第1集")
+        val lines = candidates.mapIndexed { index, label ->
+            Line("线路$index", listOf(Episode(label, "https://example.org/$index")))
+        }
+        val detail = Detail(video, "", lines)
+        fun matches(label: String) = PlaybackAlternatives.from(detail, current.copy(episode=current.episode.copy(name=label)))
+            .map { it.episode.name }
+        assertEquals(listOf("第2集"), matches("EP 002"))
+        assertEquals(listOf("第2集预告"), matches("第2集预告"))
+        assertEquals(listOf("正片"), matches("正片"))
+        assertEquals(listOf("幕后 花絮"), matches("幕后花絮"))
     }
     @Test fun retriesAreBoundedAndPermanentFailuresAreImmediate() {
         assertNull(PlaybackPolicy.retryDelay(404,1));assertNull(PlaybackPolicy.retryDelay(403,1))

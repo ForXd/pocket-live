@@ -4,8 +4,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Test
 import org.junit.Rule
@@ -13,6 +15,51 @@ import org.junit.Assert.*
 
 class HistoryGroupsUiTest {
     @get:Rule val ui=createAndroidComposeRule<MainActivity>()
+    @Test fun appliedFiltersSurviveClosingInlineSearch() {
+        val source = Source("精选片库","https://history.example/api")
+        val records = listOf("候鸟","星海").map { title ->
+            History(Playback(Video(source,title,title),Episode("正片","https://history.example/video")),System.currentTimeMillis())
+        }
+        val mode = if (InstrumentationRegistry.getArguments().getString("appearance") == "dark") ThemeMode.DARK else ThemeMode.LIGHT
+        ui.runOnUiThread { ui.activity.setContent {
+            PocketTheme(mode) { androidx.compose.material3.Surface(Modifier.safeDrawingPadding()) {
+                HistoryScreen(records,{},{},{})
+            } }
+        } }
+        val filter = ui.onNodeWithContentDescription("筛选历史")
+        val applied = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,"近 7 天、精选片库")
+        filter.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+        ui.onNodeWithTag("historyPeriod:WEEK").performClick()
+        ui.onNodeWithText(source.name).performClick()
+        ui.onNodeWithText("应用").performScrollTo().performClick()
+        filter.assert(applied)
+
+        ui.onNodeWithContentDescription("搜索历史").performClick()
+        val input = ui.onNodeWithTag("historySearch")
+        input.performTextInput("候鸟")
+        filter.assert(applied)
+        ui.onNodeWithText("星海").assertDoesNotExist()
+        ui.onNodeWithContentDescription("清空历史关键词").performClick()
+        input.assertIsDisplayed()
+        ui.onNodeWithText("星海").assertExists()
+        input.performTextInput("未知片名")
+        ui.onNodeWithText("没有匹配记录").assertExists()
+        captureUi(ui,"history-search-filtered")
+        ui.onNodeWithContentDescription("返回观看历史").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            .performTouchInput { click() }
+        input.assertDoesNotExist()
+        ui.onNodeWithText("星海").assertExists()
+        filter.assert(applied)
+        ui.onNodeWithContentDescription("搜索历史").performClick()
+        input.performTextInput("未知片名")
+        val reset = ui.onNodeWithText("清除搜索与筛选")
+        reset.performScrollTo().assertIsDisplayed()
+        captureUi(ui,"history-search-recovery")
+        reset.performTouchInput { click() }
+        filter.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,"未筛选"))
+        ui.onNodeWithText("星海").assertExists()
+    }
+
     @Test fun remainingHistoryMovesIntoTheRemovedRowsPlace() {
         val source=Source("收藏","https://history.example/api")
         val entries=listOf("山河","候鸟","星海").mapIndexed { index,title ->

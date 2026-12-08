@@ -178,10 +178,13 @@ class HomeBrowseDeviceTest {
         ui.onNodeWithTag("searchSort").performClick()
         ui.onNodeWithText("高清优先").performClick()
         val results=ui.onNodeWithTag("searchResults")
+        ui.waitUntil(5000) { androidx.core.view.ViewCompat.getRootWindowInsets(ui.activity.window.decorView)
+            ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == false }
         results.performTouchInput { swipeUp(durationMillis=600) }
         results.performScrollToKey(VideoGroups.familyKey(model.state.value.results.first { it.id=="12" }))
         val anchor=ui.onNodeWithTag("searchVideo:12")
         anchor.assertIsDisplayed()
+        ui.onNodeWithTag("searchInput").assertIsNotDisplayed()
         val before=anchor.getUnclippedBoundsInRoot().top
         val initialSearch=requests.first { it.contains("wd=") }
         val searches=requests.count { it==initialSearch }
@@ -193,6 +196,7 @@ class HomeBrowseDeviceTest {
             ui.onNodeWithContentDescription("返回选集").performClick()
             ui.waitUntil(10000) { model.state.value.playback==null && PlaybackMetrics.created==PlaybackMetrics.released && PlaybackMetrics.samplers==0 && MediaCallOwner.active.get()==0 }
             ui.onNodeWithContentDescription("关闭详情",useUnmergedTree=true).performClick()
+            ui.waitUntil(5000) { model.state.value.detail == null }
             anchor.assertIsDisplayed()
             assertEquals(before.value,anchor.getUnclippedBoundsInRoot().top.value,1f)
             ui.onNodeWithTag("searchInput").assertIsNotDisplayed()

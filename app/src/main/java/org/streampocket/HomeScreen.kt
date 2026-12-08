@@ -82,6 +82,8 @@ import androidx.compose.ui.unit.dp
     val candidateGroups=presentation.groups
     val groups=remember(presentation,category) { presentation.groupsFor(category) }
     val grid=rememberLazyGridState()
+    // The short skeleton must not clamp a restored result position while grouping finishes.
+    val displayedGrid = if (waitingForResults) rememberLazyGridState() else grid
     val scope=rememberCoroutineScope()
     ScrollToTopOnChange(category.name,showOthers.toString(),s.searchOrder.name) { grid.scrollToItem(0) }
     val largeTypeLayout = windowSizeDp().width < 300.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
@@ -119,7 +121,7 @@ import androidx.compose.ui.unit.dp
             }
         }
         Box(Modifier.weight(1f)) {
-    LazyVerticalGrid(columns=GridCells.Adaptive(320.dp),state=grid,contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=8.dp,bottom=16.dp+(if(largeTypeLayout) 0.dp else dockInset)),horizontalArrangement=Arrangement.spacedBy(12.dp),
+    LazyVerticalGrid(columns=GridCells.Adaptive(320.dp),state=displayedGrid,contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=8.dp,bottom=16.dp+(if(largeTypeLayout) 0.dp else dockInset)),horizontalArrangement=Arrangement.spacedBy(12.dp),
         verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.fillMaxSize().testTag("searchResults").pointerInput(model) {
             awaitPointerEventScope { while(true) { if(awaitPointerEvent().type==PointerEventType.Press) model.pinSearchOrder() } }
         }) {
@@ -164,7 +166,7 @@ import androidx.compose.ui.unit.dp
         }
     }
     val showTop by remember { derivedStateOf { grid.firstVisibleItemIndex>3 } }
-    BackToTop(showTop,Modifier.align(Alignment.BottomEnd)) { scope.launch { grid.animateScrollToItem(0);onTop() } }
+    BackToTop(!waitingForResults && showTop,Modifier.align(Alignment.BottomEnd)) { scope.launch { grid.animateScrollToItem(0);onTop() } }
         }
     }
 }

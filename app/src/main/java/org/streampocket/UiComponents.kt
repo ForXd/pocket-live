@@ -128,7 +128,7 @@ internal val ContentCardShape = RoundedCornerShape(22.dp)
 
 /** One search field geometry and keyboard contract; callers supply their own action. */
 @Composable internal fun ContentSearchField(value:String,onValueChange:(String)->Unit,placeholder:String,
-    onSearch:()->Unit,modifier:Modifier=Modifier,trailingIcon:@Composable ()->Unit) {
+    onSearch:()->Unit,modifier:Modifier=Modifier,showSearchIcon:Boolean=true,trailingIcon:@Composable ()->Unit) {
     val interactions=remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     androidx.compose.foundation.text.BasicTextField(value=value,onValueChange=onValueChange,modifier=modifier,
@@ -141,7 +141,7 @@ internal val ContentCardShape = RoundedCornerShape(22.dp)
             Surface(shape=MaterialTheme.shapes.medium,shadowElevation=0.dp,color=MaterialTheme.colorScheme.surfaceContainerLow,
                 border=androidx.compose.foundation.BorderStroke(1.dp,if(focused) MaterialTheme.colorScheme.primary.copy(alpha=.75f) else MaterialTheme.colorScheme.outlineVariant)) {
                 Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(start=16.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Icon(painterResource(R.drawable.ic_search),null,Modifier.size(20.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (showSearchIcon) Icon(painterResource(R.drawable.ic_search),null,Modifier.size(20.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
                     Box(Modifier.weight(1f).padding(vertical=12.dp)) {
                         if(value.isEmpty()) Text(placeholder,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         input()

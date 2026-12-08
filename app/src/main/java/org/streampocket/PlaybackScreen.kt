@@ -1,30 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-
 import android.view.WindowManager
 import android.content.pm.ActivityInfo
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.window.Dialog
-import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyRow
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -48,10 +38,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.media3.common.*
-import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.*
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 
@@ -370,17 +356,11 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
             Box((if(full || pip || wide) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth().height(inlineVideoHeight + if(separateActions) IconTarget else 0.dp)).background(Color.Black).testTag("videoViewport")) {
             AndroidView(
                 factory={ GesturePlayerView.inflateForCompose(it).apply {
-                    useController=true
-                    setShowPreviousButton(false)
-                    setShowNextButton(false)
-                    seekRelative=controller::seekRelative
-                    feedback={ gestureFeedback=it }
-                    playerView=this
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     resizeMode=AspectRatioFrameLayout.RESIZE_MODE_FIT
                 }},
                 update={
                     controller.attach(it)
-                    it.setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     it.liveSource=isLive
                     it.onSpeedHint={ hint, locked -> speedHint=hint;lockedSpeed=locked }
                     it.verticalFeedback={ left,message ->

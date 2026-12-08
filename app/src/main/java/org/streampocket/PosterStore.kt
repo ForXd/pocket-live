@@ -43,6 +43,7 @@ object PosterLimits {
     }
 }
 class PosterStore(private val directory: File) {
+    private val imageName = Regex("[a-f0-9]{64}\\.img")
     private val slots=Semaphore(2)
     private val epoch=java.util.concurrent.atomic.AtomicLong()
     private val memory=object:LruCache<String,Bitmap>(StorageBudget.POSTER_MEMORY) {
@@ -51,20 +52,49 @@ class PosterStore(private val directory: File) {
     fun invalidate() { epoch.incrementAndGet() }
     @Synchronized fun trimMemory() { memory.evictAll() }
     @Synchronized fun clear() { invalidate();memory.evictAll();directory.listFiles()?.forEach { if(!it.delete()) throw IOException("Cache cleanup failed") } }
-    @Synchronized private fun maintain(incoming:Long=0) {
-        directory.mkdirs(); val now=System.currentTimeMillis()
-        directory.listFiles()?.filter { !it.name.matches(Regex("[a-f0-9]{64}\\.img")) || it.length()>PosterLimits.DOWNLOAD || now-it.lastModified() !in 0..PosterLimits.TTL }?.forEach { if(!it.delete()) throw IOException("Cache cleanup failed") }
-        val files=directory.listFiles().orEmpty().sortedBy { it.lastModified() }.toMutableList()
-        var total=files.sumOf { it.length() }
-        while(total+incoming>StorageBudget.POSTERS || files.size>=100) {
-            val oldest=files.removeFirstOrNull() ?: break;total-=oldest.length()
-            if(!oldest.delete()) throw IOException("Cache cleanup failed")
-        }
+    private fun validEntry(size: Long, modified: Long, now: Long) =
+        size in 1..PosterLimits.DOWNLOAD.toLong() && now - modified in 0..PosterLimits.TTL
+
+    private fun File.removeEntry() {
+        if (!delete()) throw IOException("Cache cleanup failed")
     }
-    @Synchronized fun usage():Long { maintain();return directory.listFiles().orEmpty().sumOf { it.length() } }
-    @Synchronized private fun read(key:String):ByteArray? {
-        maintain();val file=File(directory,"$key.img")
-        return if(file.exists()) file.readBytes().also { file.setLastModified(System.currentTimeMillis()) } else null
+
+    private data class DiskEntry(val file: File, val size: Long, val modified: Long)
+
+    private fun maintain(incoming: Long = 0): Long {
+        directory.mkdirs()
+        val now = System.currentTimeMillis()
+        val entries = directory.listFiles().orEmpty().mapNotNull { file ->
+            val size = file.length()
+            val modified = file.lastModified()
+            if (imageName.matches(file.name) && validEntry(size, modified, now)) {
+                DiskEntry(file, size, modified)
+            } else {
+                file.removeEntry()
+                null
+            }
+        }
+        val limit = if (incoming > 0) 99 else 100
+        var total = entries.sumOf { it.size }
+        if (entries.size <= limit && total + incoming <= StorageBudget.POSTERS) return total
+        for ((index, entry) in entries.sortedBy { it.modified }.withIndex()) {
+            if (entries.size - index <= limit && total + incoming <= StorageBudget.POSTERS) break
+            entry.file.removeEntry()
+            total -= entry.size
+        }
+        return total
+    }
+    @Synchronized fun usage(): Long = maintain()
+
+    @Synchronized private fun read(key: String): ByteArray? {
+        val file = File(directory, "$key.img")
+        if (!file.exists()) return null
+        val now = System.currentTimeMillis()
+        if (!validEntry(file.length(), file.lastModified(), now)) {
+            file.removeEntry()
+            return null
+        }
+        return file.readBytes().also { file.setLastModified(now) }
     }
     @Synchronized private fun save(key:String,bytes:ByteArray,owner:Long) {
         if(owner!=epoch.get()) return

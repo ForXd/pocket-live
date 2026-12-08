@@ -12,20 +12,28 @@ enum class Genre(val label: String, vararg val names: String) {
     WAR("战争", "战争", "war"), HISTORY("历史", "历史", "history", "historical"),
     FAMILY("家庭", "家庭", "family"), UNKNOWN("未标注题材");
 
-    fun matchesLabel(value: String): Boolean {
-        val normalized = SearchRules.normalized(value)
-        return names.any { name ->
-            if(name.all { it.code < 128 }) value.lowercase().split(Regex("[^a-z]+"))
-                .any { it == name } || normalized == name
-            else normalized.contains(name)
-        }
+    fun matchesLabel(value: String) = GenreLabel(value).matches(this)
+}
+
+private val englishWord = Regex("[a-z]+")
+
+private class GenreLabel(value: String) {
+    private val normalized = SearchRules.normalized(value)
+    private val words = englishWord.findAll(value.lowercase()).map { it.value }.toSet()
+
+    fun matches(genre: Genre) = genre.names.any { name ->
+        if (name.first() in 'a'..'z') normalized == name || name in words
+        else normalized.contains(name)
     }
 }
 
 internal object Genres {
-    fun of(video: Video): Set<Genre> = Genre.entries.filter {
-        it != Genre.ALL && it != Genre.UNKNOWN && (it.matchesLabel(video.genreText) || it.matchesLabel(video.typeName))
-    }.toSet().ifEmpty { setOf(Genre.UNKNOWN) }
+    fun of(video: Video): Set<Genre> {
+        val tags = GenreLabel(video.genreText)
+        val type = GenreLabel(video.typeName)
+        return Genre.entries.filterTo(mutableSetOf()) { tags.matches(it) || type.matches(it) }
+            .ifEmpty { setOf(Genre.UNKNOWN) }
+    }
 
     fun matches(video: Video, genre: Genre) = genre == Genre.ALL || genre in of(video)
 

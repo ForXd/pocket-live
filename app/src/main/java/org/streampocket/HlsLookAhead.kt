@@ -30,23 +30,33 @@ internal class HlsLookAhead(private val upstream:DataSource.Factory,private val 
         var job:Job?=null
         @Volatile var cancelled=false
         @Volatile var owner:MediaCallOwner?=null
+
+        // A blocking socket read must be cancelled along with its coroutine.
+        fun cancel() {
+            cancelled = true
+            job?.cancel()
+            owner?.close()
+            result.obtrudeValue(null)
+        }
     }
     companion object { const val MAX_SEGMENT_BYTES=32*1024*1024;const val MAX_SEGMENTS=2000 }
     @Synchronized internal fun observe(playlist:HlsPlaylist) {
         if(closed || disabled || playlist !is HlsMediaPlaylist) return
         // Live, keys, byte ranges and initialization segments retain the original loader.
-        if(!playlist.hasEndTag || playlist.segments.size>MAX_SEGMENTS || playlist.segments.any {
-            it.fullSegmentEncryptionKeyUri!=null || it.drmInitData!=null || it.initializationSegment!=null || it.byteRangeLength!=C.LENGTH_UNSET.toLong()
-        }) { disabled=true;cancelPending();next=emptyMap();return }
-        val urls=ArrayList<String>(playlist.segments.size)
+        if(!playlist.hasEndTag || playlist.segments.size>MAX_SEGMENTS) return disableLookAhead()
+        val successors = HashMap<String, String>(playlist.segments.size)
+        var previous: String? = null
         var characters=0L
         for(segment in playlist.segments) {
+            if(segment.fullSegmentEncryptionKeyUri!=null || segment.drmInitData!=null ||
+                segment.initializationSegment!=null || segment.byteRangeLength!=C.LENGTH_UNSET.toLong()) return disableLookAhead()
             val url=androidx.media3.common.util.UriUtil.resolve(playlist.baseUri,segment.url)
             characters+=url.length
-            if(characters>262_144L) { disabled=true;cancelPending();next=emptyMap();return }
-            urls.add(url)
+            if(characters>262_144L) return disableLookAhead()
+            if(previous!=null) successors[previous]=url
+            previous=url
         }
-        next=urls.zipWithNext().toMap()
+        next=successors
     }
     fun parser(delegate:HlsPlaylistParserFactory):HlsPlaylistParserFactory = object:HlsPlaylistParserFactory {
         private fun wrap(parser:ParsingLoadable.Parser<HlsPlaylist>)=object:ParsingLoadable.Parser<HlsPlaylist> {
@@ -56,7 +66,7 @@ internal class HlsLookAhead(private val upstream:DataSource.Factory,private val 
         override fun createPlaylistParser(multivariantPlaylist:HlsMultivariantPlaylist,previousMediaPlaylist:HlsMediaPlaylist?):ParsingLoadable.Parser<HlsPlaylist> {
             // Let adaptive/separate-track loading retain its original bandwidth accounting.
             if(multivariantPlaylist.variants.size>1 || multivariantPlaylist.audios.isNotEmpty() || multivariantPlaylist.subtitles.isNotEmpty())
-                synchronized(this@HlsLookAhead) { disabled=true;cancelPending();next=emptyMap() }
+                disableLookAhead()
             return wrap(delegate.createPlaylistParser(multivariantPlaylist,previousMediaPlaylist))
         }
     }
@@ -98,7 +108,6 @@ internal class HlsLookAhead(private val upstream:DataSource.Factory,private val 
     @Synchronized private fun scheduleNext(url:String) {
         if(closed || disabled || !active) return
         val target=next[url] ?: return
-        cancelPending()
         val item=Pending(target);pending=item
         item.job=scope.launch {
             var source:DataSource?=null
@@ -131,16 +140,25 @@ internal class HlsLookAhead(private val upstream:DataSource.Factory,private val 
             finally { try { source?.close() } catch(_:Exception) { };item.owner?.close();item.owner=null;item.result.complete(null) }
         }
     }
-    // The owner cancels the socket as well as the coroutine: blocking reads must not linger.
-    private fun cancelPending() { pending?.let { it.cancelled=true;it.job?.cancel();it.owner?.close();it.result.obtrudeValue(null) };pending=null }
+    private fun cancelPending() { pending?.cancel();pending=null }
+    @Synchronized private fun disableLookAhead() {
+        disabled=true
+        cancelPending()
+        next=emptyMap()
+    }
     @Synchronized fun setActive(value:Boolean) {
         if(closed) return
         active=value
         if(!value) {
             cancelPending()
-            promoted?.let { it.cancelled=true;it.job?.cancel();it.owner?.close();it.result.obtrudeValue(null) }
+            promoted?.cancel()
             promoted=null
         }
     }
-    @Synchronized override fun close() { closed=true;cancelPending();promoted?.let { it.cancelled=true;it.job?.cancel();it.owner?.close();it.result.obtrudeValue(null) };promoted=null;next=emptyMap();scope.cancel() }
+    @Synchronized override fun close() {
+        setActive(false)
+        closed=true
+        next=emptyMap()
+        scope.cancel()
+    }
 }

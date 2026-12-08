@@ -54,7 +54,9 @@ import androidx.compose.ui.unit.dp
     }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    CardBackHandler(enabled=searchOpen && !filtersOpen && !imeVisible) { searchOpen=false;query="" }
+    val returnMotion = LocalCardReturn.current
+    val closeSearch = { searchOpen=false; query="" }
+    CardBackHandler(enabled=searchOpen && !filtersOpen && !imeVisible, onBack=closeSearch)
     var period by rememberSaveable { mutableStateOf(HistoryPeriod.ALL) }
     var kind by rememberSaveable { mutableStateOf(HistoryKind.ALL) }
     var source by rememberSaveable { mutableStateOf<String?>(null) }
@@ -68,12 +70,33 @@ import androidx.compose.ui.unit.dp
     var pendingRemoval by remember { mutableStateOf<HistoryGroup?>(null) }
     var clearing by remember { mutableStateOf(false) }
     val searchScroll=rememberSaveable(saver=HomeSearchScroll.Saver) { HomeSearchScroll() }
-    LaunchedEffect(imeVisible) { if(imeVisible) searchScroll.reveal() }
-    val scrollConnection=rememberSearchScrollConnection(searchScroll,!imeVisible && groups.isNotEmpty())
+    val hasResults = groups.isNotEmpty()
+    LaunchedEffect(imeVisible,hasResults) { if(imeVisible || !hasResults) searchScroll.reveal() }
+    val scrollConnection=rememberSearchScrollConnection(searchScroll,searchOpen && !imeVisible && hasResults)
+    val appliedFilters = remember(period, source, kind, sources) {
+        listOfNotNull(
+            period.takeUnless { it == HistoryPeriod.ALL }?.label,
+            source?.let { key -> sources.firstOrNull { it.key == key }?.name ?: "指定来源" },
+            kind.takeUnless { it == HistoryKind.ALL }?.label
+        )
+    }
     Column(Modifier.fillMaxSize().nestedScroll(scrollConnection)) {
     Column(Modifier.fillMaxWidth()) {
         val filterAction: @Composable () -> Unit = {
-            GlassIconButton(onClick={keyboard?.hide();filtersOpen=true}) { Icon(painterResource(R.drawable.ic_sort),"筛选历史") }
+            Box {
+                GlassIconButton(onClick={keyboard?.hide();filtersOpen=true}, modifier=Modifier.semantics {
+                    stateDescription = if (appliedFilters.isEmpty()) "未筛选" else appliedFilters.joinToString("、")
+                }) {
+                    Icon(painterResource(R.drawable.ic_sort),"筛选历史",
+                        if (appliedFilters.isEmpty()) Modifier else Modifier.offset(x=(-3).dp,y=3.dp))
+                }
+                if (appliedFilters.isNotEmpty()) {
+                    Badge(modifier=Modifier.align(Alignment.TopEnd).offset(x=3.dp,y=(-3).dp).clearAndSetSemantics {},
+                        containerColor=MaterialTheme.colorScheme.onSurface,contentColor=MaterialTheme.colorScheme.surface) {
+                        Text(appliedFilters.size.toString())
+                    }
+                }
+            }
         }
         if(!searchOpen) PageHeading("历史") {
             GlassIconButton(onClick={ searchScroll.reveal();focusOnOpen=true;searchOpen=true }) { Icon(painterResource(R.drawable.ic_search),"搜索历史") }
@@ -84,9 +107,10 @@ import androidx.compose.ui.unit.dp
             DropdownMenuItem(text={Text("清空全部观看历史",color=MaterialTheme.colorScheme.error)},onClick={manageOpen=false;clearing=true})
         }
         if(searchOpen) CollapsingHomeSearch(searchScroll,statusBars=false) {
-            SearchHeader(trailing=filterAction) {
-                ContentSearchField(query,{ query=it.take(100) },"搜索片名、来源或集数",onSearch={keyboard?.hide()},
-                    modifier=Modifier.fillMaxWidth().padding(vertical=4.dp).focusRequester(fieldFocus).testTag("historySearch")) {
+            SearchHeader(back={keyboard?.hide(); returnMotion.commit(closeSearch)},backLabel="返回观看历史",trailing=filterAction) {
+                ContentSearchField(query,{ query=it.take(100) },"搜索片名、来源或集数",onSearch={keyboard?.hide()},showSearchIcon=false,
+                    modifier=Modifier.fillMaxWidth().padding(vertical=4.dp).focusRequester(fieldFocus).testTag("historySearch")
+                        .semantics { contentDescription="按片名、来源或集数搜索观看历史" }) {
                     if(query.isNotEmpty()) GlassIconButton(onClick={query=""}) { Icon(Icons.Default.Close,"清空历史关键词") }
                 }
             }

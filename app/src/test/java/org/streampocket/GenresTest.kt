@@ -19,6 +19,18 @@ class GenresTest {
         assertFalse(Genre.WAR.matchesLabel("award"))
         assertTrue(Genre.ROMANCE.matchesLabel("Romance, Comedy"))
     }
+    @Test fun searchCountsEachWorkOnceAndFiltersItsMatchingSources() {
+        val first = video("Ｓｃｉｅｎｃｅ Fiction", "动作片")
+        val second = first.copy(id = "2", genreText = "SciFi, Adventure")
+        val third = video(first.genreText, "喜剧片", "影片续集").copy(id = "3")
+        val results = SearchPresentation(listOf(first, second, third), "影片", false)
+
+        assertEquals(2, results.counts[Genre.SCIFI])
+        assertEquals(1, results.counts[Genre.ADVENTURE])
+        assertEquals(listOf(listOf(second)), results.groupsFor(Genre.ADVENTURE))
+        assertEquals(listOf(listOf(third)), results.groupsFor(Genre.COMEDY))
+        assertEquals(listOf(listOf(first, second)), results.groupsFor(Genre.ACTION))
+    }
     @Test fun parserReadsActualGenreField() {
         val parsed=CmsParser.search("""{"list":[{"vod_id":1,"vod_name":"影片","type_name":"国产剧","vod_class":"爱情,悬疑"}]}""",source).single()
         assertEquals(setOf(Genre.ROMANCE,Genre.MYSTERY),Genres.of(parsed))

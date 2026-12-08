@@ -46,7 +46,7 @@ internal fun FullscreenHeader(
                 title, Modifier.weight(1f).testTag("fullscreenTitle"),
                 style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            FullscreenStatus(compact = true)
+            FullscreenStatus()
             if (singleRow) episodeActions()
             GlassIconButton(
                 onClick = onOptions,
