@@ -98,7 +98,7 @@ internal val ContentCardShape = RoundedCornerShape(22.dp)
     trailing: @Composable () -> Unit
 ) {
     val trailingSpace = 32.dp
-    val lines = reveal?.preserveLines(trailingSpace) ?: Modifier
+    val lines = if (reveal == null) Modifier else Modifier.preserveSwipeLines(reveal, trailingSpace)
     Surface(onClick=onClick, modifier=modifier.fillMaxWidth(), color=androidx.compose.ui.graphics.Color.Transparent) {
         Row(
             Modifier.fillMaxWidth().heightIn(min=if (summary == null) 56.dp else 72.dp).padding(horizontal=16.dp,vertical=12.dp),
@@ -111,7 +111,7 @@ internal val ContentCardShape = RoundedCornerShape(22.dp)
                     overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             if (reveal == null) trailing()
-            else Box(reveal.trailing(trailingSpace)) { trailing() }
+            else Box(Modifier.swipeTrailing(reveal, trailingSpace)) { trailing() }
         }
     }
 }

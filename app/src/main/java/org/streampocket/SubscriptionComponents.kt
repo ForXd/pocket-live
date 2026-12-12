@@ -94,7 +94,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
             val lastIndex = state.saved.subscriptions.lastIndex
             val shape = groupRowShape(index, lastIndex)
             val importing = sub.id in state.importing
-            GroupRow(shape, index < lastIndex, rowPlacement()) {
+            GroupRow(shape, index < lastIndex, Modifier.rowPlacement(this)) {
                 SwipeActionCard(
                     "swipeSubscription:${sub.id}", rows.openId == sub.id, { rows.setOpen(sub.id, it) },
                     SwipeSlot * 2 + ActionGap, if (importing) "显示取消和删除" else "显示更新和删除",

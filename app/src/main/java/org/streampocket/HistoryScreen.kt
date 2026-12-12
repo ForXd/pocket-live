@@ -152,7 +152,7 @@ import androidx.compose.ui.unit.dp
             if(history.isNotEmpty()) GlassTextButton(onClick={query="";source=null;period=HistoryPeriod.ALL;kind=HistoryKind.ALL}) { Text("清除搜索与筛选") }
         } }
         datedGroups.forEach { (day,entries) ->
-        item(key="day:$day") { Text(day,rowPlacement(),style=MaterialTheme.typography.titleLarge) }
+        item(key="day:$day") { Text(day,Modifier.rowPlacement(this),style=MaterialTheme.typography.titleLarge) }
         items(entries,key={it.key.stableKey}) { group ->
             val shown = group.latest
             val id = group.key.stableKey
@@ -161,7 +161,7 @@ import androidx.compose.ui.unit.dp
             val live = playback.video.source.kind == SourceKind.LIVE
             val finished = playback.watchedToEnd
             val activate = { rows.activate { resume(shown) } }
-            SwipeHistoryCard(rowPlacement(), id, rows, { rows.close(); pendingRemoval=group }) { reveal ->
+            SwipeHistoryCard(Modifier.rowPlacement(this), id, rows, { rows.close(); pendingRemoval=group }) { reveal ->
                 Column(Modifier.fillMaxWidth().clip(ContentCardShape).background(MaterialTheme.colorScheme.surfaceContainerLow).clickable(onClick=activate).testTag("historyGroup:$id").padding(MediaCardInset)) {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top) {
                         if(model!=null) {
@@ -178,7 +178,7 @@ import androidx.compose.ui.unit.dp
                             Text(HistoryGroups.progress(shown),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             WatchProgress(shown.playback)
                         }
-                        Box(reveal.trailing(SwipeSlot).align(Alignment.CenterVertically)) {
+                        Box(Modifier.swipeTrailing(reveal, SwipeSlot).align(Alignment.CenterVertically)) {
                             GlassIconButton(onClick=activate,modifier=Modifier.testTag("continue:$id")) {
                                 if (finished) Icon(Icons.Default.Refresh, "重新播放")
                                 else Icon(painterResource(R.drawable.ic_play), if (live) "打开直播" else "继续观看")
@@ -200,8 +200,10 @@ import androidx.compose.ui.unit.dp
     if(clearing) GlassAlertDialog(onDismissRequest={clearing=false},title={Text("清空全部观看历史？")},text={Text("将删除全部 ${history.size} 条观看记录及其断点。")},confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={clear();clearing=false}) { Text("清空") }},dismissButton={GlassTextButton(onClick={clearing=false}) { Text("取消") }})
 }
 
-internal fun androidx.compose.foundation.lazy.LazyItemScope.rowPlacement(): Modifier =
-    if (android.animation.ValueAnimator.areAnimatorsEnabled()) Modifier.animateItem(fadeInSpec=null,fadeOutSpec=null) else Modifier
+internal fun Modifier.rowPlacement(scope: androidx.compose.foundation.lazy.LazyItemScope): Modifier =
+    if (android.animation.ValueAnimator.areAnimatorsEnabled()) with(scope) {
+        this@rowPlacement.animateItem(fadeInSpec = null, fadeOutSpec = null)
+    } else this
 
 /** A swipe only reveals the action; deleting always requires an explicit tap. */
 @Composable private fun SwipeHistoryCard(modifier:Modifier,id:String,rows:SwipeRows,onDelete:()->Unit,content:@Composable (SwipeReveal)->Unit) {

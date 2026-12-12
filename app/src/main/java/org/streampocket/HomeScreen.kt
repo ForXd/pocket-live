@@ -239,12 +239,12 @@ import androidx.compose.ui.unit.dp
             SourceDisclosure(selectedWork,expanded) {
                 ContentDivider()
                 // Search can append better-ranked providers or enrich missing metadata while a row is focused.
-                var previousKeys by rememberSaveable(selectedWork) { mutableStateOf(arrayListOf<String>()) }
+                var previousKeys by rememberSaveable(selectedWork) { mutableStateOf<List<String>>(emptyList()) }
                 val byKey = remember(options) { options.associateBy { it.probeKey() } }
                 val orderedKeys = remember(previousKeys,byKey) {
                     (previousKeys.filter { it in byKey } + byKey.keys).distinct()
                 }
-                SideEffect { if(previousKeys!=orderedKeys) previousKeys=ArrayList(orderedKeys) }
+                SideEffect { if(previousKeys!=orderedKeys) previousKeys=orderedKeys }
                 val orderedSources = remember(orderedKeys,byKey) { orderedKeys.map { byKey.getValue(it) } }
                 SourceChoices(orderedSources,state.detail?.video,state.probes,state.probeResolutions,
                     { choice -> if(!model.playVerifiedSource(choice)) anchor.open(choice) { model.open(choice) } },

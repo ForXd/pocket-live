@@ -82,29 +82,29 @@ internal fun Modifier.dismissSwipeOnBlankTap(rows: SwipeRows): Modifier = pointe
     val pixels get() = distance.roundToInt()
     val visible by derivedStateOf { pixels > 0 }
     val fullyOpen by derivedStateOf { pixels == extent.roundToInt() }
+}
 
-    fun trailing(space: Dp): Modifier = Modifier.clipToBounds().layout { measurable, constraints ->
-        val slot = space.roundToPx()
-        val child = measurable.measure(constraints.copy(minWidth = 0, maxWidth = slot))
-        val remaining = (slot - pixels).coerceAtLeast(0)
-        layout(remaining, child.height) {
-            if (remaining > slot / 2) child.placeRelativeWithLayer((remaining - child.width).coerceAtLeast(0), 0) {
-                alpha = (1f - 2f * distance / slot).coerceIn(0f, 1f)
-            }
+internal fun Modifier.swipeTrailing(reveal: SwipeReveal, space: Dp): Modifier = clipToBounds().layout { measurable, constraints ->
+    val slot = space.roundToPx()
+    val child = measurable.measure(constraints.copy(minWidth = 0, maxWidth = slot))
+    val remaining = (slot - reveal.pixels).coerceAtLeast(0)
+    layout(remaining, child.height) {
+        if (remaining > slot / 2) child.placeRelativeWithLayer((remaining - child.width).coerceAtLeast(0), 0) {
+            alpha = (1f - 2f * reveal.distance / slot).coerceIn(0f, 1f)
         }
     }
+}
 
-    // Limit each text block to its original line count, even with large system fonts.
-    // The narrower subscription can ellipsize without pushing neighbouring rows down.
-    fun preserveLines(trailingSpace: Dp): Modifier = Modifier.layout { measurable, constraints ->
-        val lost = (pixels - trailingSpace.roundToPx()).coerceAtLeast(0)
-        val bounds = if (lost == 0) constraints else constraints.copy(
-            maxHeight = measurable.maxIntrinsicHeight(constraints.maxWidth + lost)
-                .coerceIn(constraints.minHeight, constraints.maxHeight)
-        )
-        val child = measurable.measure(bounds)
-        layout(child.width, child.height) { child.placeRelative(0, 0) }
-    }
+// Limit each text block to its original line count, even with large system fonts.
+// The narrower subscription can ellipsize without pushing neighbouring rows down.
+internal fun Modifier.preserveSwipeLines(reveal: SwipeReveal, trailingSpace: Dp): Modifier = layout { measurable, constraints ->
+    val lost = (reveal.pixels - trailingSpace.roundToPx()).coerceAtLeast(0)
+    val bounds = if (lost == 0) constraints else constraints.copy(
+        maxHeight = measurable.maxIntrinsicHeight(constraints.maxWidth + lost)
+            .coerceIn(constraints.minHeight, constraints.maxHeight)
+    )
+    val child = measurable.measure(bounds)
+    layout(child.width, child.height) { child.placeRelative(0, 0) }
 }
 
 @Composable internal fun SwipeTile(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier,

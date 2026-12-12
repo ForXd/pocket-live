@@ -30,7 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-@Composable fun SeasonChips(videos:List<Video>,selected:Video,choose:(Video)->Unit,search:Boolean=false,modifier:Modifier=Modifier) {
+@Composable fun SeasonChips(videos:List<Video>,selected:Video,choose:(Video)->Unit,modifier:Modifier=Modifier,search:Boolean=false) {
     val seasons=remember(videos,search) { if(search) VideoGroups.searchSeasons(videos) else VideoGroups.seasons(videos) }
     val seasonCounts = remember(seasons) { seasons.groupingBy { VideoGroups.identity(it.first()).season }.eachCount() }
     if(seasons.size>1) LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=modifier.fillMaxWidth().testTag("seasonPicker")) {
@@ -139,7 +139,7 @@ private const val SourceCloseMillis = 155
 }
 
 /** A newly composed READY row starts at full opacity, including rows restored by the lazy list. */
-@Composable private fun SearchTrialBadge(status: ProbeStatus?, fresh: Boolean, uncheckedDetails: Boolean, textModifier: Modifier) {
+@Composable private fun SearchTrialBadge(status: ProbeStatus?, fresh: Boolean, uncheckedDetails: Boolean, modifier: Modifier) {
     val ready = status == ProbeStatus.READY
     val animate = ready && fresh && android.animation.ValueAnimator.areAnimatorsEnabled()
     val reveal = animateFloatAsState(
@@ -164,7 +164,7 @@ private const val SourceCloseMillis = 155
         horizontalArrangement=Arrangement.spacedBy(3.dp)) {
         if (ready) Icon(Icons.Default.Check, null, Modifier.size(12.dp), tint=green)
         else Spacer(Modifier.size(12.dp))
-        Text(label, textModifier.widthIn(min=textWidth), style=style,
+        Text(label, modifier.widthIn(min=textWidth), style=style,
             color=if (ready) green else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines=1, overflow=TextOverflow.Ellipsis)
     }

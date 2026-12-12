@@ -626,7 +626,7 @@ internal fun GesturePlayerView.bindGestureHints(state:MutableState<PlayerGesture
     }
 }
 
-@Composable internal fun BoxScope.GestureHintOverlay(state:MutableState<PlayerGestureHint?>,padding:Modifier) {
+@Composable internal fun BoxScope.GestureHintOverlay(state:MutableState<PlayerGestureHint?>,modifier:Modifier) {
     DisposableEffect(state) { onDispose { state.value=null } }
     val hint=state.value ?: return
     // Holding a level at its limit is still an active gesture. Only time out after release.
@@ -646,7 +646,7 @@ internal fun GesturePlayerView.bindGestureHints(state:MutableState<PlayerGesture
     }
     val announce=if(hint.text=="倍速已锁定" || hint.text=="已恢复原倍速") Modifier.semantics { liveRegion=LiveRegionMode.Polite } else Modifier
     Text(hint.text,color=Color.White,style=LocalTextStyle.current.copy(fontFeatureSettings="tnum"),
-        modifier=Modifier.align(hint.position).then(padding).then(inset).then(announce)
+        modifier=modifier.align(hint.position).then(inset).then(announce)
             .graphicsLayer { alpha=opacity?.value ?: 1f }
             .background(Color.Black.copy(alpha=.72f),MaterialTheme.shapes.large).padding(horizontal=16.dp,vertical=8.dp))
 }

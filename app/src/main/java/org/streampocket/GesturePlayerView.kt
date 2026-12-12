@@ -5,6 +5,7 @@ import kotlin.math.roundToLong
 import androidx.media3.common.Player
 import kotlin.math.roundToInt
 import androidx.core.view.updateLayoutParams
+import androidx.core.content.edit
 
 import android.content.Context
 import android.graphics.Rect
@@ -144,7 +145,7 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
                 p.setPlaybackSpeed(boost)
                 val tips=context.getSharedPreferences("playback_gestures", Context.MODE_PRIVATE)
                 val firstHold=!tips.getBoolean("boost_seen",false)
-                if(firstHold) tips.edit().putBoolean("boost_seen",true).apply()
+                if(firstHold) tips.edit { putBoolean("boost_seen",true) }
                 val label=formatBoost(boost)
                 onSpeedHint(if(firstHold) "$label · 上滑锁定，再长按恢复" else label,null)
                 return
