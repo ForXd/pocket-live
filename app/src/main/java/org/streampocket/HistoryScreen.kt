@@ -208,9 +208,10 @@ private enum class HistoryView(val label: String) {
                         if(model!=null) {
                             val art = Modifier.size(68.dp, 88.dp)
                             if (live && playback.video.poster.isNullOrBlank()) {
-                                Box(art.background(colors.primaryContainer, MaterialTheme.shapes.small),
+                                Box(art.background(Brush.linearGradient(listOf(colors.secondaryContainer, colors.primaryContainer)),
+                                    MaterialTheme.shapes.small),
                                     contentAlignment = Alignment.Center) {
-                                    Icon(painterResource(R.drawable.ic_live), null, Modifier.size(28.dp), tint = colors.primary)
+                                    Icon(painterResource(R.drawable.ic_live), null, Modifier.size(28.dp), tint = colors.secondary)
                                 }
                             } else Poster(playback.video, model, art, shape = MaterialTheme.shapes.small, contentScale = ContentScale.Crop)
                             Spacer(Modifier.width(12.dp))
@@ -223,7 +224,11 @@ private enum class HistoryView(val label: String) {
                             Text(description,
                                 style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             Text(HistoryGroups.progress(shown), style=MaterialTheme.typography.labelMedium.copy(fontFeatureSettings="tnum"),
-                                color=if(playback.canResume) colors.primary else colors.onSurfaceVariant)
+                                color=when {
+                                    live -> colors.secondary
+                                    playback.canResume -> colors.primary
+                                    else -> colors.onSurfaceVariant
+                                })
                             WatchProgress(shown.playback)
                         }
                         Box(Modifier.swipeTrailing(reveal, SwipeSlot).align(Alignment.CenterVertically)) {

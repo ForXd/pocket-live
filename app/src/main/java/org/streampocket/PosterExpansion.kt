@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -25,13 +26,19 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import kotlin.math.roundToInt
 
-/** Keep only the selected artwork and its last measured bounds. Rebind it when the list is laid out again. */
+/** A card can still be showing its bitmap long after the poster LRU has evicted it. */
+internal class PosterSource(val url: String?, val large: Boolean, state: State<PosterArtwork>) {
+    val artwork by state
+    val bitmap get() = artwork.bitmap ?: artwork.thumbnail
+}
+
+/** Keep the selected artwork and its last measured bounds, never the card's layout node. */
 internal class PosterSelection(val sourceKey: String, val destinationKey: String) {
     var origin by mutableStateOf(Rect.Zero)
     var visible by mutableStateOf(Rect.Zero)
-    var image by mutableStateOf<ImageBitmap?>(null)
+    var source by mutableStateOf<PosterSource?>(null)
+    var cover by mutableStateOf<Bitmap?>(null)
     var opened = false
-    var thumbnailAlpha by mutableStateOf<(() -> Float)?>(null)
 }
 internal class PosterExpansion {
     var selected by mutableStateOf<PosterSelection?>(null)
@@ -46,23 +53,19 @@ internal class PosterExpansion {
 internal val LocalPosterExpansion = staticCompositionLocalOf<PosterExpansion?> { null }
 internal val LocalPosterClose = staticCompositionLocalOf<(() -> Unit)?> { null }
 
-internal class PosterAnchor(private val host: PosterExpansion?, private val video: Video,
-    private val model: AppModel, private val large: Boolean) {
+internal class PosterAnchor(private val host: PosterExpansion?, video: Video, private val source: PosterSource) {
     private val key = hash(video.probeKey())
+    val artwork get() = source.artwork
     private var coordinates: LayoutCoordinates? = null
     private fun measure(selection: PosterSelection, layout: LayoutCoordinates) {
         selection.origin = Rect(layout.localToRoot(Offset.Zero),
             layout.localToRoot(Offset(layout.size.width.toFloat(),layout.size.height.toFloat())))
         selection.visible = layout.boundsInRoot()
-        if (selection.image == null) selection.image = (model.posters.cached(video.poster,large)
-            ?: model.posters.cached(video.poster))?.asImageBitmap()
+        selection.source = source
     }
     val modifier = Modifier.onGloballyPositioned { layout ->
         coordinates=layout
         host?.selected?.takeIf { it.sourceKey == key }?.let { measure(it,layout) }
-    }.graphicsLayer {
-        val selected=host?.selected
-        alpha = if (selected?.sourceKey==key) selected.thumbnailAlpha?.invoke() ?: 1f else 1f
     }
 
     fun open(destination: Video, load: () -> Unit) {
@@ -75,7 +78,26 @@ internal class PosterAnchor(private val host: PosterExpansion?, private val vide
 
 @Composable internal fun rememberPosterAnchor(video: Video, model: AppModel, large: Boolean = false): PosterAnchor {
     val host = LocalPosterExpansion.current
-    return remember(host, video, model, large) { PosterAnchor(host, video, model, large) }
+    // Keep the same anchor when the request finishes, but never let a recycled cell
+    // overwrite an in-flight transition with the next film's artwork.
+    return key(host, video.source.key, video.id, video.poster, model, large) {
+        val artwork = rememberUpdatedState(rememberPosterArtwork(video, model, large))
+        remember { PosterAnchor(host, video, PosterSource(video.poster, large, artwork)) }
+    }
+}
+
+@Composable internal fun rememberCoverArtwork(video: Video, model: AppModel): PosterArtwork {
+    val selection = if (LocalPosterClose.current != null) LocalPosterExpansion.current?.selected else null
+    val source = selection?.source?.takeIf { it.url != null && it.url == video.poster }
+    // The featured card already owns a full-size image, including after a cache trim.
+    val cover = if (source != null && source.large && source.artwork.bitmap != null) source.artwork
+        else rememberPosterArtwork(video, model, large = true)
+    if (selection == null) return cover
+    val bitmap = source?.bitmap
+    // Use a newly decoded cover for the return trip, without swapping artwork
+    // when a grouped search result opened a different provider's detail.
+    SideEffect { selection.cover = if (source != null) cover.bitmap ?: cover.thumbnail else null }
+    return if (cover.bitmap == null && bitmap != null) cover.copy(thumbnail = bitmap) else cover
 }
 
 // Portion of the journey used to blend the travelling artwork over the live thumbnail.
@@ -103,14 +125,6 @@ private val LocalCoverHeight = staticCompositionLocalOf<((Int) -> Unit)?> { null
             val expansion = if (back.returning) heldEntry else enter.value
             if (motionEnabled) expansion * (1f - back.progress) else 1f
         }
-    }
-    DisposableEffect(selection,back) {
-        // At the origin the real card owns the pixels, including its rating and clipped corners.
-        selection.thumbnailAlpha={
-            val progress=t()
-            maxOf((2f-progress/OriginBlend).coerceIn(0f,1f), ((progress-.85f)/.15f).coerceIn(0f,1f))
-        }
-        onDispose { selection.thumbnailAlpha=null }
     }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { back.windowHidden() }
     LaunchedEffect(selection, back.returning, motionEnabled) {
@@ -149,9 +163,13 @@ private val LocalCoverHeight = staticCompositionLocalOf<((Int) -> Unit)?> { null
                         shadowElevation=8.dp) { content() }
                 }
             }
-            val tint = MaterialTheme.colorScheme.surfaceContainer
+            // Keep the source visible behind the travelling cover. When a hand
+            // reverses direction or pauses, exposed areas still show the real card.
+            val bitmap = selection.cover ?: selection.source?.bitmap
+            val image = remember(bitmap) { bitmap?.asImageBitmap() }
             val path=remember { Path() }
             Canvas(Modifier.matchParentSize()) {
+                if (image == null) return@Canvas
                 val p=t()
                 val start=selection.origin
                 if (p<=0f || p>=1f || start.isEmpty || panel.isEmpty || coverHeight==0) return@Canvas
@@ -164,15 +182,11 @@ private val LocalCoverHeight = staticCompositionLocalOf<((Int) -> Unit)?> { null
                 val alpha=minOf((p/OriginBlend).coerceIn(0f,1f),((1f-p)/.13f).coerceIn(0f,1f))
                 clipRect(clip.left,clip.top,clip.right,clip.bottom) {
                     clipPath(path) {
-                        val image=selection.image
-                        if(image==null) drawRect(tint,frame.topLeft,frame.size,alpha)
-                        else {
-                            val scale=maxOf(frame.width/image.width,frame.height/image.height)
-                            val width=(image.width*scale).roundToInt().coerceAtLeast(1)
-                            val height=(image.height*scale).roundToInt().coerceAtLeast(1)
-                            drawImage(image,dstOffset=IntOffset((frame.center.x-width/2f).roundToInt(),
-                                (frame.center.y-height/2f).roundToInt()),dstSize=IntSize(width,height),alpha=alpha)
-                        }
+                        val scale=maxOf(frame.width/image.width,frame.height/image.height)
+                        val width=(image.width*scale).roundToInt().coerceAtLeast(1)
+                        val height=(image.height*scale).roundToInt().coerceAtLeast(1)
+                        drawImage(image,dstOffset=IntOffset((frame.center.x-width/2f).roundToInt(),
+                            (frame.center.y-height/2f).roundToInt()),dstSize=IntSize(width,height),alpha=alpha)
                     }
                 }
             }

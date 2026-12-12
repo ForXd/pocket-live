@@ -31,17 +31,18 @@ internal class TimelineScrubBubble(
         visibility = View.INVISIBLE
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         textDirection = View.TEXT_DIRECTION_LTR
-        setTextColor(NightColors.onPrimary.toArgb())
+        setTextColor(NightColors.onSurface.toArgb())
         setSingleLine()
         includeFontPadding = false
         textSize = 14f
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         fontFeatureSettings = "tnum"
-        setPadding(dp(10), dp(5), dp(10), dp(5))
         background = GradientDrawable().apply {
-            setColor(NightColors.primary.toArgb())
+            setColor(NightColors.surfaceContainerHigh.toArgb())
+            setStroke(dp(1), NightColors.primary.toArgb())
             cornerRadius = dp(24).toFloat()
         }
+        setPadding(dp(10), dp(5), dp(10), dp(5))
     }
     private var duration = 0L
     private var shownSecond = -1L

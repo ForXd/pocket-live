@@ -3,6 +3,9 @@ package org.streampocket
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -41,7 +44,7 @@ import androidx.compose.ui.unit.dp
 @Composable fun HomeSearchBar(query:String,onQuery:(String)->Unit,searchMode:Boolean,submit:()->Unit,clear:()->Unit,placeholder:String="搜索影片、剧集或频道",clearLabel:String="清空并返回推荐",allowEmpty:Boolean=false,focusOnOpen:Boolean=false,onFocused:()->Unit={},cancelSearch:(()->Unit)?=null) {
     val requester=remember { FocusRequester() }
     LaunchedEffect(focusOnOpen) { if(focusOnOpen) { requester.requestFocus();onFocused() } }
-    Surface(color=MaterialTheme.colorScheme.background) {
+    Surface(color=Color.Transparent) {
         Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
             ContentSearchField(query,onQuery,placeholder,onSearch={if(allowEmpty || query.isNotBlank()) submit()},modifier=Modifier.widthIn(max=1100.dp).fillMaxWidth().padding(vertical=4.dp)
                 .focusRequester(requester).testTag("searchInput").semantics { contentDescription="影片或频道名称" },trailingIcon={
@@ -218,9 +221,10 @@ import androidx.compose.ui.unit.dp
         Column(Modifier.padding(MediaCardInset)) {
             Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { model.pinSearchOrder(); expand(if(expanded) null else selectedWork) }.testTag("searchVideo:${video.id}"),
                 horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.Top) {
-                Poster(video,model,Modifier.size(68.dp,88.dp).then(anchor.modifier).testTag("searchPoster:${video.id}")
+                LoadedPoster(video,anchor.artwork,Modifier.size(68.dp,88.dp).then(anchor.modifier).testTag("searchPoster:${video.id}")
                     .clip(MaterialTheme.shapes.small).clickable(onClickLabel="查看详情") { anchor.open(video) { model.open(video) } },
-                    shape=MaterialTheme.shapes.small)
+                    shape=MaterialTheme.shapes.small,containerColor=MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentScale=ContentScale.Crop)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     Text(video.title,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                     val metadata=SearchRules.metadata(video)
@@ -274,14 +278,14 @@ import androidx.compose.ui.unit.dp
 
 /** Suggestions come only from the current feed. No provider receives keystrokes. */
 @Composable
-internal fun SearchLanding(s: UiState, query: String, submit: (String) -> Unit) {
+internal fun SearchLanding(s: UiState, query: String, posters: PosterStore, submit: (String) -> Unit) {
     val text = query.trim()
     val recent = if (s.saved.searchHistoryEnabled) s.saved.recentSearches else emptyList()
     val terms = remember(recent, text) { recent.filter { it.contains(text, ignoreCase = true) } }
     val suggestions = remember(s.recommendations, text, terms) {
-        s.recommendations.asSequence().map { it.title.trim() }
-            .filter { it.isNotEmpty() && it.contains(text, ignoreCase = true) && it !in terms }
-            .distinct().take(8).toList()
+        s.recommendations.asSequence()
+            .filter { it.title.isNotBlank() && it.title.contains(text, ignoreCase = true) && it.title.trim() !in terms }
+            .distinctBy { it.title.trim() }.take(8).toList()
     }
     val colors = MaterialTheme.colorScheme
     androidx.compose.foundation.lazy.LazyColumn(Modifier.listPage().testTag("searchLanding"),
@@ -304,15 +308,28 @@ internal fun SearchLanding(s: UiState, query: String, submit: (String) -> Unit) 
                 Text(if (text.isEmpty()) "推荐片名" else "匹配的片名", Modifier.padding(vertical = 8.dp),
                     style = MaterialTheme.typography.titleMedium)
             }
-            items(suggestions, key = { "suggest:$it" }) { title ->
+            items(suggestions, key = { "suggest:${it.title.trim()}" }) { film ->
+                val title = film.title.trim()
+                // Suggestions use memory only. A keystroke never schedules artwork or provider requests.
+                val cover = remember(posters,film.poster) {
+                    posters.cached(film.poster) ?: posters.cached(film.poster, large = true)
+                }
                 Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "搜索片源") {
                     submit(title)
-                }.heightIn(min = 52.dp).padding(vertical = 8.dp).testTag("searchSuggestion:$title"),
+                }.heightIn(min = 60.dp).padding(vertical = 8.dp).testTag("searchSuggestion:$title"),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(painterResource(R.drawable.ic_search), null, Modifier.size(18.dp), tint = colors.primary)
-                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                    val frame = Modifier.size(39.dp, 52.dp).clip(MaterialTheme.shapes.small)
+                    if (cover != null) Image(cover.asImageBitmap(), null, frame, contentScale = ContentScale.Crop)
+                    else Box(frame.background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_search), null, Modifier.size(18.dp), tint = colors.secondary)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (film.subtitle.isNotBlank()) Text(film.subtitle, style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    RecommendationRating(film, prefix="suggestion")
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp), tint = colors.primary)
                 }
                 ContentDivider()
             }

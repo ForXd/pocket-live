@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -75,7 +76,9 @@ import androidx.compose.ui.unit.dp
                     }
                 }
                 item {
-                    SourceRow(playback.video.source.name, "当前来源", Modifier.testTag("playingSource")) {
+                    SourceRow(playback.video.source.name, "当前来源", Modifier.testTag("playingSource")
+                        .border(1.dp, accent, MaterialTheme.shapes.medium)
+                        .padding(horizontal = 12.dp)) {
                         Icon(Icons.Default.Check, null, Modifier.size(20.dp), tint = accent)
                     }
                 }

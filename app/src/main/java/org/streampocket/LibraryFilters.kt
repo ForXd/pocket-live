@@ -8,17 +8,35 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+
+/** A decorative cue inside the row's existing tap target. */
+@Composable internal fun LibraryGlyph(icon: Int, secondary: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    val base = if (secondary) colors.secondaryContainer else colors.primaryContainer
+    val tint = if (secondary) colors.secondary else colors.primary
+    Box(Modifier.size(36.dp).background(Brush.linearGradient(
+        listOf(base, lerp(base, colors.surfaceContainerLow, .42f))), MaterialTheme.shapes.medium),
+        contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = tint)
+    }
+}
 
 /** Small, mutually exclusive views of the current result set. Counts stay next to their labels. */
 @Composable internal fun <T> LibraryFilters(
@@ -29,6 +47,8 @@ import androidx.compose.ui.unit.dp
     onSelect: (T) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val highlight = Brush.horizontalGradient(listOf(colors.primaryContainer,
+        lerp(colors.primaryContainer, colors.secondaryContainer, .55f)))
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(ActionGap)
@@ -42,13 +62,17 @@ import androidx.compose.ui.unit.dp
                 contentAlignment = Alignment.Center
             ) {
                 Box(
-                    Modifier.background(if (active) colors.primaryContainer else Color.Transparent, CircleShape)
+                    Modifier.then(if (active) Modifier.background(highlight, CircleShape) else Modifier)
                         .heightIn(min = 36.dp).padding(horizontal = 12.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("${label(item)}  $count", style = MaterialTheme.typography.labelLarge,
-                        color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                    Text(buildAnnotatedString {
+                        append(label(item))
+                        append("  ")
+                        withStyle(SpanStyle(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold,
+                            color = if (active) colors.primary else colors.onSurfaceVariant)) { append(count.toString()) }
+                    }, style = MaterialTheme.typography.labelLarge,
+                        color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant)
                 }
             }
         }

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -21,13 +23,14 @@ import androidx.compose.ui.unit.dp
 
 // Follow the measured caption instead of shading a fixed percentage of every cover.
 // Short titles leave the artwork clear, including on tall detail covers.
-private fun Modifier.captionShade() = drawWithCache {
+private fun Modifier.captionShade(tone: Color?) = drawWithCache {
+    val ink = lerp(Color(0xff060609), tone ?: Color(0xff16161a), .12f)
     val fade = 64.dp.toPx()
     val shade = Brush.verticalGradient(
-        0f to Color.Transparent, .55f to Color(0x52050505), 1f to Color(0xA3050505),
+        0f to Color.Transparent, .55f to ink.copy(alpha=.29f), 1f to ink.copy(alpha=.6f),
         startY = -fade, endY = 0f
     )
-    val base = Brush.verticalGradient(listOf(Color(0xA3050505), Color(0xEE050505)))
+    val base = Brush.verticalGradient(listOf(ink.copy(alpha=.6f), ink.copy(alpha=.96f)))
     onDrawBehind {
         drawRect(shade, topLeft = Offset(0f, -fade), size = Size(size.width, fade))
         drawRect(base)
@@ -35,7 +38,8 @@ private fun Modifier.captionShade() = drawWithCache {
 }
 
 @Composable
-internal fun CoverCaption(video: Video, modifier: Modifier, featured: Boolean = false, hasControls: Boolean = false) {
+internal fun CoverCaption(video: Video, modifier: Modifier, featured: Boolean = false, hasControls: Boolean = false,
+    tone: Color? = null, captionModifier: Modifier = Modifier) {
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
         val styles = MaterialTheme.typography
@@ -48,10 +52,10 @@ internal fun CoverCaption(video: Video, modifier: Modifier, featured: Boolean = 
         val showFacts = (video.rating != null || video.subtitle.isNotBlank()) &&
             available >= titleHeight + rowHeight + 4.dp
         val titleSpace = if (showFacts) available - rowHeight - 4.dp else available
-        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().captionShade()
+        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().captionShade(tone)
             .padding(horizontal = PageGutter, vertical = PageGutter),
             verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f).then(captionModifier), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (showFacts) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RecommendationRating(video, prefix = if (video.source == Recommendations.source) "recommend" else "catalog")
@@ -68,8 +72,10 @@ internal fun CoverCaption(video: Video, modifier: Modifier, featured: Boolean = 
                     overflow = TextOverflow.Ellipsis)
             }
             if (featured) {
-                Surface(shape = CircleShape, color = NightColors.primary, contentColor = NightColors.onPrimary) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "查看简介", Modifier.size(IconFace).padding(6.dp))
+                Box(Modifier.size(IconFace)
+                    .background(Brush.linearGradient(listOf(Color(0xfff7fbff), Color(0xffe4e6ee), Color(0xffd4d4e3))), CircleShape)) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "查看简介", Modifier.fillMaxSize().padding(6.dp),
+                        tint = NightColors.onPrimary)
                 }
             }
         }

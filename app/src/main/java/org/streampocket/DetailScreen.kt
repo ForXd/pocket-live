@@ -145,7 +145,9 @@ private fun detailCoverHeight(height: androidx.compose.ui.unit.Dp) = minOf(heigh
 
 @Composable internal fun TitleCover(video:Video,model:AppModel,height:androidx.compose.ui.unit.Dp,back:()->Unit,label:String="返回") {
     Box(Modifier.posterDestination().clipToBounds()) {
-        Poster(video,model,Modifier.fillMaxWidth().height(height),contentScale=ContentScale.Crop,large=true)
+        LoadedPoster(video,rememberCoverArtwork(video,model),Modifier.fillMaxWidth().height(height),
+            shape=MaterialTheme.shapes.small,containerColor=MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentScale=ContentScale.Crop)
         CoverCaption(video, Modifier.matchParentSize())
         val close=LocalPosterClose.current
         if(close!=null) GlassIconButton(onClick=close,modifier=Modifier.align(Alignment.TopEnd).padding(8.dp),

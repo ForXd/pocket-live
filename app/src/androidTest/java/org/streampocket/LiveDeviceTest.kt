@@ -67,7 +67,8 @@ class LiveDeviceTest {
             ui.onNodeWithTag("searchInput").performTextInput("体育")
             ui.onNodeWithTag("searchInput").performImeAction()
             ui.onNodeWithTag("liveChannel:新闻频道").assertDoesNotExist()
-            ui.onNodeWithTag("liveChannel:体育频道").assertIsDisplayed()
+            // Filtering must keep the original playlist number used by the player and its channel picker.
+            ui.onNodeWithTag("liveChannel:体育频道").assertIsDisplayed().assert(hasText("频道序号 2") and hasText("体育频道"))
             assertFalse(model.state.value.searching)
             ui.onNodeWithContentDescription("清空频道搜索").performClick()
             ui.onNodeWithTag("liveGroup:新闻").performClick()
@@ -121,7 +122,7 @@ class LiveDeviceTest {
             revealControl("退出全屏")
             ui.onNodeWithTag("fullscreenTitle").assertTextEquals("体育频道").assertIsDisplayed()
             ui.onNodeWithText("换台").performClick()
-            ui.onNodeWithTag("playerChannel:1").assertIsSelected()
+            ui.onNodeWithTag("playerChannel:1").assertIsSelected().assert(hasText("频道序号 2") and hasText("体育频道"))
             captureUi(ui,"live-player-channels")
             val sportsFrames = PlaybackMetrics.frames
             ui.onNodeWithTag("playerChannel:0").performClick()

@@ -6,6 +6,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -25,6 +28,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -36,6 +45,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.round
 
 internal val PageGutter = 20.dp
 internal val ActionGap = 8.dp
@@ -104,6 +115,31 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
     }
 }
 
+// Scale a cached unit gradient to each indicator as it stretches.
+@Composable private fun selectionLight(): Brush {
+    val dark = LocalPocketDark.current
+    return remember(dark) {
+        val violet = Color(0xffb5a5ff)
+        Brush.radialGradient(
+            0f to if (dark) Color(0xbde7efff) else Color(0xb08ebaff),
+            .3f to Color(0x709dc7ff),
+            .58f to violet.copy(alpha = .21f),
+            1f to violet.copy(alpha = 0f),
+            center = Offset.Zero, radius = 1f
+        )
+    }
+}
+
+private fun DrawScope.drawSelectionLight(light: Brush, alpha: Float, radiusX: Float, radiusY: Float) {
+    if (alpha <= 0f) return
+    withTransform({
+        translate(center.x, center.y)
+        scale(radiusX, radiusY, Offset.Zero)
+    }) {
+        drawCircle(light, radius = 1f, center = Offset.Zero, alpha = alpha)
+    }
+}
+
 @Composable internal fun DockDestinations(
     selectedIndex: Int,
     count: Int,
@@ -115,17 +151,23 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
         val enabled = android.animation.ValueAnimator.areAnimatorsEnabled()
         val head = if (enabled) animateFloatAsState(target, spring(stiffness=820f), label="dockLeadingEdge") else null
         val tail = if (enabled) animateFloatAsState(target, spring(stiffness=450f), label="dockTrailingEdge") else null
-        // The row sizes the dock. Only the highlight's layout observes the two springs.
+        val light = selectionLight()
+        // The two edges share a target. Their separation drives the light, including on reversals.
         androidx.compose.ui.layout.Layout(modifier = Modifier.matchParentSize(), content = {
             Spacer(Modifier.testTag("dockSelection")
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = .15f), CircleShape))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .15f), CircleShape)
+                .drawBehind {
+                    val separation = abs((head?.value ?: target) - (tail?.value ?: target))
+                    drawSelectionLight(light, (separation * 4f).coerceAtMost(.66f),
+                        size.width / 2 + 10.dp.toPx(), size.height / 2 + 6.dp.toPx())
+                })
         }) { children, constraints ->
             val cellWidth = constraints.maxWidth.toDp() / count
             val leading = head?.value ?: target
             val trailing = tail?.value ?: target
             val lag = (cellWidth * (leading - trailing)).coerceIn((-8).dp, 8.dp)
             val start = cellWidth * (leading + .5f) - IconFace / 2 - maxOf(0.dp, lag)
-            val width = (IconFace + kotlin.math.abs(lag.value).dp).roundToPx()
+            val width = (IconFace + abs(lag.value).dp).roundToPx()
             val indicator = children.single().measure(androidx.compose.ui.unit.Constraints.fixed(
                 width.coerceAtMost(constraints.maxWidth), IconFace.roundToPx().coerceAtMost(constraints.maxHeight)))
             layout(constraints.maxWidth, constraints.maxHeight) {
@@ -136,23 +178,39 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
     }
 }
 
+private val dockIconArrival = keyframes<Float> {
+    durationMillis = 320
+    0.88f at 0 using FastOutSlowInEasing
+    1.08f at 170 using LinearOutSlowInEasing
+}
+
 /** Compact phone destinations use a single named, selectable touch target. */
 @Composable internal fun DockDestination(selected:Boolean,label:String,onClick:()->Unit,modifier:Modifier=Modifier,icon:@Composable ()->Unit) {
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val focused by interactions.collectIsFocusedAsState()
+    val enabled = android.animation.ValueAnimator.areAnimatorsEnabled()
     val opacity = animateFloatAsState(if (pressed) .65f else 1f,
-        if (pressed || !android.animation.ValueAnimator.areAnimatorsEnabled()) snap() else tween(110),
+        if (pressed || !enabled) snap() else tween(110),
         label = "dockPress")
+    val iconScale = animateFloatAsState(if (selected) 1f else .88f,
+        if (enabled && selected) dockIconArrival else snap(), label = "dockIconArrival")
     Column(modifier.heightIn(min=48.dp)
         .selectable(selected=selected,role=androidx.compose.ui.semantics.Role.Tab,onClick=onClick,
             interactionSource=interactions,indication=null)
         .semantics { contentDescription=label }.graphicsLayer { alpha = opacity.value }
         .padding(top=2.dp,bottom=3.dp),
         horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally) {
-        val tint=if(selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        val tint=if(selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
         androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides tint) {
-            Box(Modifier.size(IconFace),contentAlignment=androidx.compose.ui.Alignment.Center) { icon() }
+            Box(Modifier.size(IconFace).graphicsLayer {
+                val scale = if (selected && enabled) iconScale.value else 1f
+                scaleX = scale
+                scaleY = scale
+                translationY = (1f - scale).coerceAtMost(0f) * 20.dp.toPx()
+            },contentAlignment=androidx.compose.ui.Alignment.Center) {
+                icon()
+            }
             Text(label,style=MaterialTheme.typography.labelSmall,maxLines=1,
                 textDecoration=if(focused) TextDecoration.Underline else null,
                 modifier=Modifier.clearAndSetSemantics {})
@@ -186,11 +244,22 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
     content:@Composable RowScope.()->Unit) {
     BoxWithConstraints(modifier) {
         val cell = maxWidth/count
+        val enabled = android.animation.ValueAnimator.areAnimatorsEnabled()
+        val light = selectionLight()
+        val ink = MaterialTheme.colorScheme.onSurface
         Box(Modifier.matchParentSize()) {
-            val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
             Box(Modifier.align(androidx.compose.ui.Alignment.BottomStart)
                 .offset { androidx.compose.ui.unit.IntOffset((cell*(pagePosition()+.25f)).roundToPx(),0) }
-                .width(cell*.5f).height(3.dp).testTag("discoveryTabIndicator").background(MaterialTheme.colorScheme.primary,shape))
+                .width(cell*.5f).height(3.dp).testTag("discoveryTabIndicator")
+                .drawBehind {
+                    val page = pagePosition()
+                    val fraction = if (enabled) abs(page - round(page)) else 0f
+                    val intensity = 4f * fraction * (1f - fraction)
+                    val extension = size.width * .18f * intensity
+                    drawSelectionLight(light, intensity, size.width + extension, 11.dp.toPx())
+                    drawRoundRect(ink, Offset(-extension, 0f), Size(size.width + 2 * extension, size.height),
+                        cornerRadius = CornerRadius(size.height / 2))
+                })
         }
         Row(Modifier.fillMaxWidth().selectableGroup(),
             verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,content=content)
@@ -201,8 +270,8 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
 /** Static tinted surfaces stay inexpensive over the video and during list scrolling. */
 @Composable internal fun Modifier.smokeGlass(shape: Shape, outlined: Boolean = true): Modifier {
     val dark = LocalPocketDark.current
-    val top = if (dark) Color(0xF3363636) else Color(0xF7FFFFFF)
-    val bottom = if (dark) Color(0xFA161616) else Color(0xF4ececec)
+    val top = if (dark) Color(0xF536363B) else Color(0xF7FFFFFF)
+    val bottom = if (dark) Color(0xFB17171B) else Color(0xF4ededf2)
     val tint = androidx.compose.runtime.remember(top, bottom) { Brush.linearGradient(listOf(top, bottom)) }
     val surface = clip(shape).background(tint, shape)
     return if (outlined) surface.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha=.34f), shape) else surface
@@ -230,7 +299,7 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
 @Composable internal fun PageHeading(title: String, inset: androidx.compose.ui.unit.Dp = PageGutter, actions: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().heightIn(min=60.dp).padding(horizontal=inset),
         horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-        Text(title,Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium)
+        Text(title,Modifier.weight(1f).testTag("pageHeading"),style=MaterialTheme.typography.headlineMedium, color=MaterialTheme.colorScheme.onSurface)
         actions()
     }
 }

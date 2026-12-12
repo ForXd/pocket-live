@@ -3,6 +3,8 @@ package org.streampocket
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -75,6 +77,28 @@ class UiLayoutDeviceTest {
             ui.activity.setContent { PocketTheme { Pocket(model) } }
         }
         val instrument=InstrumentationRegistry.getInstrumentation()
+        fun assertGoldStar(tag: String, preview: Boolean = false) {
+            val matcher = if (preview) hasTestTag(tag) and hasAnyAncestor(hasTestTag("recommendationPreview"))
+                else hasTestTag(tag)
+            val pixels = ui.onNode(matcher, useUnmergedTree=true).assertIsDisplayed().captureToImage().toPixelMap()
+            var gold = 0
+            for (y in 0 until pixels.height) for (x in 0 until pixels.width) {
+                val c = pixels[x,y]
+                if (c.red > .93f && c.green in .68f.. .86f && c.blue < .4f) gold++
+            }
+            assertTrue("$tag should contain a solid gold star", gold > pixels.width * pixels.height / 8)
+        }
+        fun assertHeadingContrast() {
+            val pixels = ui.onNodeWithTag("pageHeading", useUnmergedTree = true).captureToImage().toPixelMap()
+            var min = 1f
+            var max = 0f
+            for (y in 0 until pixels.height step 2) for (x in 0 until pixels.width step 2) {
+                val value = pixels[x,y].luminance()
+                min = minOf(min, value)
+                max = maxOf(max, value)
+            }
+            assertTrue("Heading should contrast with the backdrop", (max+.05f)/(min+.05f) >= 4.5f)
+        }
         fun capture(name:String) {
             ui.waitForIdle()
             android.os.SystemClock.sleep(450) // Let platform IME/inset and navigation animations settle before pixels.
@@ -157,6 +181,10 @@ class UiLayoutDeviceTest {
                 val coverLabel=if(missingHero) "暂无封面" else "星河漫游 封面"
                 val artwork=hasContentDescription(coverLabel) and hasAnyAncestor(hasTestTag("recommendation:1"))
                 ui.waitUntil(10_000) { ui.onAllNodes(artwork,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty() }
+                if (InstrumentationRegistry.getArguments().getString("posterMotion") == "true") {
+                    verifyPosterReturn(model, ::capture)
+                    return
+                }
                 val hero=ui.onNodeWithTag("recommendPoster:1",useUnmergedTree=true).getUnclippedBoundsInRoot()
                 val title=ui.onNodeWithTag("recommendTitle:1",useUnmergedTree=true).assertTextEquals("星河漫游").getUnclippedBoundsInRoot()
                 val arrow=ui.onNodeWithContentDescription("查看简介",useUnmergedTree=true).getUnclippedBoundsInRoot()
@@ -178,6 +206,7 @@ class UiLayoutDeviceTest {
                     val facts=ui.onNodeWithTag("coverFacts", useUnmergedTree=true).assertTextContains("2026", substring=true).getUnclippedBoundsInRoot()
                     assertTrue("Caption does not overlap rating or title",facts.left>=badge.right+7.dp && facts.bottom<=title.top)
                     assertTrue("Rating stays above the title",badge.bottom<=title.top)
+                    assertGoldStar("recommendStar:1")
                 }
                 ui.onNodeWithText("为你推荐").assertDoesNotExist()
                 val firstPoster=ui.onNodeWithTag("recommendation:2").getUnclippedBoundsInRoot()
@@ -187,6 +216,7 @@ class UiLayoutDeviceTest {
                 assertEquals("Resume follows hero",12f,(resume.top-card.getUnclippedBoundsInRoot().bottom).value,1f)
                 assertEquals("Grid follows resume at the normal row gap",12f,(firstPoster.top-resume.bottom).value,1f)
                 capture("design-home")
+                assertGoldStar("recommendStar:2")
                 for(label in listOf("推荐","分类","直播")) {
                     val results=mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
                     ui.onNodeWithText(label,useUnmergedTree=true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(results) }
@@ -442,6 +472,7 @@ class UiLayoutDeviceTest {
                 assertTrue(model.state.value.searchQuery.isEmpty())
                 ui.onNodeWithTag("searchRecommendationSources").assertIsDisplayed()
                 capture("design-recommendation-preview")
+                assertGoldStar("recommendStar:1", preview = true)
                 ui.onNodeWithContentDescription("关闭详情").performClick()
                 ui.onNodeWithTag("recommendation:1").assertIsDisplayed()
                 ui.onNodeWithTag("recommendation:1").performClick()
@@ -456,6 +487,7 @@ class UiLayoutDeviceTest {
                 ui.onNodeWithTag("recommendationGrid").assertDoesNotExist()
                 ui.onNodeWithTag("searchSuggestion:山海之间").assertHeightIsAtLeast(48.dp)
                 capture("design-search-input")
+                assertGoldStar("suggestionStar:2")
                 ui.onNodeWithTag("searchInput").performTextInput("星河")
                 ui.onNodeWithTag("searchInput").performImeAction()
                 ui.waitUntil(10000) { !model.state.value.searching && model.state.value.results.size==2 }
@@ -477,6 +509,7 @@ class UiLayoutDeviceTest {
                 ui.onNodeWithContentDescription("关闭详情").performClick()
                 ui.onNodeWithTag("nav:1").performClick()
                 capture("design-subscriptions")
+                assertHeadingContrast()
                 ui.onNodeWithTag("swipeSubscription:fixture").performTouchInput { swipeLeft() }
                 capture("design-subscription-swipe")
                 ui.onNodeWithContentDescription("删除订阅").performClick()
@@ -494,6 +527,7 @@ class UiLayoutDeviceTest {
                 ui.onNodeWithTag("subscription:fixture").assertIsDisplayed()
                 ui.onNodeWithTag("nav:2").performClick()
                 capture("design-history")
+                assertHeadingContrast()
                 ui.onNodeWithContentDescription("搜索历史").performClick()
                 ui.onNodeWithTag("historySearch").performTextInput("山海")
                 ui.onNodeWithTag("historySearch").performImeAction()
@@ -508,6 +542,7 @@ class UiLayoutDeviceTest {
                 ui.onNodeWithText("取消").performClick()
                 ui.onNodeWithTag("nav:3").performClick()
                 capture("design-settings")
+                assertHeadingContrast()
                 for((tag,name) in listOf("settingsNetwork" to "network","settingsStorage" to "storage")) {
                     ui.onNodeWithTag("settingsList").performScrollToNode(hasTestTag(tag))
                     ui.onNodeWithTag(tag).performClick(); capture("design-$name"); ui.onNodeWithContentDescription("返回设置").performClick()
@@ -809,5 +844,63 @@ class UiLayoutDeviceTest {
             ui.waitUntil(10000) { PlaybackMetrics.created==PlaybackMetrics.released }
 
         } finally { ui.runOnUiThread { ui.activity.viewModelStore.clear() };server.shutdown() }
+    }
+
+    // Run with -e designCapture true -e posterMotion true on the portrait phone fixture.
+    // Eviction must not remove the pixels already displayed by either end of the transition.
+    private fun verifyPosterReturn(model: AppModel, capture: (String) -> Unit) {
+        val dispatcher = ui.activity.onBackPressedDispatcher
+        fun drag(right: Boolean, fraction: Float) {
+            val edge = if (right) androidx.activity.BackEventCompat.EDGE_RIGHT else androidx.activity.BackEventCompat.EDGE_LEFT
+            ui.runOnIdle {
+                val width = ui.activity.window.decorView.width.toFloat()
+                dispatcher.dispatchOnBackStarted(androidx.activity.BackEventCompat(if (right) width else 0f, 0f, 0f, edge))
+                val x = width * if (right) 1f - fraction else fraction
+                dispatcher.dispatchOnBackProgressed(androidx.activity.BackEventCompat(x, 0f, fraction, edge))
+            }
+            ui.mainClock.advanceTimeBy(48)
+        }
+        for ((id, label) in listOf("1" to "星河漫游", "2" to "山海之间")) {
+            val poster = ui.onNodeWithTag("recommendPoster:$id", useUnmergedTree = true)
+            val source = poster.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            ui.onNode(hasContentDescription("$label 封面") and hasAnyAncestor(hasTestTag("recommendation:$id")),
+                useUnmergedTree = true).assertIsDisplayed()
+            ui.runOnIdle { model.posters.trimMemory() }
+            ui.onNodeWithTag("recommendation:$id").performClick()
+            val shown = hasContentDescription("$label 封面") and hasAnyAncestor(hasTestTag("recommendationPreview"))
+            ui.waitUntil(5000) { ui.onAllNodes(shown, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            val end = ui.onNode(shown, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            ui.runOnIdle { model.posters.trimMemory() }
+            ui.mainClock.autoAdvance = false
+            try {
+                drag(true, .5f)
+                capture("poster-$id-half")
+                val pixels = ui.onRoot().captureToImage().toPixelMap()
+                fun checkTexture(area: androidx.compose.ui.geometry.Rect, y: Float, where: String) {
+                    val row = (area.top + y * area.height).roundToInt()
+                    val values = (20..72).map { x ->
+                        val c = pixels[(area.left + area.width * x / 100).roundToInt(), row]
+                        c.red + c.green + c.blue
+                    }
+                    assertTrue("$label $where must show artwork, not a flat placeholder",
+                        values.max() - values.min() > .055f)
+                }
+                // Narrow exposed band of the source, and the centre of the moving photo.
+                checkTexture(source, if (id == "1") .055f else .84f, "home")
+                checkTexture(androidx.compose.ui.geometry.lerp(source, end, .5f), .43f, "in transit")
+                ui.runOnIdle { dispatcher.dispatchOnBackCancelled() }
+                ui.mainClock.advanceTimeBy(350)
+                ui.onNode(shown, useUnmergedTree = true).assertIsDisplayed()
+                assertEquals(id, model.state.value.recommendPreview?.id)
+                capture("poster-$id-cancel")
+                drag(false, .92f)
+                capture("poster-$id-end")
+                ui.runOnIdle { dispatcher.onBackPressed() }
+                ui.mainClock.advanceTimeBy(350)
+                ui.onNodeWithTag("expandedPoster").assertDoesNotExist()
+                assertNull(model.state.value.recommendPreview)
+                assertEquals(source, poster.fetchSemanticsNode().boundsInRoot)
+            } finally { ui.mainClock.autoAdvance = true }
+        }
     }
 }

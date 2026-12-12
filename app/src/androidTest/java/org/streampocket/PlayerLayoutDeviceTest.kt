@@ -313,7 +313,7 @@ class PlayerLayoutDeviceTest {
             ui.onNodeWithText("第500集").assertIsDisplayed()
             captureUi(ui,"player-episodes-500")
             ui.onNodeWithTag("playbackCurrent").performClick()
-            ui.onNodeWithText("第1集").assertIsDisplayed()
+            ui.onNodeWithText("第1集").assertIsDisplayed().assertIsSelected()
             captureUi(ui,"player-episodes")
             ui.onNodeWithTag("playbackEpisodeRanges").performScrollToNode(hasTestTag("playbackRange:9"))
             ui.onNodeWithTag("playbackRange:9").performClick()
@@ -328,7 +328,7 @@ class PlayerLayoutDeviceTest {
             }
             ui.onNodeWithTag("fullscreenTitle").assertTextEquals("第500集 · 星河漫游").assertIsDisplayed()
             ui.onNodeWithText("全部选集").performClick()
-            ui.onNodeWithText("第500集").assertIsDisplayed()
+            ui.onNodeWithText("第500集").assertIsDisplayed().assertIsSelected()
             ui.onNodeWithContentDescription("关闭").performClick()
             ui.runOnIdle { view(ui.activity.window.decorView)!!.apply { controllerShowTimeoutMs=0;showController() } }
             ui.onNodeWithContentDescription("上一集").assertIsEnabled()

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyRow
@@ -205,9 +206,10 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
     val matchingDetail=state.detail?.takeIf { it.video.source.key==playback.video.source.key && it.video.id==playback.video.id }
     val currentLine=remember(matchingDetail,playback.episode.url) { matchingDetail?.lines?.firstOrNull { line -> line.episodes.any { it.url==playback.episode.url } } }
     val isLive=playback.video.source.kind==SourceKind.LIVE
-    val channelIndex = remember(state.channels, playback.video.id, isLive) {
-        if (isLive && state.channels.size > 1) state.channels.indexOfFirst { it.id == playback.video.id } else -1
+    val currentChannel = remember(state.channels, playback.video.id, isLive) {
+        if (isLive) state.channels.indexOfFirst { it.id == playback.video.id }.takeIf { it >= 0 } else null
     }
+    val channelIndex = if (state.channels.size > 1) currentChannel ?: -1 else -1
     fun tune(channel: Video) {
         episodesOpen = false
         if (channel.id == playback.video.id || channel.source.key != playback.video.source.key) return
@@ -321,7 +323,9 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
         if (recovery != null) infoScroll.scrollTo(0)
     }
     val playbackInformation: @Composable (Boolean) -> Unit = { wide ->
-        Column(Modifier.fillMaxWidth().padding(PageGutter), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        val colors = MaterialTheme.colorScheme
+        Column(Modifier.fillMaxWidth().padding(PageGutter),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (recovery != null) {
                 PlaybackNotice(recovery, error == null, playback.video.source.name, isLive,
                     code = playerView?.player?.playerError?.errorCode, retry = { error = null; controller.retry() },
@@ -329,6 +333,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
+                if (isLive) ChannelBadge(currentChannel?.plus(1))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(playback.video.title, style = MaterialTheme.typography.headlineSmall,
                         maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
@@ -336,7 +341,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                         else listOfNotNull(playback.episode.name.takeUnless { it == playback.video.title },
                             currentLine?.episodes?.size?.takeIf { it > 1 }?.let { "共 ${it} 集" }).joinToString(" · ")
                     if (caption.isNotBlank()) Text(caption, style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (!isLive) playerView?.let { QuickSpeedControl(it, fullscreen = false) }
             }
@@ -350,8 +355,8 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                     else if (canStep) PlaybackStep("上一集", previous != null, stepPrevious, stepModifier)
                     GlassButton(onClick = openEpisodes, modifier = if (largeText || !canStep) Modifier else Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary)) { Text(if (isLive) "换台" else "全部选集") }
+                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primary,
+                            contentColor = colors.onPrimary)) { Text(if (isLive) "换台" else "全部选集") }
                     if (isLive) PlaybackStep("下一台", channelIndex < state.channels.lastIndex, { state.channels.getOrNull(channelIndex + 1)?.let(::tune) }, stepModifier)
                     else if (canStep) PlaybackStep("下一集", next != null, stepNext, stepModifier)
                 }
@@ -553,19 +558,21 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
                     val active = i == current
                     val colors = MaterialTheme.colorScheme
                     Surface(onClick = { tune(channel) }, shape = MaterialTheme.shapes.medium,
-                        color = if (active) colors.primary.copy(alpha = .12f) else Color.Transparent,
-                        contentColor = if (active) colors.primary else colors.onSurface,
+                        color = if (active) colors.surfaceContainer else Color.Transparent,
+                        border = if (active) BorderStroke(1.dp, colors.primary) else null,
+                        contentColor = colors.onSurface,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("playerChannel:$i")
                             .semantics { selected = active }) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text((i + 1).toString().padStart(2, '0'), style = MaterialTheme.typography.labelMedium)
+                            ChannelBadge(i + 1)
                             Column(Modifier.weight(1f)) {
                                 Text(channel.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 if (channel.typeName.isNotBlank()) Text(channel.typeName, style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            if (active) Icon(painterResource(R.drawable.ic_live), "当前频道", Modifier.size(22.dp))
+                            if (active) Icon(painterResource(R.drawable.ic_live), null, Modifier.size(22.dp), tint = colors.primary)
                         }
                     }
                 }
@@ -605,8 +612,9 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
                 val fraction = progress[episode.url]?.let(::watchFraction)
                 Surface(onClick = { if (!active) select(episode) },
                     shape = MaterialTheme.shapes.medium,
-                    color = if (active) colors.primary.copy(alpha = .13f) else colors.surfaceContainer,
-                    contentColor = if (active) colors.primary else colors.onSurface,
+                    color = if (active) colors.primaryContainer else colors.surfaceContainer,
+                    contentColor = if (active) colors.onPrimaryContainer else colors.onSurface,
+                    border = if (active) BorderStroke(1.dp, colors.primary) else null,
                     modifier = Modifier.widthIn(min = 64.dp, max = 148.dp).heightIn(min = IconTarget)
                         .testTag("inlineEpisode:$i").semantics {
                             selected = active
@@ -616,7 +624,7 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
                     Row(Modifier.drawBehind {
                         if (fraction != null && fraction > 0 && !active) {
                             val y = size.height - 2.dp.toPx()
-                            drawLine(colors.primary, Offset(0f, y), Offset(size.width * fraction, y), 3.dp.toPx(), StrokeCap.Round)
+                            drawLine(colors.secondary, Offset(0f, y), Offset(size.width * fraction, y), 3.dp.toPx(), StrokeCap.Round)
                         }
                     }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
@@ -626,7 +634,8 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
                 }
             }
         }
-        GlassIconButton(onClick = { scope.launch { list.scrollToItem(index) } }, modifier = Modifier.testTag("inlineEpisodeLocate")) {
+        GlassIconButton(onClick = { scope.launch { list.scrollToItem(index) } }, modifier = Modifier.testTag("inlineEpisodeLocate"),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = colors.secondaryContainer, contentColor = colors.onSecondaryContainer)) {
             Icon(painterResource(R.drawable.ic_locate), "定位当前集 · ${episodes[index].name}")
         }
     }
@@ -637,29 +646,32 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
     readHealth: () -> PlaybackHealth, canSwitch: Boolean, onSwitch: () -> Unit, failed: Boolean
 ) {
     val colors = MaterialTheme.colorScheme
-    val wash = remember(colors) { Brush.linearGradient(listOf(colors.primary.copy(alpha = .085f), colors.primary.copy(alpha = .02f))) }
     val source = playback.video.source
     val quality = playback.episode.quality.takeUnless { it.evidence == QualityEvidence.UNKNOWN }?.label
     val metadata = listOfNotNull(line?.takeUnless { it.isBlank() || it == source.name }, quality).joinToString(" · ")
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth().background(wash).padding(horizontal = 16.dp, vertical = 8.dp),
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainerLow,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .55f))) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = IconTarget), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
+                if (LocalDensity.current.fontScale <= 1.3f) {
+                    Icon(painterResource(R.drawable.ic_library), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(source.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (canSwitch) GlassButton(onClick = onSwitch,
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primary.copy(alpha = .12f),
-                        contentColor = colors.primary)) { Text("换源") }
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primaryContainer,
+                        contentColor = colors.onPrimaryContainer)) { Text("换源") }
             }
             ContentDivider()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
                 Column(Modifier.weight(1f)) {
-                    if (failed) Text("播放中断", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    if (failed) Text("播放中断", style = MaterialTheme.typography.bodySmall, color = colors.error)
                     else BufferingLabel(meter = true, readHealth = readHealth)
                 }
                 Row(Modifier.heightIn(min = IconTarget).testTag("quickSmooth")
@@ -781,12 +793,13 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
     if (meter) {
         val colors = MaterialTheme.colorScheme
         val fraction = (status.bufferedSeconds * 1000f / PlaybackPolicy.MAX_BUFFER_MS).coerceIn(0f, 1f)
+        val fill = remember(colors) { Brush.horizontalGradient(listOf(colors.primary, colors.secondary)) }
         Spacer(Modifier.padding(top = 5.dp).width(112.dp).height(4.dp).testTag("playerBufferMeter").drawBehind {
             val line = size.height
             val start = Offset(line / 2, line / 2)
             val width = (size.width - line).coerceAtLeast(0f)
             drawLine(colors.onSurface.copy(alpha = .14f), start, start.copy(x = start.x + width), line, StrokeCap.Round)
-            if (fraction > 0f) drawLine(colors.primary, start, start.copy(x = start.x + width * fraction), line, StrokeCap.Round)
+            if (fraction > 0f) drawLine(fill, start, start.copy(x = start.x + width * fraction), line, StrokeCap.Round)
         })
     }
 }
@@ -842,18 +855,19 @@ internal fun GesturePlayerView.bindGestureHints(state:MutableState<PlayerGesture
     val preview=state.value ?: return
     fun time(ms:Long)=android.text.format.DateUtils.formatElapsedTime(ms/1000)
     Surface(modifier.padding(horizontal=24.dp).width(280.dp).testTag("scrubPreview"),
-        shape=MaterialTheme.shapes.large,color=Color(0xEE1c1c1c),contentColor=Color.White) {
+        shape=MaterialTheme.shapes.large,color=NightColors.surfaceContainerHigh.copy(alpha=.96f),
+        contentColor=NightColors.onSurface, border=BorderStroke(1.dp, NightColors.primary.copy(alpha=.3f))) {
         Column(Modifier.padding(horizontal=20.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                Text(time(preview.position),style=MaterialTheme.typography.titleMedium)
-                Text(time(preview.duration),style=MaterialTheme.typography.labelMedium,color=Color.LightGray)
+                Text(time(preview.position),style=MaterialTheme.typography.titleMedium,color=NightColors.primary)
+                Text(time(preview.duration),style=MaterialTheme.typography.labelMedium,color=NightColors.onSurfaceVariant)
             }
             Text(if(preview.atOrigin) "松手取消" else {
                 val delta=preview.position-preview.origin
                 (if(delta<0) "−" else "+")+time(abs(delta))
             },style=MaterialTheme.typography.labelLarge,color=Color.White)
             LinearProgressIndicator(progress={preview.position.toFloat()/preview.duration},modifier=Modifier.fillMaxWidth(),
-                color=NightColors.primary,trackColor=Color.DarkGray)
+                color=NightColors.primary,trackColor=NightColors.outlineVariant)
         }
     }
 }
@@ -861,14 +875,15 @@ internal fun GesturePlayerView.bindGestureHints(state:MutableState<PlayerGesture
 @Composable private fun PlaybackNotice(problem:String,buffering:Boolean,source:String,live:Boolean,code:Int?,
     retry:()->Unit,alternatives:()->Unit,modifier:Modifier=Modifier) {
     Surface(modifier.widthIn(max=480.dp).fillMaxWidth().heightIn(max=240.dp).testTag("playbackError"),
-        shape=MaterialTheme.shapes.large,color=Color(0xF2212121),contentColor=Color.White) {
+        shape=MaterialTheme.shapes.large,color=NightColors.surfaceContainerHigh.copy(alpha=.96f),contentColor=NightColors.onSurface,
+        border=BorderStroke(1.dp, (if (buffering) NightColors.secondary else NightColors.error).copy(alpha=.36f))) {
         BoxWithConstraints(Modifier.verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=8.dp)) {
             val label:@Composable (Modifier)->Unit={ area ->
                 Row(area,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     if(buffering) PocketLoading(compact=true, color=NightColors.primary)
                     Column {
                         Text(problem,Modifier.semantics { liveRegion=LiveRegionMode.Polite },style=MaterialTheme.typography.titleSmall)
-                        Text(source,style=MaterialTheme.typography.bodySmall,color=Color(0xFFdadada),maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(source,style=MaterialTheme.typography.bodySmall,color=NightColors.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
                         if(code!=null && !buffering) {
                             var expanded by remember(problem,code) { mutableStateOf(false) }
                             TextButton(onClick={expanded=!expanded}) {

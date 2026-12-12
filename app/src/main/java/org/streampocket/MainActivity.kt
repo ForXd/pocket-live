@@ -451,7 +451,7 @@ class MainActivity : ComponentActivity() {
                 0 -> homeState.SaveableStateProvider(if(searchOpen) "search" else "recommendations") {
                     when {
                         searchMode -> key(submittedQuery) { SearchResultsScreen(s,model,submittedQuery,compact,::clearSubmittedSearch,::openSubscriptions,addSubscription=::openAddSubscription,onTop=resultScroll::reveal,trialVisible=!inline) }
-                        searchOpen && !inLive && !inCatalog -> SearchLanding(s,query) { term ->
+                        searchOpen && !inLive && !inCatalog -> SearchLanding(s,query,model.posters) { term ->
                             model.recordSearch(term)
                             search(term)
                         }

@@ -41,7 +41,7 @@ internal fun ContinueWatching(history: History, model: AppModel) {
     val largeText = LocalDensity.current.fontScale > 1.3f
     ContentCard(Modifier.fillMaxWidth().testTag("homeResume"), onClick = { model.resume(history) }) {
         Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(
-            listOf(colors.surfaceContainerLow, colors.primaryContainer.copy(alpha = .55f))))
+            listOf(colors.surfaceContainerLow, colors.secondaryContainer.copy(alpha = .44f), colors.primaryContainer.copy(alpha = .78f))))
             .padding(start = 10.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Poster(playback.video, model, Modifier.size(48.dp, 62.dp), shape = MaterialTheme.shapes.medium)
@@ -80,18 +80,17 @@ internal fun SpotlightControls(index: Int, count: Int, next: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             repeat(count) { i ->
                 val width by animateDpAsState(if (i == index) 18.dp else 5.dp, tween(180), label = "spotlightPage")
-                Spacer(Modifier.size(width, 4.dp).background(
-                    if (i == index) NightColors.primary else Color.White.copy(alpha = .64f), CircleShape))
+                val mark = Modifier.size(width, 4.dp)
+                Spacer(if (i == index) mark
+                    .background(Brush.horizontalGradient(listOf(NightColors.secondary, NightColors.primary)), CircleShape)
+                    else mark.background(Color.White.copy(alpha = .64f), CircleShape))
             }
         }
-        GlassTextButton(onClick = next, modifier = Modifier.testTag("nextSpotlight").semantics {
+        SpotlightButton(onClick = next, modifier = Modifier.testTag("nextSpotlight").semantics {
             stateDescription = "第 ${index + 1} 部，共 $count 部"
-        }, shape = CircleShape, contentPadding = PaddingValues(0.dp)) {
-            Row(Modifier.background(Color(0xB80c0c0c), CircleShape).padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(painterResource(R.drawable.ic_shuffle), if (narrow) "换一部" else null, Modifier.size(16.dp), tint = Color.White)
-                if (!narrow) Text("换一部", style = MaterialTheme.typography.labelMedium, color = Color.White)
-            }
+        }) {
+            Icon(painterResource(R.drawable.ic_shuffle), if (narrow) "换一部" else null, Modifier.size(16.dp), tint = Color.White)
+            if (!narrow) Text("换一部", style = MaterialTheme.typography.labelMedium, color = Color.White)
         }
     }
 }

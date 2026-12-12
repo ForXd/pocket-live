@@ -4,7 +4,6 @@ package org.streampocket
 import android.text.format.Formatter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -19,11 +18,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -78,7 +81,7 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
                             Text(Formatter.formatShortFileSize(context, bytes), style = MaterialTheme.typography.headlineLarge,
                                 color = MaterialTheme.colorScheme.primary)
                             StorageMeter("封面缓存", usage.posterBytes, StorageBudget.POSTERS)
-                            StorageMeter("响应缓存", usage.responseBytes, StorageBudget.DISK_RESPONSES)
+                            StorageMeter("响应缓存", usage.responseBytes, StorageBudget.DISK_RESPONSES, MaterialTheme.colorScheme.secondary)
                             GlassTextButton(onClick={showUsage=!showUsage}) { Text(if(showUsage) "收起用量明细" else "查看用量明细") }
                             if(showUsage) {
                                 Text("响应记录  ${usage.entries} / 64 条", style = MaterialTheme.typography.bodyMedium)
@@ -139,8 +142,12 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
                     }
                     if(s.saved.recentSearches.isNotEmpty()) GlassTextButton(onClick={disableHistory=false;clearTerms=true},colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text("清空搜索历史") }
                 }
-                SettingsPage.entries.forEach { destination ->
-                    ContentDivider(Modifier.padding(horizontal=16.dp))
+            }
+        }
+        item(key="destinations") {
+            ContentCard(Modifier.fillMaxWidth()) {
+                SettingsPage.entries.forEachIndexed { index, destination ->
+                    if (index > 0) ContentDivider(Modifier.padding(horizontal=16.dp))
                     val (summary,tag)=when(destination) {
                         SettingsPage.NETWORK -> (if(s.saved.allowHttp) "已允许未加密 HTTP" else "仅允许 HTTPS") to "settingsNetwork"
                         SettingsPage.STORAGE -> (s.storageUsage?.let {
@@ -148,7 +155,13 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
                         } ?: "查看用量与清理缓存") to "settingsStorage"
                         SettingsPage.RULES -> (if(s.saved.adFilter) "已开启 HLS 广告过滤" else "已关闭 HLS 广告过滤") to "settingsSourceRules"
                     }
-                    SettingsEntry(destination.title,summary,{navigate(destination)},tag)
+                    SettingsEntry(destination.title,summary,{navigate(destination)},tag) {
+                        when (destination) {
+                            SettingsPage.NETWORK -> LibraryGlyph(R.drawable.ic_play)
+                            SettingsPage.STORAGE -> LibraryGlyph(R.drawable.ic_library, secondary = true)
+                            SettingsPage.RULES -> LibraryGlyph(R.drawable.ic_sort)
+                        }
+                    }
                 }
             }
         }
@@ -157,7 +170,7 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
     }
 }
 
-@Composable private fun StorageMeter(name: String, bytes: Long, limit: Long) {
+@Composable private fun StorageMeter(name: String, bytes: Long, limit: Long, tint: Color = MaterialTheme.colorScheme.primary) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -167,7 +180,7 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
         }
         LinearProgressIndicator(
             progress = { (bytes.toFloat() / limit).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp),
-            color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            color = tint, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             gapSize = 0.dp, drawStopIndicator = {}
         )
     }
@@ -188,17 +201,9 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
                     .semantics { contentDescription = mode.title },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Canvas(Modifier.fillMaxWidth().height(48.dp).clip(shape)
-                    .border(if (active) 2.dp else 1.dp, if (active) colors.primary else colors.outlineVariant, shape)) {
-                    when (mode) {
-                        ThemeMode.LIGHT -> drawThemeSample(DayColors)
-                        ThemeMode.DARK -> drawThemeSample(NightColors)
-                        ThemeMode.SYSTEM -> {
-                            drawThemeSample(DayColors)
-                            clipRect(left = size.width / 2) { drawThemeSample(NightColors) }
-                        }
-                    }
-                }
+                Spacer(Modifier.fillMaxWidth().height(48.dp).clip(shape)
+                    .border(if (active) 2.dp else 1.dp, if (active) colors.primary else colors.outlineVariant, shape)
+                    .themeLandscape(mode))
                 Text(when (mode) {
                     ThemeMode.SYSTEM -> "自动"
                     ThemeMode.LIGHT -> "日间"
@@ -209,18 +214,66 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
     }
 }
 
-/** Preview the actual theme palette without composing three additional screens. */
-private fun DrawScope.drawThemeSample(colors: ColorScheme) {
-    val radius = CornerRadius(4.dp.toPx())
-    val inset = 9.dp.toPx()
-    val gap = 4.dp.toPx()
-    val width = (size.width - inset * 2 - gap) / 2
-    drawRect(colors.background)
-    drawRoundRect(colors.onSurface, Offset(inset, inset), Size(width * .7f, gap), radius)
-    drawCircle(colors.primary, gap * .7f, Offset(size.width - inset - gap, inset + gap / 2))
-    for (index in 0..1) {
-        drawRoundRect(if (index == 0) colors.primaryContainer else colors.surfaceContainerHighest,
-            Offset(inset + index * (width + gap), inset + gap * 2), Size(width, size.height - 2 * (inset + gap)), radius)
+/** One mountain silhouette across the three swatches. Automatic mode shows both skies. */
+private fun Modifier.themeLandscape(mode: ThemeMode) = drawWithCache {
+    val w = size.width
+    val h = size.height
+    val far = Path().apply {
+        moveTo(0f, .62f * h)
+        lineTo(.19f * w, .44f * h)
+        lineTo(.35f * w, .58f * h)
+        lineTo(.55f * w, .36f * h)
+        lineTo(.82f * w, .64f * h)
+        lineTo(w, .46f * h)
+        lineTo(w, h)
+        lineTo(0f, h)
+        close()
+    }
+    val near = Path().apply {
+        moveTo(0f, .52f * h)
+        cubicTo(.22f * w, .63f * h, .29f * w, .89f * h, .48f * w, .78f * h)
+        cubicTo(.74f * w, .59f * h, .8f * w, .56f * h, w, .74f * h)
+        lineTo(w, h)
+        lineTo(0f, h)
+        close()
+    }
+    val nightBounds = Path().apply {
+        moveTo(if (mode == ThemeMode.SYSTEM) w * .60f else 0f, 0f)
+        lineTo(w, 0f)
+        lineTo(w, h)
+        lineTo(if (mode == ThemeMode.SYSTEM) w * .40f else 0f, h)
+        close()
+    }
+    val sun = Offset(.31f * w, .35f * h)
+    val moon = Offset(.73f * w, .30f * h)
+    val crescent = Path.combine(PathOperation.Difference,
+        Path().apply { addOval(Rect(moon, .135f * h)) },
+        Path().apply { addOval(Rect(moon + Offset(.06f * h, -.05f * h), .12f * h)) })
+    val daySky = Brush.verticalGradient(listOf(DayColors.secondaryContainer, DayColors.background, DayColors.tertiaryContainer),
+        endY = h * .6f)
+    val nightSky = Brush.verticalGradient(listOf(NightColors.background, NightColors.primaryContainer, NightColors.secondary),
+        endY = h * .85f)
+    val moonlight = Brush.radialGradient(listOf(NightColors.primary.copy(alpha = .54f), NightColors.primary.copy(alpha = 0f)),
+        center = moon, radius = (.55f * h).coerceAtLeast(1f))
+    onDrawBehind {
+        if (mode != ThemeMode.DARK) {
+            drawRect(daySky)
+            drawCircle(NightColors.tertiary, radius = h * .15f, center = sun)
+            drawPath(far, lerp(DayColors.primaryContainer, DayColors.secondary, .35f))
+            drawPath(near, lerp(DayColors.secondary, DayColors.primary, .62f))
+        }
+        if (mode != ThemeMode.LIGHT) {
+            clipPath(nightBounds) {
+                drawRect(nightSky)
+                drawRect(moonlight)
+                drawPath(crescent, NightColors.onSurface)
+                drawCircle(NightColors.onSurface, .7.dp.toPx(), Offset(.15f * w, .24f * h))
+                drawCircle(NightColors.onSurface, .5.dp.toPx(), Offset(.42f * w, .14f * h))
+                drawCircle(NightColors.onSurface, .7.dp.toPx(), Offset(.91f * w, .34f * h))
+                drawPath(far, NightColors.secondaryContainer)
+                drawPath(near, NightColors.background)
+            }
+        }
     }
 }
 
@@ -230,11 +283,12 @@ private fun DrawScope.drawThemeSample(colors: ColorScheme) {
     }
 }
 
-@Composable private fun SettingsEntry(title: String, summary: String?, action: () -> Unit, tag: String) {
+@Composable private fun SettingsEntry(title: String, summary: String?, action: () -> Unit, tag: String,
+    leading: (@Composable () -> Unit)? = null) {
     PreferenceRow(title, summary, action, Modifier.testTag(tag).semantics {
         contentDescription = title
         if (summary != null) stateDescription = summary
-    }) {
+    }, leading = leading) {
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

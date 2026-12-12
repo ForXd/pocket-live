@@ -7,7 +7,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -446,7 +450,8 @@ import androidx.compose.ui.text.style.LineBreak
                         ContinueWatching(resume, model)
                     }
                     items(gridVideos,key={it.id},contentType={"recommendation"}) { video ->
-                        PosterGridCard(video,model,Modifier.testTag("recommendation:${video.id}"),"recommend") { model.openRecommendation(video) }
+                        PosterGridCard(video,model,Modifier.animateItem(fadeInSpec=tween(200),placementSpec=tween(290),
+                            fadeOutSpec=tween(140)).testTag("recommendation:${video.id}"),"recommend") { model.openRecommendation(video) }
                     }
 
                     if(s.recommendLoading && s.recommendAppending) item(span=StaggeredGridItemSpan.FullLine) { LoadingStatus("正在加载更多…",Modifier.fillMaxWidth()) }
@@ -535,27 +540,27 @@ import androidx.compose.ui.text.style.LineBreak
 /** Artwork meets the outer clip; no inset surface or independently rounded poster. */
 @Composable private fun RowScope.DiscoveryTab(label:String,selected:Boolean,modifier:Modifier=Modifier,onClick:()->Unit) {
     Tab(selected=selected,onClick=onClick,modifier=modifier.weight(1f).heightIn(min=IconTarget),
-        selectedContentColor=MaterialTheme.colorScheme.primary,unselectedContentColor=MaterialTheme.colorScheme.onSurfaceVariant) {
+        selectedContentColor=MaterialTheme.colorScheme.onSurface,unselectedContentColor=MaterialTheme.colorScheme.onSurfaceVariant) {
         Text(label,style=if (LocalDensity.current.fontScale > 1.3f) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
             maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
 
-@Composable private fun DiscoveryCard(modifier:Modifier=Modifier,onClick:()->Unit,content:@Composable ColumnScope.()->Unit) {
+@Composable private fun DiscoveryCard(modifier:Modifier=Modifier,featured:Boolean=false,onClick:()->Unit,content:@Composable ColumnScope.()->Unit) {
     val interaction=remember { MutableInteractionSource() }
     Card(onClick=onClick,modifier=modifier.pressFeedback(interaction),interactionSource=interaction,
-        shape=MaterialTheme.shapes.large,
+        shape=if (featured) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large,
         colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow),
         elevation=CardDefaults.cardElevation(defaultElevation=1.dp,pressedElevation=0.dp),content=content)
 }
 
 @Composable internal fun RecommendationRating(video:Video,modifier:Modifier=Modifier,prefix:String="recommend") {
     val rating=video.rating?.toString()
-    if(rating!=null) Surface(modifier=modifier.testTag("${prefix}Rating:${video.id}").semantics { contentDescription="${if(prefix=="recommend") "豆瓣" else "来源"}评分 $rating 分" },
-        shape=RoundedCornerShape(50),color=Color(0xdd111111),contentColor=Color.White) {
+    if(rating!=null) Surface(modifier=modifier.testTag("${prefix}Rating:${video.id}").semantics { contentDescription="${if(video.source == Recommendations.source) "豆瓣" else "来源"}评分 $rating 分" },
+        shape=RoundedCornerShape(50),color=Color(0xe611121c),contentColor=Color.White) {
         Row(Modifier.padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            Icon(Icons.Default.Star,null,Modifier.size(14.dp),tint=Color(0xffededed))
-            Text(rating,style=MaterialTheme.typography.labelMedium)
+            Icon(Icons.Default.Star,null,Modifier.size(15.dp).testTag("${prefix}Star:${video.id}"),tint=RatingGold)
+            Text(rating,style=MaterialTheme.typography.labelMedium, fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
         }
     }
 }
@@ -612,7 +617,7 @@ import androidx.compose.ui.text.style.LineBreak
     val anchor = rememberPosterAnchor(video, model)
     DiscoveryCard(onClick={ if(!showProbe || !model.playVerifiedSource(video)) anchor.open(video, onClick) },modifier=modifier.fillMaxWidth()) {
         Box(anchor.modifier) {
-            Poster(video,model,Modifier.fillMaxWidth().aspectRatio(2f / 3f).testTag("${prefix}Poster:${video.id}"),shape=RectangleShape,containerColor=MaterialTheme.colorScheme.surfaceContainer,contentScale=ContentScale.Crop)
+            LoadedPoster(video,anchor.artwork,Modifier.fillMaxWidth().aspectRatio(2f / 3f).testTag("${prefix}Poster:${video.id}"),shape=RectangleShape,containerColor=MaterialTheme.colorScheme.surfaceContainer,contentScale=ContentScale.Crop)
             RecommendationRating(video,Modifier.align(Alignment.TopEnd).padding(8.dp),prefix)
         }
         Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
@@ -631,12 +636,48 @@ import androidx.compose.ui.text.style.LineBreak
 /** Keep the artwork, scrim and captions together throughout the poster transition. */
 @Composable private fun FeaturedRecommendation(video:Video,model:AppModel,index:Int,count:Int,next:()->Unit) {
     val anchor = rememberPosterAnchor(video, model, large=true)
-    DiscoveryCard(modifier=Modifier.fillMaxWidth().testTag("recommendation:${video.id}"),onClick={ anchor.open(video) { model.openRecommendation(video) } }) {
+    val artwork = anchor.artwork
+    val tone = rememberArtworkTone(artwork.bitmap ?: artwork.thumbnail)
+    // The first render, a scroll back to the card, and background refreshes stay still.
+    var swap by remember { mutableIntStateOf(0) }
+    var outgoing by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    val reveal = remember(swap) { Animatable(if (swap == 0) 1f else 0f) }
+    LaunchedEffect(reveal) {
+        if (reveal.value < 1f) {
+            reveal.animateTo(1f, tween(380, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+            outgoing = null
+        }
+    }
+    DiscoveryCard(modifier=Modifier.fillMaxWidth().testTag("recommendation:${video.id}"), featured=true,
+        onClick={ anchor.open(video) { model.openRecommendation(video) } }) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).then(anchor.modifier)) {
-            Poster(video,model,Modifier.matchParentSize().testTag("recommendPoster:${video.id}"),
-                shape=RectangleShape,contentScale=ContentScale.Crop,large=true)
-            CoverCaption(video, Modifier.matchParentSize(), featured = true, hasControls = count > 1)
-            SpotlightControls(index,count,next)
+            LoadedPoster(video, artwork, Modifier.matchParentSize().testTag("recommendPoster:${video.id}")
+                .graphicsLayer {
+                    val progress = reveal.value
+                    scaleX = 1f + .075f * (1f - progress)
+                    scaleY = scaleX
+                    translationX = size.width * .025f * (1f - progress)
+                }, RectangleShape, MaterialTheme.colorScheme.surfaceContainer, ContentScale.Crop)
+            outgoing?.let { bitmap ->
+                Image(remember(bitmap) { bitmap.asImageBitmap() }, null, Modifier.matchParentSize().graphicsLayer {
+                    alpha = 1f - reveal.value
+                    scaleX = 1f + .05f * reveal.value
+                    scaleY = scaleX
+                    translationX = -size.width * .022f * reveal.value
+                }, contentScale = ContentScale.Crop)
+            }
+            CoverCaption(video, Modifier.matchParentSize(), featured = true, hasControls = count > 1, tone = tone,
+                captionModifier = Modifier.graphicsLayer {
+                    alpha = ((reveal.value - .22f) / .78f).coerceIn(0f,1f)
+                    translationY = 11.dp.toPx() * (1f - alpha)
+                })
+            SpotlightControls(index,count) {
+                if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    outgoing = artwork.bitmap ?: artwork.thumbnail
+                    swap++
+                }
+                next()
+            }
         }
     }
 }

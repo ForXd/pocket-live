@@ -36,8 +36,8 @@ private val playbackSpeeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f)
             modifier = Modifier.heightIn(min = IconTarget).testTag("quickPlayerSpeed")
                 .semantics { contentDescription = "切换倍速，当前 ${formatBoost(speed)}" }) {
             Text(formatBoost(speed), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                color = if (fullscreen) NightColors.primary else colors.primary,
-                modifier = Modifier.background(if (fullscreen) Color.Black.copy(alpha = .65f) else colors.primary.copy(alpha = .10f),
+                color = if (fullscreen) NightColors.secondary else colors.onSecondaryContainer,
+                modifier = Modifier.background(if (fullscreen) Color.Black.copy(alpha = .65f) else colors.secondaryContainer,
                     MaterialTheme.shapes.medium).padding(horizontal = 12.dp, vertical = 6.dp))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },

@@ -45,32 +45,32 @@ val LocalPocketDark=staticCompositionLocalOf { true }
     }
     return mode
 }
-// A high-contrast ink marks the primary action. Muted silver marks secondary controls.
-// Artwork and video keep the dark overlay palette in both appearances.
+// Keep resting controls neutral. Gold belongs to ratings.
+internal val RatingGold = Color(0xFFFFC53D)
 internal val NightColors=darkColorScheme(
     primary=Color(0xfff7f7f7),onPrimary=Color(0xff111111),primaryContainer=Color(0xff393939),onPrimaryContainer=Color.White,
     secondary=Color(0xffd3d3d3),onSecondary=Color(0xff1e1e1e),secondaryContainer=Color(0xff323232),onSecondaryContainer=Color(0xfff3f3f3),
-    tertiary=Color(0xfff7f7f7),onTertiary=Color(0xff111111),
-    tertiaryContainer=Color(0xff323232),onTertiaryContainer=Color.White,
-    inverseSurface=Color(0xffededed),inverseOnSurface=Color(0xff151515),inversePrimary=Color(0xff151515),
-    error=Color.White,onError=Color(0xff111111),errorContainer=Color(0xff393939),onErrorContainer=Color.White,
-    background=Color(0xff090909),onBackground=Color(0xfff5f5f5),surface=Color(0xff101010),onSurface=Color(0xfff5f5f5),
-    surfaceVariant=Color(0xff303030),onSurfaceVariant=Color(0xffbcbcbc),surfaceTint=Color.Transparent,
-    surfaceContainerLowest=Color(0xff050505),surfaceContainerLow=Color(0xff1b1b1b),surfaceContainer=Color(0xff242424),
-    surfaceContainerHigh=Color(0xff2e2e2e),surfaceContainerHighest=Color(0xff393939),surfaceDim=Color(0xff090909),surfaceBright=Color(0xff414141),
-    outline=Color(0xffa6a6a6),outlineVariant=Color(0xff484848))
+    tertiary=Color(0xffffb393),onTertiary=Color(0xff411f0e),
+    tertiaryContainer=Color(0xff573329),onTertiaryContainer=Color(0xffffe3d9),
+    inverseSurface=Color(0xffe8e9f3),inverseOnSurface=Color(0xff151624),inversePrimary=Color(0xff151515),
+    error=Color(0xffffb5b9),onError=Color(0xff500e18),errorContainer=Color(0xff5e2933),onErrorContainer=Color(0xffffdbde),
+    background=Color(0xff09090a),onBackground=Color(0xfff6f6f8),surface=Color(0xff111113),onSurface=Color(0xfff6f6f8),
+    surfaceVariant=Color(0xff303035),onSurfaceVariant=Color(0xffbabac3),surfaceTint=Color.Transparent,
+    surfaceContainerLowest=Color(0xff070708),surfaceContainerLow=Color(0xff1b1b1f),surfaceContainer=Color(0xff242429),
+    surfaceContainerHigh=Color(0xff2d2d33),surfaceContainerHighest=Color(0xff38383f),surfaceDim=Color(0xff09090a),surfaceBright=Color(0xff41414a),
+    outline=Color(0xffa2a2ab),outlineVariant=Color(0xff46464f))
 internal val DayColors=lightColorScheme(
     primary=Color(0xff151515),onPrimary=Color.White,primaryContainer=Color(0xffdedede),onPrimaryContainer=Color(0xff0c0c0c),
     secondary=Color(0xff515151),onSecondary=Color.White,secondaryContainer=Color(0xffe5e5e5),onSecondaryContainer=Color(0xff252525),
-    tertiary=Color(0xff151515),onTertiary=Color.White,
-    tertiaryContainer=Color(0xffe5e5e5),onTertiaryContainer=Color(0xff151515),
-    inverseSurface=Color(0xff272727),inverseOnSurface=Color.White,inversePrimary=Color(0xfff7f7f7),
-    error=Color(0xff0c0c0c),onError=Color.White,errorContainer=Color(0xffdedede),onErrorContainer=Color(0xff111111),
-    background=Color(0xfff4f4f4),onBackground=Color(0xff161616),surface=Color.White,onSurface=Color(0xff161616),
-    surfaceVariant=Color(0xffececec),onSurfaceVariant=Color(0xff595959),surfaceTint=Color.Transparent,
-    surfaceContainerLowest=Color.White,surfaceContainerLow=Color.White,surfaceContainer=Color(0xffeeeeee),
-    surfaceContainerHigh=Color(0xffe7e7e7),surfaceContainerHighest=Color(0xffdfdfdf),surfaceDim=Color(0xfff0f0f0),surfaceBright=Color.White,
-    outline=Color(0xff747474),outlineVariant=Color(0xffcccccc))
+    tertiary=Color(0xff984524),onTertiary=Color.White,
+    tertiaryContainer=Color(0xffffe3d7),onTertiaryContainer=Color(0xff733018),
+    inverseSurface=Color(0xff292c40),inverseOnSurface=Color.White,inversePrimary=Color(0xffc8c3ff),
+    error=Color(0xffb0243a),onError=Color.White,errorContainer=Color(0xffffdadd),onErrorContainer=Color(0xff630f1c),
+    background=Color(0xfff5f5f7),onBackground=Color(0xff16161a),surface=Color.White,onSurface=Color(0xff16161a),
+    surfaceVariant=Color(0xffe9e9ef),onSurfaceVariant=Color(0xff595962),surfaceTint=Color.Transparent,
+    surfaceContainerLowest=Color.White,surfaceContainerLow=Color.White,surfaceContainer=Color(0xffededf2),
+    surfaceContainerHigh=Color(0xffe7e7ed),surfaceContainerHighest=Color(0xffdfdfe6),surfaceDim=Color(0xfff0f0f4),surfaceBright=Color.White,
+    outline=Color(0xff72727e),outlineVariant=Color(0xffc9c9d3))
 
 @Composable fun PocketTheme(mode:ThemeMode?=null,content:@Composable ()->Unit) {
     val stored=rememberThemeMode()

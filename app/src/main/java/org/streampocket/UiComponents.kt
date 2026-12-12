@@ -95,6 +95,7 @@ internal val ContentCardShape = RoundedCornerShape(22.dp)
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     reveal: SwipeReveal? = null,
+    leading: (@Composable () -> Unit)? = null,
     trailing: @Composable () -> Unit
 ) {
     val trailingSpace = 32.dp
@@ -105,6 +106,11 @@ internal val ContentCardShape = RoundedCornerShape(22.dp)
             verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(if (reveal == null) 12.dp else 0.dp)
         ) {
+            // Decide from font scale, never from the shrinking width during a swipe.
+            if (leading != null && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f) {
+                leading()
+                if (reveal != null) Spacer(Modifier.width(12.dp))
+            }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 Text(title,lines,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 if (summary != null) Text(summary,lines,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,

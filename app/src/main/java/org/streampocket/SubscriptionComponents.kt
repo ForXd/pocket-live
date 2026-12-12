@@ -20,10 +20,16 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.SpanStyle
@@ -60,6 +66,26 @@ private enum class SourceView(val label: String) {
         ENABLED -> source.key !in disabled
         DISABLED -> source.key in disabled
         FAILED -> availability[source.key] == false
+    }
+}
+
+/** The two arcs describe the same deduplicated source counts as the adjacent text. */
+@Composable private fun SourceMix(total: Int, live: Int) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.size(44.dp).drawBehind {
+        val stroke = 3.dp.toPx()
+        val origin = Offset(stroke / 2, stroke / 2)
+        val bounds = Size(size.width - stroke, size.height - stroke)
+        val vodArc = if (total == 0) 0f else 360f * (total - live) / total
+        val outline = Stroke(stroke)
+        if (total == 0) drawCircle(colors.outlineVariant, bounds.width / 2, style = outline)
+        else {
+            if (total > live) drawArc(colors.primary, -90f, vodArc, false, origin, bounds, style = outline)
+            if (live > 0) drawArc(colors.secondary, vodArc - 90f, 360f - vodArc, false, origin, bounds, style = outline)
+        }
+    }, contentAlignment = Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_library_solid), null, Modifier.size(22.dp),
+            tint = if (total == 0) colors.onSurfaceVariant else colors.onSurface)
     }
 }
 
@@ -111,15 +137,22 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
         if (state.saved.subscriptions.isNotEmpty()) item(key = "actions") {
             FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(ActionGap)) {
-                Column(Modifier.padding(end = ActionGap), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val accent = MaterialTheme.colorScheme.primary
-                    Text(buildAnnotatedString {
-                        append("已启用 ")
-                        withStyle(SpanStyle(color = accent)) { append(activeSources.size.toString()) }
-                        append(" 个源")
-                    }, style = MaterialTheme.typography.titleLarge)
-                    Text(if (activeSources.isEmpty()) "点开订阅即可启用来源" else "点播 ${activeSources.size - liveCount}  ·  直播 $liveCount",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.padding(end = ActionGap), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val colors = MaterialTheme.colorScheme
+                    val total = activeSources.size
+                    if (LocalDensity.current.fontScale <= 1.3f) SourceMix(total, liveCount)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("已启用 $total 个源", style = MaterialTheme.typography.titleLarge)
+                        Text(buildAnnotatedString {
+                            if (total == 0) append("点开订阅即可启用来源")
+                            else {
+                                withStyle(SpanStyle(color = colors.primary)) { append("点播 ${total - liveCount}") }
+                                append("  ·  ")
+                                withStyle(SpanStyle(color = colors.secondary)) { append("直播 $liveCount") }
+                            }
+                        }, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    }
                 }
                 if (canShare) GlassButton(onClick = { rows.close(); onExport() }) {
                     Icon(Icons.Default.Share, null, Modifier.size(18.dp))
@@ -159,7 +192,14 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                         else -> sub.listSummary(state.saved.disabled)
                     }
                     PreferenceRow(sub.name, summary, { rows.activate { onOpen(sub) } },
-                        Modifier.testTag("subscription:${sub.id}"), reveal) {
+                        Modifier.testTag("subscription:${sub.id}"), reveal, leading = {
+                            val kind = sub.sources.firstOrNull()?.kind
+                            when {
+                                sub.sources.any { it.kind != kind } -> LibraryGlyph(R.drawable.ic_library)
+                                kind == SourceKind.LIVE -> LibraryGlyph(R.drawable.ic_live, secondary = true)
+                                else -> LibraryGlyph(R.drawable.ic_play)
+                            }
+                        }) {
                         if (importing) PocketLoading(compact = true)
                         else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -239,7 +279,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Spacer(Modifier.height(8.dp))
                     Text(sub.summary(state.saved.disabled), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        color = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(2.dp))
                     if(importing) LoadingStatus("正在更新订阅…") else Text("更新于 ${historyTime(sub.updated)}",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -285,7 +325,12 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
             Text(source.name, style = MaterialTheme.typography.titleMedium, maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             val summary = buildAnnotatedString {
-                append(if (source.kind == SourceKind.LIVE) "直播 M3U" else "点播 API")
+                val live = source.kind == SourceKind.LIVE
+                withStyle(SpanStyle(color = when {
+                    !enabled -> colors.onSurfaceVariant
+                    live -> colors.secondary
+                    else -> colors.primary
+                })) { append(if (live) "直播 M3U" else "点播 API") }
                 append("  ")
                 when (availability) {
                     true -> {
