@@ -109,7 +109,8 @@ private suspend fun tryDecoder(context:Context,network:Network,episode:Episode,i
             }
             val size=p.videoSize
             val resolution=if(video && size.width>0 && size.height>0) "${size.width}×${size.height}" else null
-            return ProbeResult(ProbeStatus.READY,resolution,episode.copy(mimeType=mime),mime)
+            val decoder = if (video && excluded.isNotEmpty()) outputObserver?.confirmedDecoder(smoothMode) else null
+            return ProbeResult(ProbeStatus.READY, resolution, episode.copy(mimeType = mime), mime, decoder = decoder)
         }
         onPlayerCreated?.invoke(p, surface, output)
         events=object:Player.Listener {
@@ -142,7 +143,21 @@ private suspend fun tryDecoder(context:Context,network:Network,episode:Episode,i
 @androidx.annotation.OptIn(markerClass=[androidx.media3.common.util.UnstableApi::class])
 internal class PlaybackOutputObserver(private val player:ExoPlayer,private val onOutput:(video:Boolean)->Unit):AnalyticsListener {
     private var confirmed=false
-    fun reset() { confirmed=false }
+    private var videoDecoder: String? = null
+
+    override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String,
+        initializedTimestampMs: Long, initializationDurationMs: Long) {
+        videoDecoder = decoderName
+    }
+
+    fun confirmedDecoder(smoothMode: Boolean): RecoveredVideoDecoder? {
+        val name = videoDecoder ?: return null
+        val format = player.videoFormat ?: return null
+        if (!confirmed || format.drmInitData != null) return null
+        return RecoveredVideoDecoder(name, format.sampleMimeType ?: return null, smoothMode)
+    }
+
+    fun reset() { confirmed=false; videoDecoder=null }
     private fun confirm(video:Boolean) {
         if(confirmed) return
         confirmed=true

@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -55,6 +60,7 @@ import androidx.compose.ui.unit.dp
     ) {
         for ((item, count) in counts) {
             val active = selection == item
+            val fill = animateFloatAsState(if (active) 1f else 0f, tween(170), label = "libraryFilter")
             Box(
                 Modifier.testTag("$tag:$item").clip(CircleShape)
                     .selectable(active, role = Role.Tab, onClick = { onSelect(item) })
@@ -62,8 +68,12 @@ import androidx.compose.ui.unit.dp
                 contentAlignment = Alignment.Center
             ) {
                 Box(
-                    Modifier.then(if (active) Modifier.background(highlight, CircleShape) else Modifier)
-                        .heightIn(min = 36.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+                    Modifier.drawBehind {
+                        val amount = fill.value
+                        if (amount > 0f) scale(.92f + .08f * amount) {
+                            drawRoundRect(highlight, cornerRadius = CornerRadius(size.height / 2), alpha = amount)
+                        }
+                    }.heightIn(min = 36.dp).padding(horizontal = 12.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(buildAnnotatedString {

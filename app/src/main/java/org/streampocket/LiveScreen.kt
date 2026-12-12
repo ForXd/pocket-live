@@ -11,8 +11,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -50,13 +48,13 @@ import kotlinx.coroutines.launch
                 FilterSelector(sources.find { it.key==s.liveSourceKey }?.name ?: "选择直播来源",
                     {picker=true},Modifier.testTag("liveSourcePicker"))
             }
-            GlassIconButton(onClick={model.loadLive(refresh=true)}, enabled=!s.liveLoading,
+            GlassIconButton(onClick={model.loadLive(refresh=true)}, accent=true, enabled=!s.liveLoading,
                 modifier=Modifier.testTag("liveRefresh").semantics {
                     contentDescription = "刷新频道"
                     if (s.liveLoading) stateDescription = "正在加载频道"
                 }) {
                 if (s.liveLoading && s.liveChannels.isNotEmpty()) PocketLoading(compact=true)
-                else Icon(Icons.Default.Refresh, null)
+                else Icon(painterResource(R.drawable.ic_refresh), null)
             }
         }
         if(groups.isNotEmpty() || recent.isNotEmpty()) LazyRow(contentPadding=PaddingValues(horizontal=PageGutter),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -95,7 +93,7 @@ import kotlinx.coroutines.launch
             return@Box
         }
         LazyColumn(state=list,modifier=Modifier.fillMaxSize().testTag("liveChannels"),contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=12.dp,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            if(sources.isEmpty()) item { EmptyPanel("还没有直播来源","添加或启用 IPTV / M3U 订阅后即可观看。",R.drawable.ic_library);val hasLive=s.saved.subscriptions.any { sub -> sub.sources.any { it.kind==SourceKind.LIVE } }
+            if(sources.isEmpty()) item { EmptyPanel("还没有直播来源","添加或启用 IPTV / M3U 订阅后即可观看。",R.drawable.ic_live);val hasLive=s.saved.subscriptions.any { sub -> sub.sources.any { it.kind==SourceKind.LIVE } }
                 GlassTextButton(onClick=if(hasLive) subscriptions else addSource,modifier=Modifier.fillMaxWidth()) { Text(if(hasLive) "启用来源" else "添加订阅") } }
             s.liveError?.let { error -> item { Text(error,color=MaterialTheme.colorScheme.error);GlassTextButton(onClick={model.loadLive(refresh=true)}) { Text("重试") } } }
             if(sources.isNotEmpty() && !s.liveLoading && s.liveError==null && channels.isEmpty()) item {

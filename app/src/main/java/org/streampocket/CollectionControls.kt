@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import androidx.compose.ui.res.painterResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -11,8 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -20,8 +19,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +47,7 @@ private const val SourceCloseMillis = 155
         animationSpec=if (android.animation.ValueAnimator.areAnimatorsEnabled())
             tween(if (expanded) SourceOpenMillis else SourceCloseMillis) else snap(),
         label="sourceChevron")
-    Icon(Icons.Default.KeyboardArrowDown,if(expanded) "收起来源" else "查看来源",
+    Icon(painterResource(R.drawable.ic_chevron_down),if(expanded) "收起来源" else "查看来源",
         modifier.graphicsLayer { rotationZ=angle.value })
 }
 
@@ -125,7 +122,7 @@ private const val SourceCloseMillis = 155
             }
             if (searchResults) SearchTrialBadge(status, freshSearchTrial, uncheckedDetails, Modifier.testTag("probe:${video.id}"))
             else MediaProbeIndicator(status,textModifier=Modifier.testTag("probe:${video.id}"))
-            if(enabled) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,null,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+            if(enabled) Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
             else if (searchResults) Spacer(Modifier.size(18.dp))
         }
     }
@@ -161,7 +158,7 @@ private const val SourceCloseMillis = 155
         .background(if (ready) activeTint.copy(alpha=.10f) else Color.Transparent, MaterialTheme.shapes.small)
         .padding(horizontal=6.dp, vertical=4.dp), verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(3.dp)) {
-        if (ready) Icon(Icons.Default.Check, null, Modifier.size(12.dp), tint=activeTint)
+        if (ready) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(12.dp), tint=activeTint)
         else Spacer(Modifier.size(12.dp))
         Text(label, modifier.widthIn(min=textWidth), style=style,
             color=if (ready) activeTint else MaterialTheme.colorScheme.onSurfaceVariant,

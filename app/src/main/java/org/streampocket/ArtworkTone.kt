@@ -12,14 +12,20 @@ import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+// Only accessed on the UI thread. Do not extend the lifetime of a bitmap evicted by PosterStore.
+private val sampledTones = java.util.WeakHashMap<Bitmap, SampledTone>()
+private class SampledTone(val generation: Int, val color: Color?)
+
 /** Use the image already displayed by the hero. Never decode, scale or copy a poster here. */
 @Composable
 internal fun rememberArtworkTone(bitmap: Bitmap?): Color? {
     if (bitmap == null || bitmap.isRecycled) return null
-    // Reset immediately on a change of artwork, even before the next effect runs.
-    var tone by remember(bitmap) { mutableStateOf<Color?>(null) }
-    LaunchedEffect(bitmap) {
-        tone = withContext(Dispatchers.Default) {
+    val generation = bitmap.generationId
+    var sample by remember(bitmap, generation) {
+        mutableStateOf(sampledTones[bitmap]?.takeIf { it.generation == generation })
+    }
+    if (sample == null) LaunchedEffect(bitmap, generation) {
+        val tone = withContext(Dispatchers.Default) {
             try {
                 if (bitmap.isRecycled || bitmap.config == Bitmap.Config.HARDWARE) null
                 else artworkToneArgb(bitmap.width, bitmap.height, bitmap::getPixel)?.let { Color(it) }
@@ -28,8 +34,13 @@ internal fun rememberArtworkTone(bitmap: Bitmap?): Color? {
                 null
             }
         }
+        if (!bitmap.isRecycled && generation == bitmap.generationId) {
+            val ready = SampledTone(generation, tone)
+            sampledTones[bitmap] = ready
+            sample = ready
+        }
     }
-    return tone
+    return sample?.color
 }
 
 /** Integrate nearby hues without averaging opposing colours into grey. */

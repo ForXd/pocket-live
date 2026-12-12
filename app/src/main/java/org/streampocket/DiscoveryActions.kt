@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -77,15 +79,21 @@ internal fun SpotlightControls(index: Int, count: Int, next: () -> Unit) {
     Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0x77050505), Color.Transparent)))
         .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            repeat(count) { i ->
-                val width by animateDpAsState(if (i == index) 18.dp else 5.dp, tween(180), label = "spotlightPage")
-                val mark = Modifier.size(width, 4.dp)
-                Spacer(if (i == index) mark
-                    .background(Brush.horizontalGradient(listOf(NightColors.secondary, NightColors.primary)), CircleShape)
-                    else mark.background(Color.White.copy(alpha = .64f), CircleShape))
-            }
+        // Keep the indicator footprint fixed. Changing the active slot only invalidates drawing.
+        val weights = List(count) { i ->
+            animateFloatAsState(if (i == index) 1f else 0f, tween(180), label = "spotlightPage")
         }
+        Spacer(Modifier.size(18.dp + 9.dp * (count - 1), 4.dp).drawBehind {
+            val radius = CornerRadius(size.height / 2)
+            var x = 0f
+            for (i in weights.indices) {
+                val amount = weights[i].value
+                val width = (5 + 13 * amount).dp.toPx()
+                val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - x - width else x
+                drawRoundRect(Color.White.copy(alpha = .64f + .36f * amount), Offset(left, 0f), Size(width, size.height), radius)
+                x += width + 4.dp.toPx()
+            }
+        })
         SpotlightButton(onClick = next, modifier = Modifier.testTag("nextSpotlight").semantics {
             stateDescription = "第 ${index + 1} 部，共 $count 部"
         }) {

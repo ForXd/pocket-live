@@ -20,6 +20,7 @@ import java.lang.ref.ReferenceQueue
 import java.lang.ref.WeakReference
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicInteger
 
 @androidx.annotation.OptIn(markerClass=[androidx.media3.common.util.UnstableApi::class])
@@ -135,6 +136,7 @@ class PlaybackTrialReleaseDeviceTest {
 
     @Test fun undeliveredResponseIsClosedWhenLoaderOrSessionCancels() {
         val closedBodies = AtomicInteger()
+        val cleanupThreads = LinkedBlockingQueue<Thread>()
         val server = MockWebServer().apply { start() }
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val response = chain.proceed(chain.request())
@@ -143,7 +145,11 @@ class PlaybackTrialReleaseDeviceTest {
                 override fun contentType() = body.contentType()
                 override fun contentLength() = body.contentLength()
                 override fun source() = body.source()
-                override fun close() { closedBodies.incrementAndGet(); body.close() }
+                override fun close() {
+                    body.close()
+                    closedBodies.incrementAndGet()
+                    cleanupThreads.offer(Thread.currentThread())
+                }
             }).build()
         }.build()
         try {
@@ -154,7 +160,12 @@ class PlaybackTrialReleaseDeviceTest {
                     val call = owner.newCall(Request.Builder().url(server.url("/media")).build())
                     call.execute().use {
                         if (i == 1) call.cancel() else owner.close()
-                        assertEquals("Owner must close the unread response", i, closedBodies.get())
+                        // Detach immediately but drain unread bytes off the playback thread.
+                        assertTrue(call.isCanceled())
+                        val thread = cleanupThreads.poll(3, TimeUnit.SECONDS)
+                        assertNotNull("Owner must close the unread response", thread)
+                        assertNotSame(Thread.currentThread(), thread)
+                        assertEquals(i, closedBodies.get())
                     }
                     assertEquals("No duplicate close after cancellation", i, closedBodies.get())
                 } finally { owner.close() }

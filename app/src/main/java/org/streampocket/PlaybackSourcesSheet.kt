@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -72,14 +70,14 @@ import androidx.compose.ui.unit.dp
                     SourceRow(title, detail, Modifier.testTag("alternative:${option.episode.url}").clickable(enabled = selectable, role = Role.Button) { select(option) }) {
                         if (option.probeStatus == ProbeStatus.UNCHECKED) Text("排队中", style = MaterialTheme.typography.labelMedium, color = secondary)
                         else MediaProbeIndicator(option.probeStatus)
-                        if(selectable) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp), tint = accent)
+                        if(selectable) Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(16.dp), tint = accent)
                     }
                 }
                 item {
                     SourceRow(playback.video.source.name, "当前来源", Modifier.testTag("playingSource")
                         .border(1.dp, accent, MaterialTheme.shapes.medium)
                         .padding(horizontal = 12.dp)) {
-                        Icon(Icons.Default.Check, null, Modifier.size(20.dp), tint = accent)
+                        Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), tint = accent)
                     }
                 }
                 if (error != null || (!loading && alternatives.isEmpty())) item {

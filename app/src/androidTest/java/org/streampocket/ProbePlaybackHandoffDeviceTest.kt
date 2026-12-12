@@ -111,6 +111,8 @@ class ProbePlaybackHandoffDeviceTest {
             val episode=Episode("正片","$base/play?token=fixture")
             if(!search) assertEquals(ProbeStatus.READY,runBlocking { runPlaybackTrial(ui.activity.application,network,episode,false,emptySet(),false) }.status)
             val frames=PlaybackMetrics.frames
+            val recoveries = PlaybackMetrics.decoderFallbacks
+            var verifiedDecoder: RecoveredVideoDecoder? = null
             if(search) {
                 ui.onNodeWithTag("openSearch").performClick()
                 ui.onNodeWithTag("searchInput").performTextReplacement("后会友期")
@@ -122,6 +124,13 @@ class ProbePlaybackHandoffDeviceTest {
                 val checked=model.state.value.probeEpisodes.values.single()
                 assertEquals(episode.url,checked.url)
                 assertEquals("application/x-mpegURL",checked.mimeType)
+                ui.runOnIdle {
+                    val video = model.state.value.results.single()
+                    val trial = model.state.value.lineTrials.getValue(video.probeKey()).getValue(checked.url)
+                    verifiedDecoder = model.recoveredDecoder(Playback(video, checked))
+                    assertEquals(trial.decoder, verifiedDecoder)
+                    assertNull(model.recoveredDecoder(Playback(video, checked.copy(url = "$base/play?token=fresh"))))
+                }
                 if(rotateToken) {
                     ui.runOnIdle { model.open(model.state.value.results.single()) }
                     ui.waitUntil(5000) { model.state.value.detailLoading }
@@ -161,6 +170,10 @@ class ProbePlaybackHandoffDeviceTest {
             ui.waitUntil(15000) { PlaybackMetrics.frames>frames || ui.onAllNodes(hasText("播放失败",substring=true)).fetchSemanticsNodes().isNotEmpty() }
             val errors=ui.onAllNodes(hasText("播放失败",substring=true)).fetchSemanticsNodes().map { it.config.toString() }
             assertTrue("Probe reported READY but no video frame; player error: $errors",PlaybackMetrics.frames>frames)
+            if (verifiedDecoder != null && !rotateToken) {
+                assertEquals("Do not retry the same broken decoder after a verified first frame",
+                    recoveries, PlaybackMetrics.decoderFallbacks)
+            }
             if(search) {
                 assertTrue(requested.count { it.startsWith("/play?token=") }>=2)
                 assertTrue(requested.any { it.startsWith("/nested/segment") })

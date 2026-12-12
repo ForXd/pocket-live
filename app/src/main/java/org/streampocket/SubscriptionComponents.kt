@@ -7,14 +7,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -131,7 +123,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
         item(key = "header") {
             PageHeading("订阅", inset = 0.dp) {
                 GlassIconButton(onClick = { rows.close(); onAdd() },
-                    colors = IconButtonDefaults.filledIconButtonColors()) { Icon(Icons.Default.Add, "添加订阅") }
+                    accent = true, colors = IconButtonDefaults.filledIconButtonColors()) { Icon(painterResource(R.drawable.ic_add), "添加订阅") }
             }
         }
         if (state.saved.subscriptions.isNotEmpty()) item(key = "actions") {
@@ -155,7 +147,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                     }
                 }
                 if (canShare) GlassButton(onClick = { rows.close(); onExport() }) {
-                    Icon(Icons.Default.Share, null, Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_share), null, Modifier.size(18.dp))
                     Spacer(Modifier.width(ActionGap))
                     Text("分享片源")
                 }
@@ -178,11 +170,11 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                     onDragStart = { if (rows.openId != sub.id) rows.close() },
                     actions = { enabled ->
                         SwipeTile(enabled, grouped = true, onClick = { rows.close(); if (importing) onCancel(sub.id) else onUpdate(sub) }) {
-                            if (importing) Icon(Icons.Default.Close, "取消更新") else Icon(Icons.Default.Refresh, sub.updateLabel)
+                            if (importing) Icon(painterResource(R.drawable.ic_close), "取消更新") else Icon(painterResource(R.drawable.ic_refresh), sub.updateLabel)
                         }
                         SwipeTile(enabled, grouped = true, modifier = Modifier.padding(end = ActionGap),
                             onClick = { rows.close(); onDelete(sub) }, destructive = true) {
-                            Icon(Icons.Default.Delete, "删除订阅")
+                            Icon(painterResource(R.drawable.ic_delete), "删除订阅")
                         }
                     }
                 ) { reveal ->
@@ -197,11 +189,11 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                             when {
                                 sub.sources.any { it.kind != kind } -> LibraryGlyph(R.drawable.ic_library)
                                 kind == SourceKind.LIVE -> LibraryGlyph(R.drawable.ic_live, secondary = true)
-                                else -> LibraryGlyph(R.drawable.ic_play)
+                                else -> LibraryGlyph(R.drawable.ic_vod)
                             }
                         }) {
                         if (importing) PocketLoading(compact = true)
-                        else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp),
+                        else Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -254,12 +246,12 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                     modifier = Modifier.weight(1f).testTag("subscriptionSearch")
                         .semantics { contentDescription = "按来源名称搜索" }) {
                     if (query.isNotEmpty()) GlassIconButton(onClick = { search("") }) {
-                        Icon(Icons.Default.Close, "清空来源关键词")
+                        Icon(painterResource(R.drawable.ic_close), "清空来源关键词")
                     }
                 }
             } else Spacer(Modifier.weight(1f))
             Box {
-                GlassIconButton(onClick = { keyboard?.hide(); showActions = true }) { Icon(Icons.Default.MoreVert, "订阅选项") }
+                GlassIconButton(onClick = { keyboard?.hide(); showActions = true }) { Icon(painterResource(R.drawable.ic_more), "订阅选项") }
                 GlassMenu(title="订阅选项",expanded = showActions, onDismissRequest = { showActions = false }) {
                     DropdownMenuItem(text = { Text(if (importing) "取消更新" else sub.updateLabel) },
                         onClick = { showActions = false; if (importing) onCancel() else onUpdate() })

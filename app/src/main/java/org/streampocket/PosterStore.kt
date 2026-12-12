@@ -7,7 +7,9 @@ import android.util.LruCache
 import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -219,23 +221,27 @@ class PosterStore(private val directory: File) {
 internal data class PosterArtwork(val bitmap: Bitmap?, val thumbnail: Bitmap?, val finished: Boolean)
 
 @Composable internal fun rememberPosterArtwork(video: Video, model: AppModel, large: Boolean, frosted: Boolean = false): PosterArtwork {
-    val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    val refresh by model.posterRefresh.collectAsStateWithLifecycle()
     return key(video.poster, large, frosted, model) {
-        var bitmap by remember { mutableStateOf(if(frosted) null else model.posters.cached(video.poster,large)) }
-        val thumbnail = remember { if (large && !frosted) model.posters.cached(video.poster) else null }
+        var bitmap by remember { mutableStateOf(if (frosted) null else model.posters.cached(video.poster, large)) }
+        val thumbnail = remember {
+            if (large && !frosted && bitmap == null) model.posters.cached(video.poster) else null
+        }
         var finished by remember { mutableStateOf(false) }
-        LaunchedEffect(lifecycle,refresh) {
-            lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-                if(bitmap==null) {
-                    finished=false
-                    val loaded=model.posters.load(video.poster,model.network,large)
-                    bitmap=if(frosted && loaded!=null) withContext(Dispatchers.Default) { blurGlassBitmap(loaded) } else loaded
-                    finished=true
+        // A loaded image is owned by the visible cell. Only missing posters need refresh and
+        // lifecycle observers, and a tab switch with warm artwork starts no loading jobs.
+        if (bitmap == null && !video.poster.isNullOrBlank()) {
+            val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+            val refresh by model.posterRefresh.collectAsStateWithLifecycle()
+            LaunchedEffect(lifecycle, refresh) {
+                lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                    finished = false
+                    val loaded = model.posters.load(video.poster, model.network, large)
+                    bitmap = if (frosted && loaded != null) withContext(Dispatchers.Default) { blurGlassBitmap(loaded) } else loaded
+                    finished = true
                 }
             }
         }
-        PosterArtwork(bitmap, thumbnail, finished)
+        PosterArtwork(bitmap, thumbnail, finished || bitmap != null || video.poster.isNullOrBlank())
     }
 }
 
@@ -260,12 +266,19 @@ internal data class PosterArtwork(val bitmap: Bitmap?, val thumbnail: Bitmap?, v
     shape: androidx.compose.ui.graphics.Shape, containerColor: androidx.compose.ui.graphics.Color,
     contentScale: ContentScale, frosted: Boolean = false) {
     val (bitmap, thumbnail, finished)=artwork
-    val opacity by animateFloatAsState(if(bitmap==null) 0f else 1f,tween(140),label="posterReveal")
-    val highlight=MaterialTheme.colorScheme.onSurface.copy(alpha=.09f)
-    val glass=remember(highlight,containerColor) { Brush.linearGradient(listOf(highlight,containerColor)) }
+    // Cached images render immediately. A single image can modulate alpha without a full-size
+    // offscreen buffer. Keep the placeholder until the final frame without recomposing every tick.
+    var revealed by remember { mutableStateOf(bitmap != null) }
+    val opacity = if (!revealed && bitmap != null) remember { Animatable(0f) } else null
+    if (opacity != null) LaunchedEffect(opacity) {
+        opacity.animateTo(1f, tween(140))
+        revealed = true
+    }
     Surface(modifier,shape=shape,color=if(frosted) androidx.compose.ui.graphics.Color.Transparent else containerColor) {
         Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.Center) {
-            if(!frosted && opacity<1f) {
+            if(!frosted && (bitmap == null || opacity != null)) {
+                val highlight = MaterialTheme.colorScheme.onSurface.copy(alpha = .09f)
+                val glass = remember(highlight, containerColor) { Brush.linearGradient(listOf(highlight, containerColor)) }
                 Box(Modifier.matchParentSize().background(glass))
                 val loading = bitmap == null && !finished && !video.poster.isNullOrBlank()
                 if (thumbnail != null) {
@@ -277,7 +290,14 @@ internal data class PosterArtwork(val bitmap: Bitmap?, val thumbnail: Bitmap?, v
                 if (loading) Spacer(Modifier.matchParentSize().lightSweep(rememberLightSweep()))
                 if(finished && bitmap==null && thumbnail==null) Icon(painterResource(R.drawable.ic_poster),"暂无封面",Modifier.size(32.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            bitmap?.let { Image(it.asImageBitmap(),if(frosted) null else "${video.title} 封面",Modifier.fillMaxSize(),contentScale=contentScale,alpha=opacity) }
+            if (bitmap != null) {
+                val image = remember(bitmap) { bitmap.asImageBitmap() }
+                val reveal = if (opacity == null) Modifier else Modifier.graphicsLayer {
+                    alpha = opacity.value
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }
+                Image(image, if (frosted) null else "${video.title} 封面", Modifier.fillMaxSize().then(reveal), contentScale = contentScale)
+            }
         }
     }
 }

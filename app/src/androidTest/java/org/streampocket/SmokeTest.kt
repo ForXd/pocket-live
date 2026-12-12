@@ -14,7 +14,7 @@ class SmokeTest {
         ui.onNodeWithTag("nav:1").performClick()
         ui.onNodeWithContentDescription("添加订阅").performClick()
         ui.onNodeWithTag("subscriptionInput").assertExists().performTextInput("https://example.org/sub.json")
-        ui.onNode(hasText("添加订阅") and hasClickAction()).assertIsEnabled()
+        ui.onNode(hasText("添加订阅") and hasClickAction() and hasAnyAncestor(hasTestTag("glassSheet"))).assertIsEnabled()
         ui.onNodeWithContentDescription("关闭").performClick()
         ui.onNodeWithTag("nav:2").performClick()
         ui.onNodeWithTag("historyGroups").assertExists()

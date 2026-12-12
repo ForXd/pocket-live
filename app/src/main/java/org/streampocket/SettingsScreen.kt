@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import androidx.compose.ui.res.painterResource
 import android.text.format.Formatter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -8,8 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
@@ -42,7 +41,10 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
     val transfer by model.updater.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    val sources=remember(s.saved.subscriptions) { s.saved.subscriptions.flatMap { it.sources }.filter { it.kind==SourceKind.VOD }.distinctBy { it.key } }
+    val sources = remember(page, s.saved.subscriptions) {
+        if (page == SettingsPage.RULES) s.saved.subscriptions.asSequence().flatMap { it.sources }
+            .filter { it.kind == SourceKind.VOD }.distinctBy { it.key }.toList() else emptyList()
+    }
     var clearTerms by rememberSaveable { mutableStateOf(false) }
     var disableHistory by rememberSaveable { mutableStateOf(false) }
     var showUsage by rememberSaveable { mutableStateOf(false) }
@@ -157,9 +159,9 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
                     }
                     SettingsEntry(destination.title,summary,{navigate(destination)},tag) {
                         when (destination) {
-                            SettingsPage.NETWORK -> LibraryGlyph(R.drawable.ic_play)
-                            SettingsPage.STORAGE -> LibraryGlyph(R.drawable.ic_library, secondary = true)
-                            SettingsPage.RULES -> LibraryGlyph(R.drawable.ic_sort)
+                            SettingsPage.NETWORK -> LibraryGlyph(R.drawable.ic_network)
+                            SettingsPage.STORAGE -> LibraryGlyph(R.drawable.ic_storage, secondary = true)
+                            SettingsPage.RULES -> LibraryGlyph(R.drawable.ic_rules)
                         }
                     }
                 }
@@ -289,6 +291,6 @@ private fun Modifier.themeLandscape(mode: ThemeMode) = drawWithCache {
         contentDescription = title
         if (summary != null) stateDescription = summary
     }, leading = leading) {
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

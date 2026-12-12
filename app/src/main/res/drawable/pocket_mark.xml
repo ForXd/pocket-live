@@ -1,12 +1,28 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <vector xmlns:aapt="http://schemas.android.com/aapt" xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- A folded pocket with a play aperture cut into its face. -->
-    <path android:fillType="evenOdd"
-        android:pathData="M31,40 Q31,36 35,36 L73,36 Q77,36 77,40 L77,60 Q77,65 72,68 L57,77 Q54,79 51,77 L36,68 Q31,65 31,60 Z M49,45 L49,64 L65,54.5 Z">
+    <!-- A film card peeking out of a folded silver pocket. -->
+    <path android:pathData="M32,36 Q33,32.5 38,31.3 L63,25.8 Q69,24.55 70.4,30 L71.1,32.4 H39 Q35,32.4 32,36 Z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="33" android:startY="37" android:endX="67" android:endY="72"
-                android:startColor="#FFFFFF" android:centerColor="#EBEBED" android:endColor="#ABABB0" />
+            <gradient android:startX="34" android:startY="32" android:endX="71" android:endY="26"
+                android:startColor="#6F7483" android:centerColor="#CDD4E2" android:endColor="#FAFCFF" />
         </aapt:attr>
     </path>
-    <path android:fillColor="#ADADB2" android:pathData="M35,31 L64,27 Q68,26.5 69,30 L70,32 L35,32 Z"/>
+    <path android:fillType="evenOdd"
+        android:pathData="M29.8,44 Q29.8,35.3 38.5,35.3 H69.5 Q78.2,35.3 78.2,44 V57.5 Q78.2,64.5 72,68.5 L59.2,77 Q54,80.5 48.8,77 L36,68.5 Q29.8,64.5 29.8,57.5 Z M47.6,46.9 C47.6,44.5 49.4,43.55 51.5,44.75 L65.4,52.75 Q68.8,54.8 65.4,56.85 L51.5,64.85 C49.4,66.05 47.6,65.1 47.6,62.7 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="35" android:startY="34" android:endX="68" android:endY="74">
+                <item android:offset="0" android:color="#FFFFFF" />
+                <item android:offset=".42" android:color="#EFF2F9" />
+                <item android:offset=".78" android:color="#C4CAD8" />
+                <item android:offset="1" android:color="#959CAB" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M37.6,69.55 C44,73.6 47.6,71 53.1,67.8 L71.7,56.9 Q78.2,53.15 78.2,46.2 V57.5 Q78.2,64.5 72,68.5 L59.2,77 Q54,80.5 48.8,77 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="48" android:startY="75" android:endX="77" android:endY="54"
+                android:startColor="#858B9B" android:centerColor="#CFD6E8" android:endColor="#F9FBFF" />
+        </aapt:attr>
+    </path>
 </vector>

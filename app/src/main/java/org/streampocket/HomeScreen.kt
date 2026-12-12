@@ -18,13 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.draw.clip
@@ -50,13 +44,13 @@ import androidx.compose.ui.unit.dp
                 .focusRequester(requester).testTag("searchInput").semantics { contentDescription="影片或频道名称" },trailingIcon={
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         AnimatedVisibility(query.isNotEmpty() || searchMode,enter=fadeIn(tween(120))+expandHorizontally(tween(180)),exit=fadeOut(tween(90))+shrinkHorizontally(tween(150))) {
-                            GlassIconButton(onClick=clear) { Icon(Icons.Default.Close,clearLabel) }
+                            GlassIconButton(onClick=clear) { Icon(painterResource(R.drawable.ic_close),clearLabel) }
                         }
                         if (cancelSearch != null) {
                             GlassIconButton(onClick=cancelSearch) { Icon(painterResource(R.drawable.ic_stop_search),"取消搜索") }
-                        } else GlassIconButton(onClick=submit,enabled=allowEmpty || query.isNotBlank(),
+                        } else GlassIconButton(onClick=submit,accent=true,enabled=allowEmpty || query.isNotBlank(),
                             colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.primary,
-                                contentColor=MaterialTheme.colorScheme.onPrimary)) { Icon(Icons.AutoMirrored.Filled.ArrowForward,"开始搜索") }
+                                contentColor=MaterialTheme.colorScheme.onPrimary)) { Icon(painterResource(R.drawable.ic_forward),"开始搜索") }
                     }
                 })
         }
@@ -104,7 +98,7 @@ import androidx.compose.ui.unit.dp
                 }
                 Box {
                     GlassIconButton(onClick={sortMenu=true},modifier=Modifier.testTag("searchSort")) {
-                        Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_sort),"排序：${s.searchOrder.label}")
+                        Icon(painterResource(R.drawable.ic_sort),"排序：${s.searchOrder.label}")
                     }
                     GlassMenu(title="排序",expanded=sortMenu,onDismissRequest={sortMenu=false}) {
                         SearchOrder.entries.forEach { order -> DropdownMenuItem(text={Text(order.label)},
@@ -329,7 +323,7 @@ internal fun SearchLanding(s: UiState, query: String, posters: PosterStore, subm
                             color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     RecommendationRating(film, prefix="suggestion")
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp), tint = colors.primary)
+                    Icon(painterResource(R.drawable.ic_forward), null, Modifier.size(18.dp), tint = colors.primary)
                 }
                 ContentDivider()
             }

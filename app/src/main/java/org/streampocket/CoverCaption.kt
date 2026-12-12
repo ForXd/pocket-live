@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -74,7 +73,7 @@ internal fun CoverCaption(video: Video, modifier: Modifier, featured: Boolean = 
             if (featured) {
                 Box(Modifier.size(IconFace)
                     .background(Brush.linearGradient(listOf(Color(0xfff7fbff), Color(0xffe4e6ee), Color(0xffd4d4e3))), CircleShape)) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "查看简介", Modifier.fillMaxSize().padding(6.dp),
+                    Icon(painterResource(R.drawable.ic_chevron_right), "查看简介", Modifier.fillMaxSize().padding(6.dp),
                         tint = NightColors.onPrimary)
                 }
             }

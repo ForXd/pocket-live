@@ -114,8 +114,13 @@ class AppFlowDeviceTest {
             ui.onNodeWithTag("nav:1").performClick()
             if(ui.onAllNodesWithTag("subscriptionInput").fetchSemanticsNodes().isEmpty()) ui.onNodeWithContentDescription("添加订阅").performClick()
             ui.onNodeWithTag("subscriptionInput").performTextReplacement("$base/sub")
-            ui.onNode(hasText("添加订阅") and hasClickAction()).performScrollTo().performClick()
+            ui.onNode(hasText("添加订阅") and hasClickAction() and hasAnyAncestor(hasTestTag("glassSheet"))).performScrollTo().performClick()
             ui.waitUntil(60000) { model.state.value.saved.subscriptions.size==1 }
+            // The import animation and the IME can finish after the new data is visible.
+            ui.waitUntil(10_000) {
+                ui.onAllNodesWithTag("subscriptionInput").fetchSemanticsNodes().isEmpty() &&
+                    ui.onAllNodesWithTag("nav:0").fetchSemanticsNodes().size == 1
+            }
             val original=model.state.value.saved.subscriptions.single()
             failSubscription.set(true)
             ui.runOnIdle { model.importSubscription(original.url,original) }
@@ -131,18 +136,23 @@ class AppFlowDeviceTest {
             ui.onNodeWithTag("searchInput").performTextReplacement("测试")
             ui.onNodeWithContentDescription("开始搜索").performClick()
             ui.waitUntil(60000) { model.state.value.results.size==(if(fullFlow) 2 else 1) && !model.state.value.searching }
-            ui.onNodeWithText("查看来源").performClick()
-            ui.onNodeWithText("测试源").performClick()
-            ui.waitUntil(60000) { model.state.value.detail!=null }
+            // The poster opens the detail. Verified provider rows now go straight to playback.
+            ui.onNodeWithTag("searchVideo:1").performClick()
+            ui.waitUntil(30_000) {
+                val snapshot = model.state.value
+                snapshot.results.isNotEmpty() && snapshot.results.all { snapshot.probes[it.probeKey()] == ProbeStatus.READY }
+            }
+            ui.onNodeWithTag("searchPoster:1").performClick()
+            ui.waitUntil(10_000) { model.state.value.detail != null }
             if(fullFlow) {
-                ui.onNodeWithContentDescription("关闭详情").performClick()
-                ui.waitUntil(60000) { !model.state.value.searching && model.state.value.results.size==2 }
-                ui.onNode(hasText("测试源2 · ",substring=true)).performClick()
-                ui.waitUntil(60000) { model.state.value.detail?.video?.source?.name=="测试源2" }
+                ui.onNodeWithContentDescription("关闭详情", useUnmergedTree = true).performClick()
+                val second = model.state.value.results.single { it.source.name == "测试源2" }
+                val choice = ui.onNodeWithTag("sourceChoice:${second.source.key}:1")
+                ui.waitUntil(10_000) { model.state.value.detail == null }
                 failMedia.set(true)
-                ui.onNodeWithTag("detailEpisodes").performClick()
-                ui.onNodeWithText("MP4集").performClick()
-                ui.waitUntil(60000) { ui.onAllNodes(hasText("播放失败",substring=true)).fetchSemanticsNodes().isNotEmpty() }
+                choice.performScrollTo().assertIsEnabled().performClick()
+                ui.waitUntil(10_000) { model.state.value.playback?.video?.source?.key == second.source.key }
+                ui.waitUntil(60_000) { ui.onAllNodesWithText("重试播放").fetchSemanticsNodes().isNotEmpty() }
                 val framesBeforeRetry=PlaybackMetrics.frames
                 failMedia.set(false)
                 ui.onNodeWithText("重试播放").performClick()
@@ -150,7 +160,12 @@ class AppFlowDeviceTest {
                 val supportsPip=ui.activity.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
                 instrument.sendStatus(0,android.os.Bundle().apply { putBoolean("pip_supported",supportsPip) })
                 if(supportsPip && includePip) {
-                    ui.onNodeWithContentDescription("进入画中画").performClick()
+                    // Retry may outlast the auto-hide timeout. Tap the video to reveal its controls.
+                    ui.runOnIdle {
+                        val video = checkNotNull(findPlayerView(ui.activity.window.decorView))
+                        if (!video.isControllerFullyVisible) video.performClick()
+                    }
+                    ui.onNodeWithContentDescription("进入画中画").assertIsDisplayed().performClick()
                     ui.waitUntil(60000) { ui.activity.isInPictureInPictureMode }
                     assertEquals(1L,PlaybackMetrics.created-PlaybackMetrics.released)
                     if(InstrumentationRegistry.getArguments().getString("pipInspectOnly")=="true") {
@@ -161,9 +176,11 @@ class AppFlowDeviceTest {
                     ui.waitUntil(60000) { !ui.activity.isInPictureInPictureMode }
                 }
                 if(!includePip) instrument.sendStatus(0,android.os.Bundle().apply { putString("pip_acceptance","NOT RUN in this isolated playback stress run; separate PiP acceptance remains required") })
-                ui.onNode(hasText("返回选集") or hasContentDescription("返回选集")).performClick()
+                ui.onNodeWithContentDescription("返回列表").performClick()
                 ui.waitUntil(60000) { PlaybackMetrics.created==PlaybackMetrics.released }
                 if(pipOnly) { assertEquals(0,PlaybackMetrics.samplers);return }
+                ui.onNodeWithTag("searchPoster:1").performClick()
+                ui.waitUntil(10_000) { model.state.value.detail != null }
             }
             val stress=InstrumentationRegistry.getArguments().getString("stressCycles")?.toIntOrNull()?.coerceIn(0,50) ?: 0
             val weakPlayers=mutableListOf<java.lang.ref.WeakReference<Any>>()
@@ -173,7 +190,7 @@ class AppFlowDeviceTest {
                 val frames=PlaybackMetrics.frames
                 val frameStart=android.os.SystemClock.elapsedRealtime()
                 ui.onNodeWithTag("detailEpisodes").performClick()
-                ui.onNodeWithText(if(label=="HLS集") "HLS" else "MP4").performClick()
+                ui.onNodeWithTag(if (label == "HLS集") "detailLine:1" else "detailLine:0").performClick()
                 ui.onNodeWithText(label).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
                 ui.waitUntil(120000) { PlaybackMetrics.frames>frames }
                 val firstFrame=android.os.SystemClock.elapsedRealtime()-frameStart

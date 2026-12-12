@@ -2,6 +2,8 @@ package org.streampocket
 
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.media3.ui.DefaultTimeBar
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -20,6 +22,33 @@ import java.net.InetAddress
 class PlayerLayoutDeviceTest {
     @get:Rule val ui=createAndroidComposeRule<MainActivity>()
     private fun view(v:View):GesturePlayerView? = if(v is GesturePlayerView) v else if(v is ViewGroup) (0 until v.childCount).firstNotNullOfOrNull { view(v.getChildAt(it)) } else null
+    @Test fun timestampFollowsPhysicalThumbWhenItGainsAnHourInRtl() {
+        ui.runOnIdle {
+            for (direction in listOf(View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL)) {
+                val panel = FrameLayout(ui.activity).apply { layoutDirection = direction }
+                val bar = DefaultTimeBar(ui.activity)
+                panel.addView(bar, FrameLayout.LayoutParams(1080, 120, android.view.Gravity.BOTTOM))
+                val duration = 7_200_000L
+                val bubble = TimelineScrubBubble(panel, bar, 0) { duration }
+                val label = panel.findViewWithTag<View>("timelineScrubBubble")
+                fun layoutPanel() {
+                    panel.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(560, View.MeasureSpec.EXACTLY))
+                    panel.layout(0, 0, 1080, 560)
+                }
+                layoutPanel()
+                bubble.onScrubStart(bar, duration / 4)
+                layoutPanel()
+                assertEquals(270f, label.x + label.width / 2f, 1f)
+                bubble.onScrubMove(bar, duration * 3 / 4)
+                layoutPanel()
+                assertEquals(810f, label.x + label.width / 2f, 1f)
+                bubble.onScrubStop(bar, duration * 3 / 4, false)
+                assertEquals(View.INVISIBLE, label.visibility)
+            }
+        }
+    }
+
     @Test fun nativePictureInPictureParamsMatchVideoAndAndroidLimits() {
         fun ratio(width:Int,height:Int,pixelRatio:Float=1f)=pictureInPictureAspect(width,height,pixelRatio).also {
             android.app.PictureInPictureParams.Builder().setAspectRatio(it).build()
@@ -113,6 +142,10 @@ class PlayerLayoutDeviceTest {
             ui.onNodeWithText("上一集").assertIsNotEnabled()
             ui.onNodeWithText("下一集").assertHeightIsAtLeast(48.dp)
             ui.onNodeWithText("全部选集").assertHeightIsAtLeast(48.dp)
+            val previousButton = ui.onNodeWithText("上一集").fetchSemanticsNode().boundsInWindow
+            val nextButton = ui.onNodeWithText("下一集").fetchSemanticsNode().boundsInWindow
+            assertEquals("Previous and next must stay on the same row", previousButton.center.y, nextButton.center.y, 1f)
+            assertEquals("Balance the paired step controls", previousButton.width, nextButton.width, 1f)
             ui.runOnIdle {
                 val playerView=view(ui.activity.window.decorView)!!
                 assertTrue("Native timestamp must remain visible at large font size",playerView.findViewById<View>(androidx.media3.ui.R.id.exo_position).isShown)
@@ -133,6 +166,26 @@ class PlayerLayoutDeviceTest {
                     val xy=IntArray(2);v.getLocationInWindow(xy)
                     return android.graphics.Rect(xy[0],xy[1],xy[0]+v.width,xy[1]+v.height)
                 }
+                val player = checkNotNull(pv.player)
+                val minimum = (48 * pv.resources.displayMetrics.density).toInt()
+                val intervals = mapOf(androidx.media3.ui.R.id.exo_rew_with_amount to player.seekBackIncrement,
+                    androidx.media3.ui.R.id.exo_ffwd_with_amount to player.seekForwardIncrement)
+                for ((id, increment) in intervals) {
+                    val button = pv.findViewById<android.widget.TextView>(id)
+                    assertEquals("Media3 seek duration", increment / 1000, button.text.toString().toLong())
+                    assertTrue("Seek touch target", button.isShown && button.height >= minimum && button.width >= minimum)
+                    assertFalse("Seek action needs an accessible name", button.contentDescription.isNullOrBlank())
+                }
+                val center = pv.findViewById<android.widget.ImageButton>(androidx.media3.ui.R.id.exo_play_pause)
+                assertTrue("Play/pause touch target", center.height >= minimum && center.width >= minimum)
+                val symbol = center.drawable.constantState!!.newDrawable()
+                val plate = android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888)
+                symbol.setBounds(0, 0, 48, 48)
+                symbol.draw(android.graphics.Canvas(plate))
+                for (y in 13..34) for (x in 13..34) {
+                    assertEquals("Video cannot bleed through the transport icon", 255, android.graphics.Color.alpha(plate.getPixel(x, y)))
+                }
+                plate.recycle()
                 val time=bounds(androidx.media3.ui.R.id.exo_time)
                 assertTrue("Quick actions clear seek target",bounds(androidx.media3.ui.R.id.exo_progress).bottom<=fullTarget.top+1)
                 assertTrue("Timestamps clear quick actions",time.right<=quickStart || time.bottom<=fullTarget.top+1)
@@ -158,6 +211,7 @@ class PlayerLayoutDeviceTest {
             assertEquals(initialSession, model.state.value.playback!!.sessionId)
             ui.onNodeWithText("全部选集").performScrollTo()
             ui.onNodeWithText("全部选集").performClick()
+            ui.onNodeWithText("已看 0%").assertDoesNotExist()
             captureUi(ui,"player-portrait-episodes")
             ui.onNodeWithContentDescription("关闭").performClick()
             ui.runOnIdle { view(ui.activity.window.decorView)!!.apply { controllerShowTimeoutMs=0;showController() } }
@@ -211,7 +265,14 @@ class PlayerLayoutDeviceTest {
                 assertTrue(ui.activity.window.attributes.screenBrightness>=.5f)
                 pv.showController()
             }
-            ui.mainClock.advanceTimeBy(1200)
+            ui.mainClock.autoAdvance = false
+            try {
+                ui.mainClock.advanceTimeBy(48)
+                ui.onNodeWithTag("gestureLevel").assertIsDisplayed()
+                captureUi(ui, "player-level")
+                ui.mainClock.advanceTimeBy(1200)
+                ui.onNodeWithTag("gestureLevel").assertDoesNotExist()
+            } finally { ui.mainClock.autoAdvance = true }
             captureUi(ui,"player-landscape")
             val viewport = ui.onNodeWithTag("videoViewport").getUnclippedBoundsInRoot()
             val playerWidth = viewport.right - viewport.left

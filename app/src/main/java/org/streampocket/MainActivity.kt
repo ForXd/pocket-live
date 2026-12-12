@@ -10,11 +10,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +39,44 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+
+private data class Destination(val id: Int, val title: String, val outline: Int, val solid: Int)
+
+private val destinations = listOf(
+    Destination(0, "首页", R.drawable.ic_home, R.drawable.ic_home_solid),
+    Destination(2, "历史", R.drawable.ic_history, R.drawable.ic_history_solid),
+    Destination(1, "订阅", R.drawable.ic_library, R.drawable.ic_library_solid),
+    Destination(3, "设置", R.drawable.ic_settings, R.drawable.ic_settings_solid),
+)
+
+@Composable
+private fun Destination.Glyph(selected: Boolean) {
+    Icon(painterResource(if (selected) solid else outline), null, Modifier.size(24.dp))
+}
+
+@Composable
+private fun PhoneDock(tab: Int, select: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val backdrop = remember(colors.background) {
+        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent,
+            colors.background.copy(alpha = .75f), colors.background))
+    }
+    val pill = remember { RoundedCornerShape(28.dp) }
+    Box(Modifier.fillMaxWidth().background(backdrop).navigationBarsPadding().padding(horizontal = PageGutter, vertical = 6.dp),
+        contentAlignment = Alignment.Center) {
+        Surface(modifier = Modifier.widthIn(max = 280.dp).fillMaxWidth().testTag("mainNavigation"), shape = pill,
+            color = Color.Transparent, contentColor = colors.onSurface, shadowElevation = 5.dp) {
+            DockDestinations(destinations.indexOfFirst { it.id == tab }, destinations.size,
+                Modifier.smokeGlass(pill, outlined = false).padding(horizontal = 4.dp, vertical = 2.dp)) {
+                destinations.forEach { destination ->
+                    val active = destination.id == tab
+                    DockDestination(active, destination.title, { select(destination.id) },
+                        Modifier.weight(1f).testTag("nav:${destination.id}")) { destination.Glyph(active) }
+                }
+            }
+        }
+    }
+}
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 class MainActivity : ComponentActivity() {
@@ -312,7 +346,7 @@ class MainActivity : ComponentActivity() {
             }
             GlassButton(shape=MaterialTheme.shapes.medium,onClick={model.importSubscription(url)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=url.isNotBlank() && "new" !in s.importing) {
                 if("new" in s.importing) LoadingStatus("正在导入…") else {
-                    Icon(Icons.Default.Add,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("添加订阅")
+                    Icon(painterResource(R.drawable.ic_add),null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("添加订阅")
                 }
             }
             GlassButton(shape=MaterialTheme.shapes.medium,onClick={chooseJson()},enabled="new" !in s.importing,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("选择 JSON 文件") }
@@ -338,7 +372,7 @@ class MainActivity : ComponentActivity() {
     if(!inline && recommendation!=null) { RecommendationPreview(s,model,::searchRecommendation);return@CardRouteHost }
     fun selectDestination(index:Int) {
         focusManager.clearFocus()
-        keyboard?.hide()
+        if (imeVisible) keyboard?.hide()
         if (returnToImport && index!=3) {
             returnToImport=false
             settingsPage=null
@@ -347,9 +381,6 @@ class MainActivity : ComponentActivity() {
         tab=index
         model.closeDetail()
     }
-    val destinations=listOf("首页","订阅","历史","设置")
-    val navigationOrder=listOf(0,2,1,3)
-    val navIcon:@Composable (Int)->Unit = { i -> Icon(painterResource(if(i==tab) listOf(R.drawable.ic_home_solid,R.drawable.ic_library_solid,R.drawable.ic_history_solid,R.drawable.ic_settings_solid)[i] else listOf(R.drawable.ic_home,R.drawable.ic_library,R.drawable.ic_history,R.drawable.ic_settings)[i]),null) }
     val showDock = !wide && !imeVisible && (inline || (s.detail==null && !s.detailLoading))
     CompositionLocalProvider(LocalPosterExpansion provides expansion) {
     Box(if(inline) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
@@ -407,22 +438,8 @@ class MainActivity : ComponentActivity() {
             }
             else Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars))
         },
-        bottomBar = { if(showDock) Box(Modifier.fillMaxWidth().background(
-            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent,
-                MaterialTheme.colorScheme.background.copy(alpha=.75f), MaterialTheme.colorScheme.background)))
-            .navigationBarsPadding().padding(horizontal=PageGutter,vertical=6.dp),
-            contentAlignment=Alignment.Center) {
-            Surface(modifier=Modifier.widthIn(max=280.dp).fillMaxWidth().testTag("mainNavigation"),shape=RoundedCornerShape(28.dp),
-                color=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface,shadowElevation=5.dp) {
-                DockDestinations(navigationOrder.indexOf(tab),navigationOrder.size,
-                    Modifier.smokeGlass(RoundedCornerShape(28.dp), outlined = false).padding(horizontal=4.dp,vertical=2.dp)) {
-                    navigationOrder.forEach { i ->
-                        DockDestination(tab==i,destinations[i],{selectDestination(i)},
-                            Modifier.weight(1f).testTag("nav:$i"),icon={navIcon(i)})
-                    }
-                }
-            }
-        } },snackbarHost={SnackbarHost(snack)}
+        bottomBar = { if (showDock) PhoneDock(tab, ::selectDestination) },
+        snackbarHost = { SnackbarHost(snack) }
     ) { padding ->
         val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
         val viewport = if(showDock) PaddingValues(start=padding.calculateStartPadding(direction),end=padding.calculateEndPadding(direction),top=padding.calculateTopPadding()) else padding
@@ -430,8 +447,13 @@ class MainActivity : ComponentActivity() {
         Row(Modifier.padding(viewport).consumeWindowInsets(padding).fillMaxSize().imePadding()) {
         if(wide) NavigationRail(containerColor=MaterialTheme.colorScheme.background,windowInsets=WindowInsets(0,0,0,0),modifier=Modifier.testTag("mainNavigation")) {
             Spacer(Modifier.height(24.dp))
-            navigationOrder.forEach { i -> PocketNavigationItem(tab==i,destinations[i],{selectDestination(i)},
-                Modifier.padding(horizontal=8.dp,vertical=4.dp).width(64.dp).testTag("nav:$i"),icon={navIcon(i)}) }
+            destinations.forEach { destination ->
+                val active = tab == destination.id
+                PocketNavigationItem(active, destination.title, { selectDestination(destination.id) },
+                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp).width(64.dp).testTag("nav:${destination.id}")) {
+                    destination.Glyph(active)
+                }
+            }
         }
         Box(Modifier.weight(1f).fillMaxSize()) {
             if(s.loadFailed) { Text("本地数据损坏，已停止读写以保留原文件。可在系统应用设置清除数据后重新导入。",Modifier.padding(24.dp)); return@Box }

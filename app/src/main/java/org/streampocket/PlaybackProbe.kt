@@ -13,13 +13,18 @@ import kotlin.coroutines.resumeWithException
 enum class ProbeStatus(val label:String) {
     UNCHECKED("排队中"), CHECKING("试播中"), READY("可播放"), FAILED("不可播放")
 }
-data class ProbeResult(val status:ProbeStatus,val resolution:String?=null,val episode:Episode?=null,val mimeType:String?=null,val lineName:String?=null)
+
+data class ProbeResult(
+    val status: ProbeStatus, val resolution: String? = null, val episode: Episode? = null,
+    val mimeType: String? = null, val lineName: String? = null, val decoder: RecoveredVideoDecoder? = null
+)
 internal fun Video.probeKey()=source.key+":"+id
 
 internal object ProbePolicy {
     const val SEARCH_READY_LIMIT=2
     const val CONCURRENCY=3
     const val MEDIA_TIMEOUT_MS=12_000L
+    const val CACHE_MS = 300_000L
 }
 
 internal class PlaybackProbe(private val calls: Call.Factory) {

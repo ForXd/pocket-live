@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -101,7 +98,7 @@ import androidx.compose.ui.unit.dp
                             CircularProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxSize().testTag("detailProgress"),
                                 strokeWidth = 2.dp, color = LocalContentColor.current, trackColor = LocalContentColor.current.copy(alpha=.25f))
                         }
-                        if (recent?.watchedToEnd == true) Icon(Icons.Default.Refresh, "重新播放", Modifier.size(20.dp))
+                        if (recent?.watchedToEnd == true) Icon(painterResource(R.drawable.ic_replay), "重新播放", Modifier.size(20.dp))
                         else Icon(painterResource(R.drawable.ic_play), if (resume) "继续观看" else "立即播放", Modifier.size(20.dp))
                     }
                     Spacer(Modifier.width(10.dp))
@@ -152,7 +149,7 @@ private fun detailCoverHeight(height: androidx.compose.ui.unit.Dp) = minOf(heigh
         val close=LocalPosterClose.current
         if(close!=null) GlassIconButton(onClick=close,modifier=Modifier.align(Alignment.TopEnd).padding(8.dp),
             colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=Color.Black.copy(alpha=.52f),contentColor=Color.White)) {
-            Icon(androidx.compose.material.icons.Icons.Default.Close,"关闭详情")
+            Icon(painterResource(R.drawable.ic_close),"关闭详情")
         } else PocketBack(back, Modifier.align(Alignment.TopStart).padding(start=PageGutter-IconFaceInset,top=6.dp), label = label,overVideo=true)
     }
 }

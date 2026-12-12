@@ -2,8 +2,6 @@
 package org.streampocket
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -53,7 +51,7 @@ internal fun FullscreenHeader(
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                     containerColor = Color.Transparent, contentColor = Color.White,
                 ),
-            ) { Icon(Icons.Default.MoreVert, "更多播放选项") }
+            ) { Icon(painterResource(R.drawable.ic_more), "更多播放选项") }
         }
         if (!singleRow) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { episodeActions() }
     }

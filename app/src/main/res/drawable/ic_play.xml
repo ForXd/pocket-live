@@ -1,1 +1,7 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFFFF" android:pathData="M8,5V19L19,12Z"/></vector>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M6.55,5.62 C6.55,3.96 7.82,3.29 9.27,4.12 L20.08,10.47 C21.41,11.25 21.41,12.75 20.08,13.53 L9.27,19.88 C7.82,20.71 6.55,20.04 6.55,18.38 Z" />
+</vector>

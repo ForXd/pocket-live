@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import androidx.compose.ui.res.painterResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -12,17 +13,16 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.staggeredgrid.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -30,10 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -210,24 +206,24 @@ import androidx.compose.ui.text.style.LineBreak
                         }
                         if (compactTools) {
                             GlassIconButton(onClick={recommendationFilters.value=true},modifier=picker) {
-                                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_sort),null)
+                                Icon(painterResource(R.drawable.ic_sort),null)
                             }
                         } else {
                             if (!filterPane) GlassTextButton(onClick={recommendationFilters.value=true},modifier=picker.widthIn(max=tagWidth),
                                 contentPadding=PaddingValues(horizontal=4.dp)) {
                                 Text(s.recommendTag,Modifier.weight(1f,fill=false),style=MaterialTheme.typography.labelLarge,
                                     maxLines=1,overflow=TextOverflow.Ellipsis)
-                                Icon(Icons.Default.ArrowDropDown,null,Modifier.size(16.dp))
+                                Icon(painterResource(R.drawable.ic_chevron_down),null,Modifier.size(16.dp))
                             }
-                            GlassIconButton(onClick=::refreshRecommendations,enabled=!s.recommendLoading) {
-                                Icon(Icons.Default.Refresh,"刷新推荐")
+                            GlassIconButton(onClick=::refreshRecommendations,accent=true,enabled=!s.recommendLoading) {
+                                Icon(painterResource(R.drawable.ic_refresh),"刷新推荐")
                             }
                         }
                     }
-                    GlassIconButton(onClick=onOpenSearch,modifier=Modifier.testTag("openSearch"),
+                    GlassIconButton(onClick=onOpenSearch,accent=true,modifier=Modifier.testTag("openSearch"),
                         colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.primaryContainer,
                             contentColor=MaterialTheme.colorScheme.primary)) {
-                        Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_search),"搜索")
+                        Icon(painterResource(R.drawable.ic_search),"搜索")
                     }
                 }
                 if(selectedTab==2) LiveFilters(s,model,liveGroup,recent) { liveGroup=it }
@@ -269,17 +265,17 @@ import androidx.compose.ui.text.style.LineBreak
             LazyRow(Modifier.fillMaxWidth().testTag("activeCatalogFilters"),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 items(sources.filter { it.key in s.catalogSourceKeys },key={it.key}) { selected ->
                     InputChip(selected=true,border=null,onClick={model.browseSources(s.catalogSourceKeys-selected.key,query=catalogQuery.trim(),genres=s.catalogGenres)},
-                        label={Text(selected.name,maxLines=1,overflow=TextOverflow.Ellipsis)},trailingIcon={Icon(Icons.Default.Close,"取消${selected.name}",Modifier.size(16.dp))},
+                        label={Text(selected.name,maxLines=1,overflow=TextOverflow.Ellipsis)},trailingIcon={Icon(painterResource(R.drawable.ic_close),"取消${selected.name}",Modifier.size(16.dp))},
                         modifier=Modifier.widthIn(max=200.dp).testTag("activeSource:${selected.key}"))
                 }
                 items(s.catalogGenres.sortedBy { it.ordinal },key={it.name}) { genre ->
                     InputChip(selected=true,border=null,onClick={model.browseSources(s.catalogSourceKeys,query=catalogQuery.trim(),genres=s.catalogGenres-genre)},
-                        label={Text(genre.label)},trailingIcon={Icon(Icons.Default.Close,"取消${genre.label}",Modifier.size(16.dp))},
+                        label={Text(genre.label)},trailingIcon={Icon(painterResource(R.drawable.ic_close),"取消${genre.label}",Modifier.size(16.dp))},
                         modifier=Modifier.testTag("activeGenre:${genre.name}"))
                 }
                 s.categories.find { it.id==s.catalogCategory }?.let { category -> item {
                     InputChip(selected=true,border=null,onClick={model.browseSources(s.catalogSourceKeys,query=catalogQuery.trim())},label={Text(category.name)},
-                        trailingIcon={Icon(Icons.Default.Close,"取消${category.name}",Modifier.size(16.dp))})
+                        trailingIcon={Icon(painterResource(R.drawable.ic_close),"取消${category.name}",Modifier.size(16.dp))})
                 } }
             }
         }
@@ -366,7 +362,8 @@ import androidx.compose.ui.text.style.LineBreak
     var spotlightId by rememberSaveable(s.recommendType, s.recommendTag, sort.name) { mutableStateOf<String?>(null) }
     val index = (0 until spotlightCount).firstOrNull { videos[it].id == spotlightId } ?: 0
     val featured = videos.getOrNull(index)
-    val gridVideos = remember(videos, index) { videos.filterIndexed { i, _ -> i != index } }
+    // The grid shares the original list. A shuffle only changes the single index it skips.
+    fun gridVideo(i: Int) = videos[if (i < index) i else i + 1]
     val resume = remember(s.saved) { s.saved.homeResume() }
     val grid=rememberLazyStaggeredGridState()
     val launchPosters = LocalFirstViewportPosters.current
@@ -449,7 +446,8 @@ import androidx.compose.ui.text.style.LineBreak
                     if (resume != null) item(key="home:resume", span=StaggeredGridItemSpan.FullLine, contentType="continue") {
                         ContinueWatching(resume, model)
                     }
-                    items(gridVideos,key={it.id},contentType={"recommendation"}) { video ->
+                    items((videos.size - 1).coerceAtLeast(0), key = { gridVideo(it).id }, contentType = { "recommendation" }) { i ->
+                        val video = gridVideo(i)
                         PosterGridCard(video,model,Modifier.animateItem(fadeInSpec=tween(200),placementSpec=tween(290),
                             fadeOutSpec=tween(140)).testTag("recommendation:${video.id}"),"recommend") { model.openRecommendation(video) }
                     }
@@ -494,7 +492,7 @@ import androidx.compose.ui.text.style.LineBreak
             item { Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("推荐分类",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
                 if (compactTools) GlassIconButton(onClick={close();refresh()},enabled=!s.recommendLoading) {
-                    Icon(Icons.Default.Refresh,"刷新推荐")
+                    Icon(painterResource(R.drawable.ic_refresh),"刷新推荐")
                 }
                 if (!filterPane) PocketClose(close)
             } }
@@ -532,26 +530,26 @@ import androidx.compose.ui.text.style.LineBreak
         enter=fadeIn(tween(120))+scaleIn(tween(160),initialScale=.9f),
         exit=fadeOut(tween(100))+scaleOut(tween(110),targetScale=.9f)) {
         GlassIconButton(onClick=onClick,enabled=visible,modifier=Modifier.size(IconTarget).testTag("backToTop")) {
-            Icon(Icons.Default.KeyboardArrowUp,"回到顶部")
+            Icon(painterResource(R.drawable.ic_collapse),"回到顶部")
         }
     }
 }
 
-/** Artwork meets the outer clip; no inset surface or independently rounded poster. */
 @Composable private fun RowScope.DiscoveryTab(label:String,selected:Boolean,modifier:Modifier=Modifier,onClick:()->Unit) {
-    Tab(selected=selected,onClick=onClick,modifier=modifier.weight(1f).heightIn(min=IconTarget),
+    Tab(selected=selected,onClick=onClick,modifier=modifier.weight(1f).heightIn(min=IconTarget).clip(MaterialTheme.shapes.medium),
         selectedContentColor=MaterialTheme.colorScheme.onSurface,unselectedContentColor=MaterialTheme.colorScheme.onSurfaceVariant) {
         Text(label,style=if (LocalDensity.current.fontScale > 1.3f) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
             maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
 
+/** The artwork and its caption share the card outline. */
 @Composable private fun DiscoveryCard(modifier:Modifier=Modifier,featured:Boolean=false,onClick:()->Unit,content:@Composable ColumnScope.()->Unit) {
     val interaction=remember { MutableInteractionSource() }
     Card(onClick=onClick,modifier=modifier.pressFeedback(interaction),interactionSource=interaction,
         shape=if (featured) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large,
         colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation=CardDefaults.cardElevation(defaultElevation=1.dp,pressedElevation=0.dp),content=content)
+        elevation=CardDefaults.cardElevation(defaultElevation=0.dp,pressedElevation=0.dp),content=content)
 }
 
 @Composable internal fun RecommendationRating(video:Video,modifier:Modifier=Modifier,prefix:String="recommend") {
@@ -559,7 +557,7 @@ import androidx.compose.ui.text.style.LineBreak
     if(rating!=null) Surface(modifier=modifier.testTag("${prefix}Rating:${video.id}").semantics { contentDescription="${if(video.source == Recommendations.source) "豆瓣" else "来源"}评分 $rating 分" },
         shape=RoundedCornerShape(50),color=Color(0xe611121c),contentColor=Color.White) {
         Row(Modifier.padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            Icon(Icons.Default.Star,null,Modifier.size(15.dp).testTag("${prefix}Star:${video.id}"),tint=RatingGold)
+            Icon(painterResource(R.drawable.ic_rating),null,Modifier.size(15.dp).testTag("${prefix}Star:${video.id}"),tint=RatingGold)
             Text(rating,style=MaterialTheme.typography.labelMedium, fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
         }
     }
@@ -572,8 +570,8 @@ import androidx.compose.ui.text.style.LineBreak
     }
     val menu: @Composable () -> Unit = {
         Box {
-            if(compact) GlassIconButton(onClick={expanded=true},modifier=Modifier.size(48.dp).testTag("discoverySort")) { Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_sort),"排序：${selected.label}") }
-            else GlassTextButton(onClick={expanded=true},modifier=Modifier.heightIn(min=48.dp).testTag("discoverySort")) { Text("排序：${selected.label}");Icon(Icons.Default.ArrowDropDown,null) }
+            if(compact) GlassIconButton(onClick={expanded=true},modifier=Modifier.size(48.dp).testTag("discoverySort")) { Icon(painterResource(R.drawable.ic_sort),"排序：${selected.label}") }
+            else GlassTextButton(onClick={expanded=true},modifier=Modifier.heightIn(min=48.dp).testTag("discoverySort")) { Text("排序：${selected.label}");Icon(painterResource(R.drawable.ic_chevron_down),null) }
             GlassMenu(title="排序",expanded=expanded,onDismissRequest={expanded=false}) {
                 DiscoverySort.entries.forEach { option ->
                     DropdownMenuItem(text={Text(option.label)},onClick={onSelect(option);expanded=false},

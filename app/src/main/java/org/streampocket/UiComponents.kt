@@ -2,6 +2,13 @@
 package org.streampocket
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -14,10 +21,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -34,8 +37,25 @@ import androidx.compose.ui.unit.sp
 }
 @Composable fun EmptyPanel(title:String,body:String,icon:Int) {
     Column(Modifier.fillMaxWidth().padding(horizontal=PageGutter,vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Surface(shape=androidx.compose.foundation.shape.CircleShape,color=MaterialTheme.colorScheme.primaryContainer) {
-            Icon(painterResource(icon),null,Modifier.padding(16.dp).size(28.dp),tint=MaterialTheme.colorScheme.primary)
+        val colors = MaterialTheme.colorScheme
+        // A small stack of film cards. The two background cards need no layouts or image assets.
+        Box(Modifier.size(96.dp, 64.dp).drawWithCache {
+            val leaf = Size(41.dp.toPx(), 49.dp.toPx())
+            val radius = CornerRadius(11.dp.toPx())
+            onDrawBehind {
+                for (side in -1..1 step 2) {
+                    val pivot = center + Offset(side * 17.dp.toPx(), 2.dp.toPx())
+                    rotate(14f * side, pivot) {
+                        drawRoundRect(colors.surfaceContainerHigh, pivot - Offset(leaf.width / 2, leaf.height / 2), leaf, radius)
+                    }
+                }
+            }
+        }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(50.dp, 57.dp).background(
+                Brush.linearGradient(listOf(colors.onSurface, colors.secondary)), MaterialTheme.shapes.large),
+                contentAlignment = Alignment.Center) {
+                Icon(painterResource(icon), null, Modifier.size(26.dp), tint = colors.surface)
+            }
         }
         Text(title,style=MaterialTheme.typography.titleMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
         Text(body,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
@@ -51,7 +71,7 @@ import androidx.compose.ui.unit.sp
                 Text(title,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurface)
                 Text(summary.replace(" · "," / "),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.Default.KeyboardArrowDown,if(expanded) "收起$title" else "展开$title",Modifier.graphicsLayer { rotationZ=rotation })
+            Icon(painterResource(R.drawable.ic_chevron_down),if(expanded) "收起$title" else "展开$title",Modifier.graphicsLayer { rotationZ=rotation })
         }
         AnimatedVisibility(expanded,enter=expandVertically(tween(220))+fadeIn(tween(150)),exit=shrinkVertically(tween(180))+fadeOut(tween(100))) {
             Column(Modifier.padding(start=16.dp,end=16.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
@@ -127,9 +147,16 @@ internal val ContentCardShape = RoundedCornerShape(22.dp)
 }
 
 @Composable fun ContentFilterChip(selected:Boolean,onClick:()->Unit,modifier:Modifier=Modifier,reserveSelectionSpace:Boolean=true,label:@Composable ()->Unit) {
+    val check = animateFloatAsState(if (selected) 1f else 0f, tween(145), label = "filterCheck")
     FilterChip(selected=selected,onClick=onClick,label=label,modifier=modifier.minimumInteractiveComponentSize(),shape=androidx.compose.foundation.shape.CircleShape,
         border=null,
-        leadingIcon=if(selected) { { Icon(Icons.Default.Check,null,Modifier.size(14.dp)) } } else if(reserveSelectionSpace) { { Spacer(Modifier.size(14.dp)) } } else null,
+        leadingIcon=if (selected || reserveSelectionSpace) { {
+            if (selected) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(14.dp).graphicsLayer {
+                alpha = check.value
+                scaleX = .65f + .35f * check.value
+                scaleY = scaleX
+            }) else Spacer(Modifier.size(14.dp))
+        } } else null,
         colors=FilterChipDefaults.filterChipColors(containerColor=androidx.compose.ui.graphics.Color.Transparent,
             labelColor=MaterialTheme.colorScheme.onSurfaceVariant,selectedContainerColor=MaterialTheme.colorScheme.primaryContainer,
             selectedLabelColor=MaterialTheme.colorScheme.onPrimaryContainer,selectedLeadingIconColor=MaterialTheme.colorScheme.primary))
@@ -157,7 +184,15 @@ internal val ContentCardShape = RoundedCornerShape(22.dp)
             Surface(shape=MaterialTheme.shapes.extraLarge,shadowElevation=0.dp,color=MaterialTheme.colorScheme.surfaceContainerLow,
                 border=androidx.compose.foundation.BorderStroke(1.dp,if(focused) MaterialTheme.colorScheme.primary.copy(alpha=.75f) else MaterialTheme.colorScheme.outlineVariant)) {
                 Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(start=16.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    if (showSearchIcon) Icon(painterResource(R.drawable.ic_search),null,Modifier.size(20.dp),tint=if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (showSearchIcon) {
+                        val focus = animateFloatAsState(if (focused) 1f else 0f, tween(205), label = "searchFocus")
+                        Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp).graphicsLayer {
+                            val lift = 4 * focus.value * (1 - focus.value)
+                            scaleX = 1f + lift * .12f
+                            scaleY = scaleX
+                            rotationZ = -12f * lift
+                        }, tint = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Box(Modifier.weight(1f).padding(vertical=12.dp)) {
                         if(value.isEmpty()) Text(placeholder,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         input()

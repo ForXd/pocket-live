@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.isVisible
 import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.TimeBar
 import kotlin.math.roundToInt
@@ -46,11 +47,17 @@ internal class TimelineScrubBubble(
     }
     private var duration = 0L
     private var shownSecond = -1L
+    private var trackWidth = 0
+    private var targetX = 0f
 
     init {
-        // Physical left deliberately matches DefaultTimeBar's drawing order in both layout directions.
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
-        controls.addView(label, FrameLayout.LayoutParams(wrap, wrap, Gravity.LEFT or Gravity.TOP))
+        controls.addView(label, FrameLayout.LayoutParams(wrap, wrap, Gravity.START or Gravity.TOP))
+        // The thumb has physical coordinates even in RTL. A longer timestamp can move
+        // the label's layout origin after a measure, so restore its absolute position.
+        label.addOnLayoutChangeListener { view, left, _, _, _, oldLeft, _, _, _ ->
+            if (left != oldLeft && view.isVisible) view.x = targetX
+        }
         bar.addListener(this)
     }
 
@@ -69,8 +76,9 @@ internal class TimelineScrubBubble(
 
         // Round to the same second displayed by Media3 in its native timestamp.
         val second = (position.coerceIn(0, duration) + 500L) / 1000L
-        if (second != shownSecond) {
+        if (second != shownSecond || trackWidth != track.width()) {
             shownSecond = second
+            trackWidth = track.width()
             label.text = DateUtils.formatElapsedTime(second)
             label.measure(View.MeasureSpec.makeMeasureSpec(track.width(), View.MeasureSpec.AT_MOST),
                 View.MeasureSpec.UNSPECIFIED)
@@ -78,8 +86,9 @@ internal class TimelineScrubBubble(
         val center = track.left + track.width() * (position.toDouble() / duration).coerceIn(0.0, 1.0)
         val left = (center.roundToInt() - label.measuredWidth / 2)
             .coerceIn(track.left, track.right - label.measuredWidth)
-        label.translationX = (left - label.left).toFloat()
-        label.translationY = (track.top - dp(4) - label.measuredHeight - label.top).toFloat()
+        targetX = left.toFloat()
+        label.x = targetX
+        label.y = (track.top - dp(4) - label.measuredHeight).toFloat()
         label.visibility = View.VISIBLE
     }
 

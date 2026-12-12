@@ -162,7 +162,8 @@ internal class CardReturn(private val scope: CoroutineScope, private val onRetur
     }
 }
 
-internal val LocalCardReturn = staticCompositionLocalOf<CardReturn?> { null }
+// A new branch changes the Back owner. Do not invalidate unrelated controls, e.g. the persistent dock.
+internal val LocalCardReturn = compositionLocalOf<CardReturn?> { null }
 internal fun CardReturn?.commit(action: () -> Unit) {
     if (this == null) action() else finish(action)
 }

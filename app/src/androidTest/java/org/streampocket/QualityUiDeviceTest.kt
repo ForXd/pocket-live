@@ -57,7 +57,7 @@ class QualityUiDeviceTest {
             capture("subscriptions-empty")
             ui.onNodeWithContentDescription("添加订阅").performClick()
             ui.onNodeWithTag("subscriptionInput").performTextReplacement("$base/sub")
-            ui.onNode(hasText("添加订阅") and hasClickAction()).performScrollTo().performClick()
+            ui.onNode(hasText("添加订阅") and hasClickAction() and hasAnyAncestor(hasTestTag("glassSheet"))).performScrollTo().performClick()
             ui.waitUntil(60000) { model.state.value.saved.subscriptions.size==1 }
             // Closing the import sheet and restoring the dock after IME dismissal follow the saved-data update.
             ui.waitUntil(10_000) {

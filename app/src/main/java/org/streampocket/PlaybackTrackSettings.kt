@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -35,17 +38,23 @@ private val playbackSpeeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f)
         TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(0.dp),
             modifier = Modifier.heightIn(min = IconTarget).testTag("quickPlayerSpeed")
                 .semantics { contentDescription = "切换倍速，当前 ${formatBoost(speed)}" }) {
-            Text(formatBoost(speed), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                color = if (fullscreen) NightColors.secondary else colors.onSecondaryContainer,
-                modifier = Modifier.background(if (fullscreen) Color.Black.copy(alpha = .65f) else colors.secondaryContainer,
-                    MaterialTheme.shapes.medium).padding(horizontal = 12.dp, vertical = 6.dp))
+            val ink = if (fullscreen) Color.White else colors.onSecondaryContainer
+            val fill = if (fullscreen) Color.Black.copy(alpha = .65f) else colors.secondaryContainer
+            val arrow = animateFloatAsState(if (expanded) 180f else 0f, tween(160), label = "speedMenu")
+            Row(Modifier.background(fill, MaterialTheme.shapes.medium).padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(formatBoost(speed), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    color = ink, maxLines = 1)
+                Icon(painterResource(R.drawable.ic_chevron_down), null,
+                    Modifier.size(14.dp).graphicsLayer { rotationZ = arrow.value }, tint = ink)
+            }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
             shape = MaterialTheme.shapes.large, containerColor = colors.surfaceContainerHigh) {
             playbackSpeeds.forEach { value ->
                 DropdownMenuItem(
                     text = { Text(formatBoost(value), color = if (speed == value) colors.primary else colors.onSurface) },
-                    trailingIcon = { if (speed == value) Icon(Icons.Default.Check, null, tint = colors.primary) },
+                    trailingIcon = { if (speed == value) Icon(painterResource(R.drawable.ic_check), null, tint = colors.primary) },
                     modifier = Modifier.heightIn(min = IconTarget).testTag("quickSpeed:$value").semantics { selected = speed == value },
                     onClick = { expanded = false; view.chooseSpeed(value) }
                 )

@@ -73,10 +73,11 @@ class DiscoveryDeviceTest {
             ui.runOnIdle { model.recommend(more=true) }
             ui.waitUntil(15000) { model.state.value.recommendations.size==21 }
             assertFalse(model.state.value.recommendMore)
-            ui.onNodeWithText("电影",useUnmergedTree=true).performClick()
+            ui.onNodeWithTag("recommendCategoryPicker").performClick()
+            ui.onNodeWithTag("recommendType:movie").performClick()
+            ui.onNodeWithTag("applyRecommendCategory").performClick()
             ui.waitUntil(15000) { model.state.value.recommendations.firstOrNull()?.title=="movie 推荐 1-1" }
             fail.set(true)
-            ui.onNodeWithTag("recommendControls").performScrollToNode(hasTestTag("recommendCategoryPicker"))
             ui.onNodeWithTag("recommendCategoryPicker").performClick()
             ui.onNodeWithTag("recommendCategory:最新").performClick()
             ui.onNodeWithTag("applyRecommendCategory").performClick()
@@ -85,10 +86,10 @@ class DiscoveryDeviceTest {
             fail.set(false);ui.onNodeWithText("重试推荐").performClick()
             ui.waitUntil(15000) { model.state.value.recommendError==null && !model.state.value.recommendLoading }
             ui.onNodeWithText("movie 推荐 1-1").performClick()
+            ui.onNodeWithTag("searchRecommendationSources").assertIsDisplayed().performClick()
             ui.waitUntil(15000) { !model.state.value.searching && model.state.value.results.isNotEmpty() }
             ui.onNodeWithTag("searchInput").assertTextContains("movie 推荐 1-1")
-            ui.onNodeWithTag("nav:0").performClick()
-            if(ui.onAllNodesWithContentDescription("返回推荐").fetchSemanticsNodes().isNotEmpty()) ui.onNodeWithContentDescription("返回推荐").performClick()
+            ui.onNodeWithContentDescription("返回推荐").performClick()
             ui.onNodeWithText("分类").performClick()
             ui.waitUntil(15000) { model.state.value.categories.isNotEmpty() }
             ui.onNodeWithTag("catalogGenrePicker").performClick()
@@ -102,8 +103,7 @@ class DiscoveryDeviceTest {
             ui.onNodeWithContentDescription("开始搜索").performClick()
             ui.waitUntil(15000) { model.state.value.catalogQuery=="测试" && !model.state.value.catalogLoading }
             // The keyboard reduces the viewport; scroll the lazy list before selecting its result.
-            ui.onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))
-                .performScrollToNode(hasText("分类结果"))
+            ui.onNodeWithTag("catalogList").performScrollToNode(hasTestTag("catalogVideo:fixture"))
             ui.onNodeWithText("分类结果").performClick()
             ui.waitUntil(15000) { model.state.value.detail!=null }
             assertEquals("fixture",model.state.value.detail!!.video.id)

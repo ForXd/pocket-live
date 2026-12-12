@@ -31,7 +31,8 @@ class PlaybackController(
     private val health:(PlaybackHealth)->Unit = {},
     private var smoothMode:Boolean = false,
     private val durationChanged:(Long)->Unit = {},
-    private val playbackConfirmed:()->Unit = {},
+    private val recoveredDecoder: RecoveredVideoDecoder? = null,
+    private val playbackConfirmed: (RecoveredVideoDecoder?) -> Unit = {},
     private val bufferingChanged:(Boolean)->Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -97,7 +98,8 @@ class PlaybackController(
             val rejected=excludedDecoders.toSet() // Codec selection runs on the playback thread.
             val diagnosticOwner=++PlaybackMetrics.nextDiagnosticOwner
             val reportCleanup=cleanupFailed // AppModel-only callback, never retain the screen/controller.
-            val renderers=playbackRenderers(context,rejected,diagnosticOwner) { failure ->
+            val preferred = recoveredDecoder?.takeIf { it.smoothMode == smoothMode }
+            val renderers=playbackRenderers(context,rejected,diagnosticOwner,preferred) { failure ->
                 PlaybackMetrics.cleanupFailures++
                 PlaybackMetrics.recordRelease("renderer-cleanup-failure class=${failure.javaClass.name} suppressed=${failure.suppressed.size}")
                 androidx.media3.common.util.Log.e("RendererCleanup","Final renderer cleanup failed",failure)
@@ -165,8 +167,11 @@ class PlaybackController(
                 }
             }
             listener=events; p.addListener(events)
-            outputObserver=PlaybackOutputObserver(p) {
-                if(player===p && !closed) playbackConfirmed()
+            outputObserver = PlaybackOutputObserver(p) { video ->
+                if (player === p && !closed) {
+                    val recovered = video && (preferred != null || rejected.isNotEmpty())
+                    playbackConfirmed(if (recovered) outputObserver?.confirmedDecoder(smoothMode) else null)
+                }
             }.also(p::addAnalyticsListener)
             p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                 .setSpatializationBehavior(C.SPATIALIZATION_BEHAVIOR_NEVER).build(),true)
@@ -312,7 +317,7 @@ class PlaybackController(
 
 @androidx.annotation.OptIn(markerClass=[androidx.media3.common.util.UnstableApi::class])
 internal fun playbackRenderers(context:Context,rejected:Set<String> = emptySet(),diagnosticOwner:Long?=null,
-    onCleanupFailure:(RuntimeException)->Unit):DefaultRenderersFactory {
+    preferred: RecoveredVideoDecoder? = null, onCleanupFailure:(RuntimeException)->Unit):DefaultRenderersFactory {
     return object:DefaultRenderersFactory(context.applicationContext) {
         override fun createRenderers(eventHandler:android.os.Handler,videoListener:androidx.media3.exoplayer.video.VideoRendererEventListener,audioListener:androidx.media3.exoplayer.audio.AudioRendererEventListener,textOutput:androidx.media3.exoplayer.text.TextOutput,metadataOutput:androidx.media3.exoplayer.metadata.MetadataOutput):Array<Renderer> {
             val delegates=super.createRenderers(eventHandler,videoListener,audioListener,textOutput,metadataOutput)
@@ -336,8 +341,12 @@ internal fun playbackRenderers(context:Context,rejected:Set<String> = emptySet()
         }
     }.setEnableDecoderFallback(true)
         .setMediaCodecSelector { mime,secure,tunnel ->
-            androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime,secure,tunnel)
-                .filterNot { it.name in rejected }
+            val candidates = androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT
+                .getDecoderInfos(mime, secure, tunnel)
+            val available = if (rejected.isEmpty()) candidates else candidates.filterNot { it.name in rejected }
+            // Move the proven decoder first, preserving Media3's other candidates and fallback order.
+            if (preferred == null || !preferred.matches(mime, secure, tunnel) || available.size < 2) available
+            else available.sortedBy { if (it.name == preferred.name) 0 else 1 }
         }
 }
 

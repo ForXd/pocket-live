@@ -137,10 +137,20 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
     private var probeGeneration=0L
     private val probeNetwork=Network({ _state.value.saved.allowHttp },dns=dns,requestLimit=ProbePolicy.CONCURRENCY)
     private val trialSlot=Mutex()
+    private val decoderPreferences = DecoderPreferences()
+
+    internal fun recoveredDecoder(playback: Playback) =
+        decoderPreferences.forPlayback(playback, state.value.smoothPlayback)
+
     private suspend fun trialEpisode(video:Video, episode:Episode):ProbeResult = trialSlot.withLock {
         val snapshot=state.value
         val rules=if(snapshot.saved.adFilter) snapshot.saved.adRules[video.source.key].orEmpty().toSet() else emptySet()
-        runPlaybackTrial(getApplication(),probeNetwork,episode,snapshot.saved.adFilter,rules,snapshot.smoothPlayback)
+        val result = runPlaybackTrial(getApplication(),probeNetwork,episode,snapshot.saved.adFilter,rules,snapshot.smoothPlayback)
+        currentCoroutineContext().ensureActive()
+        if (video.source.kind == SourceKind.VOD && result.status == ProbeStatus.READY) {
+            decoderPreferences.record(video.playbackKey(episode), result.decoder)
+        }
+        result
     }
     private val sourceTrials=java.util.concurrent.atomic.AtomicInteger()
     private val alternativeTrials=java.util.concurrent.atomic.AtomicInteger()
@@ -196,8 +206,7 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
         for((index,candidate) in candidates.withIndex()) {
             val (lineName,episode)=candidate
             val id=key to episode.url
-            val prior=state.value.lineTrials[key]?.get(episode.url)
-                ?: probeCache[id]?.takeIf { System.currentTimeMillis()-it.first in 0..300_000L }?.second
+            val prior=state.value.lineTrials[key]?.get(episode.url) ?: recentTrial(id)
             val result=prior ?: try {
                 trialEpisode(video,episode)
             } catch(e:CancellationException) {
@@ -221,6 +230,9 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
         }
         return true
     }
+    private fun recentTrial(id: Pair<String, String>) = probeCache[id]
+        ?.takeIf { System.currentTimeMillis() - it.first in 0..ProbePolicy.CACHE_MS }?.second
+
     private fun rememberTrial(key:String,result:ProbeResult) {
         val url=result.episode?.url ?: return
         val id=key to url
@@ -778,9 +790,10 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
         return if(probeCatalog) catalogQuery.isNotBlank() && catalogVideos.any { it.probeKey()==key }
             else searchQuery.isNotBlank() && results.any { it.probeKey()==key }
     }
-    fun playbackConfirmed(sessionId:String) {
+    fun playbackConfirmed(sessionId:String, decoder: RecoveredVideoDecoder? = null) {
         val snapshot=state.value
         val playing=snapshot.playback?.takeIf { it.sessionId==sessionId && it.video.source.kind==SourceKind.VOD } ?: return
+        decoderPreferences.record(playing.key, decoder)
         val key=playing.video.probeKey()
         if(!snapshot.tracksTrial(key)) return
         val previous=snapshot.lineTrials[key]?.get(playing.episode.url)
@@ -800,6 +813,7 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
     fun playbackFailed(sessionId:String) {
         val snapshot=state.value
         val failed=snapshot.playback?.takeIf { it.sessionId==sessionId && it.video.source.kind==SourceKind.VOD } ?: return
+        decoderPreferences.record(failed.key, null)
         val key=failed.video.probeKey()
         val url=failed.episode.url
         probeCache.remove(key to url)
@@ -942,7 +956,16 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
         retryPlaybackDetail()
         return true
     }
-    fun closeDetail() { cancelRelated();cancelDetailRequest();_state.update { it.copy(detail=null,detailLoadingVideo=null,detailError=null) } }
+    fun closeDetail() {
+        // Switching root tabs also calls closeDetail. Leave a clean session alone.
+        val current = state.value
+        if (detailOwner == null && relatedJob == null && relatedFamily == null &&
+            current.detail == null && current.detailLoadingVideo == null && current.detailError == null &&
+            current.relatedVideos.isEmpty() && !current.relatedLoading && current.relatedError == null) return
+        cancelRelated()
+        cancelDetailRequest()
+        _state.update { it.copy(detail = null, detailLoadingVideo = null, detailError = null) }
+    }
     fun play(video: Video, episode: Episode, autoPlay: Boolean = true) {
         pauseRelatedDiscovery()
         closeAlternatives()
@@ -1029,6 +1052,7 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
         }
     }
     fun clearCache(silent: Boolean = false) {
+        decoderPreferences.clear()
         responseCache.invalidate(); posters.invalidate()
         if(cacheClearJob?.isActive == true) return
         cacheClearJob=viewModelScope.launch {
@@ -1039,7 +1063,11 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
             } catch(e: CancellationException) { throw e } catch(_: Exception) { message("缓存清理失败，请检查存储") }
         }
     }
-    fun trimMemory() { probeCache.clear();if(memoryTrimJob?.isActive != true) memoryTrimJob=viewModelScope.launch(Dispatchers.IO) { responseCache.trimMemory();posters.trimMemory() } }
+    fun trimMemory() {
+        decoderPreferences.clear()
+        probeCache.clear()
+        if(memoryTrimJob?.isActive != true) memoryTrimJob=viewModelScope.launch(Dispatchers.IO) { responseCache.trimMemory();posters.trimMemory() }
+    }
     override fun onCleared() {
         // TLS close_notify may write to the network. The ViewModel scope is already cancelled here.
         CoroutineScope(Dispatchers.IO).launch {

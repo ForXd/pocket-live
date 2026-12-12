@@ -14,7 +14,9 @@ import androidx.core.content.edit
 import android.content.Context
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
+import android.content.res.ColorStateList
+import android.graphics.drawable.RippleDrawable
+import android.widget.TextView
 import android.view.Gravity
 import android.view.accessibility.AccessibilityManager
 import android.os.Handler
@@ -201,9 +203,11 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
             return true
         }
     })
+    private val inlineShade = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(0x29000000, 0x16000000, 0x1F000000, 0xA3000000.toInt(), 0xCE000000.toInt()))
+
     init {
-        // A bounded scrim keeps white transport icons legible even over bright video frames.
-        findViewById<View>(androidx.media3.ui.R.id.exo_controls_background).setBackgroundColor(0x80000000.toInt())
+        findViewById<View>(androidx.media3.ui.R.id.exo_controls_background).background = inlineShade
         findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar).setBackgroundColor(android.graphics.Color.TRANSPARENT)
         findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar).updateLayoutParams<ViewGroup.MarginLayoutParams> {
             height = resources.getDimensionPixelSize(R.dimen.player_bottom_bar_height)
@@ -213,7 +217,10 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
             bottomMargin = resources.getDimensionPixelSize(R.dimen.player_progress_margin_bottom)
         }
         for (id in listOf(androidx.media3.ui.R.id.exo_position, androidx.media3.ui.R.id.exo_duration)) {
-            findViewById<android.widget.TextView>(id).setShadowLayer(resources.displayMetrics.density * 2, 0f, 1f, android.graphics.Color.BLACK)
+            findViewById<TextView>(id).apply {
+                fontFeatureSettings = "tnum"
+                setShadowLayer(resources.displayMetrics.density * 2, 0f, 1f, android.graphics.Color.BLACK)
+            }
         }
         findViewById<androidx.media3.ui.DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress)?.apply {
             setPlayedColor(NightColors.primary.toArgb())
@@ -226,21 +233,35 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
         setEnableComposeSurfaceSyncWorkaround(true)
         controllerAutoShow=false
         refreshControlTimeout()
-        // Put a local scrim directly behind each glyph and retain Media3's original artwork.
-        for(id in listOf(androidx.media3.ui.R.id.exo_rew_with_amount,androidx.media3.ui.R.id.exo_ffwd_with_amount)) {
-            val button=findViewById<View>(id) ?: continue
-            val icon=button.background ?: continue
-            val disc=GradientDrawable().apply { shape=GradientDrawable.OVAL;setColor(NightColors.surface.copy(alpha=.72f).toArgb()) }
-            val size=(36*resources.displayMetrics.density).roundToInt()
-            button.background=LayerDrawable(arrayOf(disc,icon)).apply {
-                setLayerSize(0,size,size)
-                setLayerGravity(0,Gravity.CENTER)
-            }
+        // The text and accessibility actions are still owned by Media3, including custom seek intervals.
+        styleSeekButton(androidx.media3.ui.R.id.exo_rew_with_amount, R.drawable.ic_transport_rewind)
+        styleSeekButton(androidx.media3.ui.R.id.exo_ffwd_with_amount, R.drawable.ic_transport_advance)
+        for (id in intArrayOf(androidx.media3.ui.R.id.exo_rew_with_amount,
+            androidx.media3.ui.R.id.exo_play_pause, androidx.media3.ui.R.id.exo_ffwd_with_amount)) {
+            findViewById<View>(id)?.stateListAnimator =
+                android.animation.AnimatorInflater.loadStateListAnimator(context, R.animator.transport_press)
         }
         setControllerAnimationEnabled(false)
         setShowNextButton(false);setShowPreviousButton(false)
         contentDescription="视频，单击显示控制，左右双击跳转10秒，长按连续跳转"
     }
+
+    private fun styleSeekButton(id: Int, artwork: Int) {
+        val button = findViewById<TextView>(id) ?: return
+        button.apply {
+            backgroundTintList = null
+            background = context.getDrawable(artwork)
+            val mask = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE) }
+            foreground = RippleDrawable(ColorStateList.valueOf(0x49FFFFFF), null, mask)
+            gravity = Gravity.CENTER
+            setPadding(0, (2 * resources.displayMetrics.density).roundToInt(), 0, 0)
+            includeFontPadding = false
+            fontFeatureSettings = "tnum"
+            // The number sits inside a fixed 28dp arrow. Media3 also names the action for TalkBack.
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 12.5f)
+        }
+    }
+
     private val touchExplorationChanged=AccessibilityManager.TouchExplorationStateChangeListener { refreshControlTimeout() }
     private fun refreshControlTimeout() {
         val manager=context.getSystemService(AccessibilityManager::class.java)
@@ -301,7 +322,7 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
         if(fullscreenLayout==enabled) return
         cancelGestures()
         fullscreenLayout=enabled
-        findViewById<View>(androidx.media3.ui.R.id.exo_controls_background).setBackgroundColor(if(enabled) android.graphics.Color.TRANSPARENT else 0x80000000.toInt())
+        findViewById<View>(androidx.media3.ui.R.id.exo_controls_background).background = if (enabled) null else inlineShade
     }
     // Media3 places this full-width layer above the movie and behind its native controls.
     private val topShade=0xd6000000.toInt()

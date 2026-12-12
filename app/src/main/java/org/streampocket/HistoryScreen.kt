@@ -15,12 +15,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material3.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.ui.res.painterResource
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -115,9 +110,9 @@ private enum class HistoryView(val label: String) {
             }
         }
         if(!searchOpen) PageHeading("历史") {
-            GlassIconButton(onClick={ searchScroll.reveal();focusOnOpen=true;searchOpen=true }) { Icon(painterResource(R.drawable.ic_search),"搜索历史") }
+            GlassIconButton(accent=true,onClick={ searchScroll.reveal();focusOnOpen=true;searchOpen=true }) { Icon(painterResource(R.drawable.ic_search),"搜索历史") }
             filterAction()
-            if (history.isNotEmpty()) GlassIconButton(onClick={manageOpen=true}) { Icon(Icons.Default.MoreVert, "管理观看历史") }
+            if (history.isNotEmpty()) GlassIconButton(onClick={manageOpen=true}) { Icon(painterResource(R.drawable.ic_more), "管理观看历史") }
         }
         if(manageOpen) GlassMenu(true, {manageOpen=false}, "管理观看历史") {
             DropdownMenuItem(text={Text("清空全部观看历史",color=MaterialTheme.colorScheme.error)},onClick={manageOpen=false;clearing=true})
@@ -127,7 +122,7 @@ private enum class HistoryView(val label: String) {
                 ContentSearchField(query,{ query=it.take(100);listState.requestScrollToItem(0) },"搜索片名、来源或集数",onSearch={keyboard?.hide()},showSearchIcon=false,
                     modifier=Modifier.fillMaxWidth().padding(vertical=4.dp).focusRequester(fieldFocus).testTag("historySearch")
                         .semantics { contentDescription="按片名、来源或集数搜索观看历史" }) {
-                    if(query.isNotEmpty()) GlassIconButton(onClick={query="";listState.requestScrollToItem(0)}) { Icon(Icons.Default.Close,"清空历史关键词") }
+                    if(query.isNotEmpty()) GlassIconButton(onClick={query="";listState.requestScrollToItem(0)}) { Icon(painterResource(R.drawable.ic_close),"清空历史关键词") }
                 }
             }
         }
@@ -237,7 +232,7 @@ private enum class HistoryView(val label: String) {
                                     containerColor=if(highlight) colors.primary else colors.surfaceContainerHighest,
                                     contentColor=if(highlight) colors.onPrimary else colors.onSurface
                                 )) {
-                                if (finished) Icon(Icons.Default.Refresh, "重新播放")
+                                if (finished) Icon(painterResource(R.drawable.ic_replay), "重新播放")
                                 else Icon(painterResource(R.drawable.ic_play), if (live) "打开直播" else "继续观看")
                             }
                         }
@@ -270,6 +265,6 @@ internal fun Modifier.rowPlacement(scope: androidx.compose.foundation.lazy.LazyI
             SwipeTile(enabled, onClick={
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                 onDelete()
-            },modifier=Modifier.testTag("deleteHistory:$id"),destructive=true) { Icon(Icons.Default.Delete,"删除") }
+            },modifier=Modifier.testTag("deleteHistory:$id"),destructive=true) { Icon(painterResource(R.drawable.ic_delete),"删除") }
         },content=content)
 }

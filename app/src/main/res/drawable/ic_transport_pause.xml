@@ -1,0 +1,13 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#42070B13" android:fillType="evenOdd"
+        android:pathData="M0.3500000000000014,24a23.65,23.65 0,1 0,47.3 0a23.65,23.65 0,1 0,-47.3 0Z" />
+    <path android:fillColor="#FFF8F9FC" android:fillType="evenOdd"
+        android:pathData="M1.6999999999999993,24a22.3,22.3 0,1 0,44.6 0a22.3,22.3 0,1 0,-44.6 0Z" />
+    <path android:fillColor="@android:color/transparent"
+        android:strokeColor="#111217" android:strokeWidth="6.8"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M18.35,15.6 V32.4 M29.65,15.6 V32.4" />
+</vector>

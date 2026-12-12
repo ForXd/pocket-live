@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.res.painterResource
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.drawscope.translate
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterIsInstance
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.keyframes
@@ -69,19 +72,27 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
     shape:Shape=MaterialTheme.shapes.medium,border:BorderStroke?=null,
     colors:ButtonColors=ButtonDefaults.filledTonalButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainerHigh,contentColor=MaterialTheme.colorScheme.onSurface),
     contentPadding:PaddingValues=PaddingValues(horizontal=16.dp,vertical=12.dp),content:@Composable RowScope.()->Unit) {
-    FilledTonalButton(onClick,modifier.heightIn(min=48.dp),enabled,shape,colors,border=border,contentPadding=contentPadding,content=content)
+    val interactions = remember { MutableInteractionSource() }
+    FilledTonalButton(onClick, modifier.heightIn(min = IconTarget), enabled, shape, colors,
+        border = border, contentPadding = contentPadding, interactionSource = interactions) {
+        // Keep the outer hit bounds fixed even for a full-width action.
+        Row(Modifier.pressFeedback(interactions), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center, content = content)
+    }
 }
 @Composable internal fun GlassIconButton(onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,
     shape:Shape=CircleShape,
     colors:IconButtonColors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow,contentColor=MaterialTheme.colorScheme.onSurface),
-    border:BorderStroke?=null,content:@Composable ()->Unit) {
+    border:BorderStroke?=null,accent:Boolean=false,content:@Composable ()->Unit) {
     val target = if (border == null) modifier else modifier.border(border, shape)
     val fill = if(enabled) colors.containerColor else colors.disabledContainerColor
     val interactions = remember { MutableInteractionSource() }
     IconButton(onClick=onClick,modifier=target.size(IconTarget),enabled=enabled,interactionSource=interactions,
         colors=IconButtonDefaults.iconButtonColors(contentColor=colors.contentColor,disabledContentColor=colors.disabledContentColor)) {
         // The face responds to pressure. The 48dp target and its ripple stay put.
-        Box(Modifier.size(IconFace).pressFeedback(interactions).background(fill,shape),contentAlignment=androidx.compose.ui.Alignment.Center) {
+        val face = if (enabled && accent && android.animation.ValueAnimator.areAnimatorsEnabled())
+            Modifier.actionLight(interactions, fill, shape) else Modifier.pressFeedback(interactions).background(fill, shape)
+        Box(Modifier.size(IconFace).then(face),contentAlignment=androidx.compose.ui.Alignment.Center) {
             Box(Modifier.size(20.dp),propagateMinConstraints=true) { content() }
         }
     }
@@ -97,7 +108,7 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
             horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
             Text(text,Modifier.weight(1f,fill=false),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurface)
-            Icon(Icons.Default.ArrowDropDown,null,Modifier.size(16.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(painterResource(R.drawable.ic_chevron_down),null,Modifier.size(16.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -140,6 +151,43 @@ private fun DrawScope.drawSelectionLight(light: Brush, alpha: Float, radiusX: Fl
     }
 }
 
+/** Local response for a few high-value actions. No animation while idle or after a cancelled drag. */
+@Composable
+private fun Modifier.actionLight(interactions: MutableInteractionSource, fill: Color, shape: Shape): Modifier {
+    val light = selectionLight()
+    val pressure = remember(interactions) { Animatable(0f) }
+    val flash = remember(interactions) { Animatable(0f) }
+    LaunchedEffect(interactions) {
+        interactions.interactions.filterIsInstance<PressInteraction>().collectLatest { event ->
+            when (event) {
+                is PressInteraction.Press -> {
+                    flash.snapTo(0f)
+                    pressure.animateTo(1f, tween(90))
+                }
+                is PressInteraction.Release -> {
+                    pressure.snapTo(0f)
+                    flash.snapTo(1f)
+                    flash.animateTo(0f, tween(290, easing = LinearOutSlowInEasing))
+                }
+                is PressInteraction.Cancel -> {
+                    flash.snapTo(0f)
+                    pressure.animateTo(0f, tween(100))
+                }
+            }
+        }
+    }
+    return graphicsLayer {
+        scaleX = 1f - pressure.value * .08f + flash.value * .045f
+        scaleY = scaleX
+    }.background(fill, shape).drawBehind {
+        // Let a small crescent reach the lower rim, leaving the glyph itself neutral.
+        val strength = maxOf(pressure.value * .68f, flash.value * .86f)
+        if (strength > 0f) translate(0f, size.height * .41f) {
+            drawSelectionLight(light, strength, 21.dp.toPx(), 10.dp.toPx())
+        }
+    }
+}
+
 @Composable internal fun DockDestinations(
     selectedIndex: Int,
     count: Int,
@@ -149,8 +197,8 @@ private fun DrawScope.drawSelectionLight(light: Brush, alpha: Float, radiusX: Fl
     Box(modifier) {
         val target = selectedIndex.toFloat()
         val enabled = android.animation.ValueAnimator.areAnimatorsEnabled()
-        val head = if (enabled) animateFloatAsState(target, spring(stiffness=820f), label="dockLeadingEdge") else null
-        val tail = if (enabled) animateFloatAsState(target, spring(stiffness=450f), label="dockTrailingEdge") else null
+        val head = if (enabled) animateFloatAsState(target, spring(stiffness=1000f), label="dockLeadingEdge") else null
+        val tail = if (enabled) animateFloatAsState(target, spring(stiffness=630f), label="dockTrailingEdge") else null
         val light = selectionLight()
         // The two edges share a target. Their separation drives the light, including on reversals.
         androidx.compose.ui.layout.Layout(modifier = Modifier.matchParentSize(), content = {
@@ -162,16 +210,20 @@ private fun DrawScope.drawSelectionLight(light: Brush, alpha: Float, radiusX: Fl
                         size.width / 2 + 10.dp.toPx(), size.height / 2 + 6.dp.toPx())
                 })
         }) { children, constraints ->
-            val cellWidth = constraints.maxWidth.toDp() / count
-            val leading = head?.value ?: target
-            val trailing = tail?.value ?: target
-            val lag = (cellWidth * (leading - trailing)).coerceIn((-8).dp, 8.dp)
-            val start = cellWidth * (leading + .5f) - IconFace / 2 - maxOf(0.dp, lag)
-            val width = (IconFace + abs(lag.value).dp).roundToPx()
-            val indicator = children.single().measure(androidx.compose.ui.unit.Constraints.fixed(
-                width.coerceAtMost(constraints.maxWidth), IconFace.roundToPx().coerceAtMost(constraints.maxHeight)))
+            val cellWidth = constraints.maxWidth.toFloat() / count
+            val face = IconFace.roundToPx().coerceAtMost(minOf(constraints.maxWidth, constraints.maxHeight))
+            val indicator = children.single().measure(androidx.compose.ui.unit.Constraints.fixed(face, face))
+            val sign = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) -1f else 1f
+            val limit = 8.dp.toPx()
             layout(constraints.maxWidth, constraints.maxHeight) {
-                indicator.placeRelative(start.roundToPx(), 2.dp.roundToPx())
+                // Animate one layer. Neither the dock nor the indicator is remeasured as the edges move.
+                indicator.placeRelativeWithLayer(0, 2.dp.roundToPx()) {
+                    val leading = head?.value ?: target
+                    val trailing = tail?.value ?: target
+                    val lag = (cellWidth * (leading - trailing)).coerceIn(-limit, limit)
+                    translationX = sign * (cellWidth * (leading + .5f) - face / 2f - lag / 2)
+                    scaleX = 1f + abs(lag) / face.coerceAtLeast(1)
+                }
             }
         }
         Row(Modifier.fillMaxWidth().selectableGroup(), content = content)
@@ -281,12 +333,12 @@ private val dockIconArrival = keyframes<Float> {
     GlassIconButton(onClick=onClick,modifier=modifier.then(if(overVideo) Modifier else Modifier.offset(x=-IconFaceInset)),colors=IconButtonDefaults.filledTonalIconButtonColors(
         containerColor=if(overVideo) Color.Black.copy(alpha=.50f) else MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor=if(overVideo) Color.White else MaterialTheme.colorScheme.onSurface)) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack,label)
+        Icon(painterResource(R.drawable.ic_back),label)
     }
 }
 
 @Composable internal fun PocketClose(onClick: () -> Unit) {
-    GlassIconButton(onClick=onClick) { Icon(Icons.Default.Close,"关闭") }
+    GlassIconButton(onClick=onClick) { Icon(painterResource(R.drawable.ic_close),"关闭") }
 }
 
 @Composable internal fun SheetHeading(title:String, close:()->Unit) {

@@ -24,6 +24,60 @@ class DockPressDeviceTest {
     private val labels = listOf("首页", "历史", "订阅", "设置")
     private val icons = listOf(R.drawable.ic_home_solid, R.drawable.ic_history, R.drawable.ic_library, R.drawable.ic_settings)
 
+    @Test fun darkActionLightIsLocalAndResetsOnCancel() = checkActionLight(ThemeMode.DARK)
+    @Test fun lightActionLightIsLocalAndResetsOnCancel() = checkActionLight(ThemeMode.LIGHT)
+
+    private fun checkActionLight(mode: ThemeMode) {
+        var clicks = 0
+        ui.setContent {
+            PocketTheme(mode) {
+                Box(Modifier.size(76.dp).background(MaterialTheme.colorScheme.surface).testTag("region"),
+                    contentAlignment = Alignment.Center) {
+                    GlassIconButton(accent = true, onClick = { clicks++ }, modifier = Modifier.testTag("action")) {
+                        Icon(painterResource(R.drawable.ic_search), "搜索")
+                    }
+                }
+            }
+        }
+        val action = ui.onNodeWithTag("action").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        val region = ui.onNodeWithTag("region")
+        val idle = region.captureToImage().toPixelMap()
+        fun litPixels(): Int {
+            val pixels = region.captureToImage().toPixelMap()
+            var lit = 0
+            for (y in 0 until pixels.height) for (x in 0 until pixels.width) {
+                val c = pixels[x, y]
+                val resting = idle[x, y]
+                if (c.blue - c.red - (resting.blue - resting.red) > .055f) {
+                    assertTrue("Accent must stay at the bottom of the pressed face",
+                        y in pixels.height / 2..pixels.height * 4 / 5 &&
+                        x in pixels.width / 5..pixels.width * 4 / 5)
+                    lit++
+                }
+            }
+            return lit
+        }
+        ui.mainClock.autoAdvance = false
+        try {
+            action.performTouchInput { down(center) }
+            ui.mainClock.advanceTimeBy(160)
+            val held = litPixels()
+            if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                assertTrue("Visible press feedback should reach the rim", held > idle.width * idle.height / 300)
+            } else assertEquals(0, held)
+            action.performTouchInput { cancel() }
+            ui.mainClock.advanceTimeBy(400)
+            assertEquals(0, clicks)
+            assertEquals(0, litPixels())
+            action.performTouchInput { click() }
+            ui.mainClock.advanceTimeBy(420)
+            assertEquals(1, clicks)
+            assertEquals(0, litPixels())
+        } finally {
+            ui.mainClock.autoAdvance = true
+        }
+    }
+
     @Test fun pressingDockDestinationChangesOnlyItsContent() {
         ui.setContent {
             MaterialTheme(colorScheme=darkColorScheme()) {
