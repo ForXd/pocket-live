@@ -24,10 +24,10 @@ import androidx.compose.ui.unit.dp
 private fun Modifier.captionShade() = drawWithCache {
     val fade = 64.dp.toPx()
     val shade = Brush.verticalGradient(
-        0f to Color.Transparent, .55f to Color(0x52050A12), 1f to Color(0xA3050A12),
+        0f to Color.Transparent, .55f to Color(0x52050505), 1f to Color(0xA3050505),
         startY = -fade, endY = 0f
     )
-    val base = Brush.verticalGradient(listOf(Color(0xA3050A12), Color(0xEE050A12)))
+    val base = Brush.verticalGradient(listOf(Color(0xA3050505), Color(0xEE050505)))
     onDrawBehind {
         drawRect(shade, topLeft = Offset(0f, -fade), size = Size(size.width, fade))
         drawRect(base)

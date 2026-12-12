@@ -842,7 +842,7 @@ internal fun GesturePlayerView.bindGestureHints(state:MutableState<PlayerGesture
     val preview=state.value ?: return
     fun time(ms:Long)=android.text.format.DateUtils.formatElapsedTime(ms/1000)
     Surface(modifier.padding(horizontal=24.dp).width(280.dp).testTag("scrubPreview"),
-        shape=MaterialTheme.shapes.large,color=Color(0xEE181D21),contentColor=Color.White) {
+        shape=MaterialTheme.shapes.large,color=Color(0xEE1c1c1c),contentColor=Color.White) {
         Column(Modifier.padding(horizontal=20.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                 Text(time(preview.position),style=MaterialTheme.typography.titleMedium)
@@ -861,14 +861,14 @@ internal fun GesturePlayerView.bindGestureHints(state:MutableState<PlayerGesture
 @Composable private fun PlaybackNotice(problem:String,buffering:Boolean,source:String,live:Boolean,code:Int?,
     retry:()->Unit,alternatives:()->Unit,modifier:Modifier=Modifier) {
     Surface(modifier.widthIn(max=480.dp).fillMaxWidth().heightIn(max=240.dp).testTag("playbackError"),
-        shape=MaterialTheme.shapes.large,color=Color(0xF21C2227),contentColor=Color.White) {
+        shape=MaterialTheme.shapes.large,color=Color(0xF2212121),contentColor=Color.White) {
         BoxWithConstraints(Modifier.verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=8.dp)) {
             val label:@Composable (Modifier)->Unit={ area ->
                 Row(area,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     if(buffering) PocketLoading(compact=true, color=NightColors.primary)
                     Column {
                         Text(problem,Modifier.semantics { liveRegion=LiveRegionMode.Polite },style=MaterialTheme.typography.titleSmall)
-                        Text(source,style=MaterialTheme.typography.bodySmall,color=Color(0xFFD6DADE),maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(source,style=MaterialTheme.typography.bodySmall,color=Color(0xFFdadada),maxLines=1,overflow=TextOverflow.Ellipsis)
                         if(code!=null && !buffering) {
                             var expanded by remember(problem,code) { mutableStateOf(false) }
                             TextButton(onClick={expanded=!expanded}) {

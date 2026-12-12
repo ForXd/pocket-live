@@ -1,5 +1,7 @@
 # Pocket Live 0.76.0 交互与弱网验证
 
+启动波、导航、按钮和播放器控件采用黑白银灰，海报和视频保留原色。夜间以银白突出主操作，日间用近黑色。选中状态同时配合实心图标、勾选和滑块位置。
+
 ## 从首页接着看
 
 推荐头图下方优先显示最近一部可续播的点播作品。选择记录时按作品去重，最新一集已看完时不会把旧集顶回来。已停用的来源、成人来源和直播都不展示。关闭“设置 → 首页续播”会隐藏这张卡片，原有观看记录保留。搜索建议来自已加载的片名和用户允许保存的搜索词，输入过程不会逐字向订阅源发起搜索。
@@ -33,6 +35,7 @@
 scripts/device-test.sh UiLayoutDeviceTest -e designCapture true -e appearance dark
 scripts/device-test.sh UiLayoutDeviceTest -e designCapture true -e appearance light
 scripts/device-test.sh UiLayoutDeviceTest -e designCapture true -e resumeOnly true
+scripts/device-test.sh LaunchArtworkDeviceTest,SwitchAppearanceDeviceTest
 scripts/device-test.sh HomeBrowseDeviceTest,SearchUiDeviceTest,LibraryActionsDeviceTest
 scripts/device-test.sh LiveDeviceTest,PlayerLayoutDeviceTest,PlaybackGestureDeviceTest
 scripts/device-test.sh PlaybackPrefetchDeviceTest,PlaybackResilienceDeviceTest,NetworkShutdownDeviceTest

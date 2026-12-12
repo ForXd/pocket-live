@@ -95,11 +95,11 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
 @Composable internal fun MediaProbeIndicator(status:ProbeStatus?,modifier:Modifier=Modifier,textModifier:Modifier=Modifier) {
     if(status==null || status==ProbeStatus.UNCHECKED) return
     val ready=status==ProbeStatus.READY
-    val green=MaterialTheme.colorScheme.primary
-    val foreground=if(ready) green else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(modifier.background(if(ready) green.copy(alpha=.10f) else Color.Transparent,MaterialTheme.shapes.small).padding(horizontal=8.dp,vertical=4.dp),
+    val activeTint=MaterialTheme.colorScheme.primary
+    val foreground=if(ready) activeTint else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(modifier.background(if(ready) activeTint.copy(alpha=.10f) else Color.Transparent,MaterialTheme.shapes.small).padding(horizontal=8.dp,vertical=4.dp),
         verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        if(ready) Box(Modifier.size(6.dp).background(green,androidx.compose.foundation.shape.CircleShape))
+        if(ready) Box(Modifier.size(6.dp).background(activeTint,androidx.compose.foundation.shape.CircleShape))
         Text(status.label,textModifier,style=MaterialTheme.typography.labelMedium,color=foreground)
     }
 }
@@ -201,8 +201,8 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
 /** Static tinted surfaces stay inexpensive over the video and during list scrolling. */
 @Composable internal fun Modifier.smokeGlass(shape: Shape, outlined: Boolean = true): Modifier {
     val dark = LocalPocketDark.current
-    val top = if (dark) Color(0xF3263946) else Color(0xF7FFFFFF)
-    val bottom = if (dark) Color(0xFA101A26) else Color(0xF4E5EFF1)
+    val top = if (dark) Color(0xF3363636) else Color(0xF7FFFFFF)
+    val bottom = if (dark) Color(0xFA161616) else Color(0xF4ececec)
     val tint = androidx.compose.runtime.remember(top, bottom) { Brush.linearGradient(listOf(top, bottom)) }
     val surface = clip(shape).background(tint, shape)
     return if (outlined) surface.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha=.34f), shape) else surface

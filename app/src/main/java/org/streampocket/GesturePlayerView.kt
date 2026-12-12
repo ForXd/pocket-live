@@ -218,8 +218,10 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
         findViewById<androidx.media3.ui.DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress)?.apply {
             setPlayedColor(NightColors.primary.toArgb())
             setScrubberColor(android.graphics.Color.WHITE)
-            setBufferedColor(0xbba7bfc8.toInt())
+            setBufferedColor(0xbbbbbbbb.toInt())
             setUnplayedColor(0x52ffffff)
+            setAdMarkerColor(0xe6ffffff.toInt())
+            setPlayedAdMarkerColor(0xb3313131.toInt())
         }
         setEnableComposeSurfaceSyncWorkaround(true)
         controllerAutoShow=false
@@ -228,7 +230,7 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
         for(id in listOf(androidx.media3.ui.R.id.exo_rew_with_amount,androidx.media3.ui.R.id.exo_ffwd_with_amount)) {
             val button=findViewById<View>(id) ?: continue
             val icon=button.background ?: continue
-            val disc=GradientDrawable().apply { shape=GradientDrawable.OVAL;setColor(0xaa121518.toInt()) }
+            val disc=GradientDrawable().apply { shape=GradientDrawable.OVAL;setColor(0xaa141414.toInt()) }
             val size=(36*resources.displayMetrics.density).roundToInt()
             button.background=LayerDrawable(arrayOf(disc,icon)).apply {
                 setLayerSize(0,size,size)

@@ -208,8 +208,8 @@ private class PanelMotion(
         dialog.onBackPressedDispatcher.addCallback(dialog, motion)
         dialog.setContentView(host)
         dialog.setOnCancelListener { dismiss() }
-        val colors = if(dark) intArrayOf(0xf534424a.toInt(), 0xf7192329.toInt())
-            else intArrayOf(0xf7f8fafb.toInt(), 0xf3e1e8eb.toInt())
+        val colors = if(dark) intArrayOf(0xf53c3c3c.toInt(), 0xf71a1a1a.toInt())
+            else intArrayOf(0xf7fafafa.toInt(), 0xf3e8e8e8.toInt())
         val background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
             // Android reads a uniform round-rect outline for the compositor's blur radius.
             cornerRadius=radius
@@ -224,8 +224,8 @@ private class PanelMotion(
             java.util.function.Consumer<Boolean> { enabled ->
                 background.colors = when {
                     !enabled -> colors
-                    dark -> intArrayOf(0xd134424a.toInt(),0xd9192329.toInt())
-                    else -> intArrayOf(0xd9f8fafb.toInt(),0xd9e1e8eb.toInt())
+                    dark -> intArrayOf(0xd13c3c3c.toInt(),0xd91a1a1a.toInt())
+                    else -> intArrayOf(0xd9fafafa.toInt(),0xd9e8e8e8.toInt())
                 }
             }.also { windowManager.addCrossWindowBlurEnabledListener(it) }
         } else null

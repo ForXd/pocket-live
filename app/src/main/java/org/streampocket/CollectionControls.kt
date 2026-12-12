@@ -156,15 +156,15 @@ private const val SourceCloseMillis = 155
     val textWidth = with(LocalDensity.current) {
         measurer.measure(ProbeStatus.FAILED.label, style).size.width.toDp()
     }
-    val green = MaterialTheme.colorScheme.primary
+    val activeTint = MaterialTheme.colorScheme.primary
     Row(Modifier.graphicsLayer { alpha = if (animate) reveal.value else 1f }
-        .background(if (ready) green.copy(alpha=.10f) else Color.Transparent, MaterialTheme.shapes.small)
+        .background(if (ready) activeTint.copy(alpha=.10f) else Color.Transparent, MaterialTheme.shapes.small)
         .padding(horizontal=6.dp, vertical=4.dp), verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(3.dp)) {
-        if (ready) Icon(Icons.Default.Check, null, Modifier.size(12.dp), tint=green)
+        if (ready) Icon(Icons.Default.Check, null, Modifier.size(12.dp), tint=activeTint)
         else Spacer(Modifier.size(12.dp))
         Text(label, modifier.widthIn(min=textWidth), style=style,
-            color=if (ready) green else MaterialTheme.colorScheme.onSurfaceVariant,
+            color=if (ready) activeTint else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines=1, overflow=TextOverflow.Ellipsis)
     }
 }

@@ -32,11 +32,11 @@ class SwitchAppearanceDeviceTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
     @Test fun searchHistoryUsesAccentOnlyWhenEnabledInDayMode() {
-        verifySwitch(ThemeMode.LIGHT, Color(0xff006b58), Color.White, Color(0xffe6eef1), Color(0xff687b86))
+        verifySwitch(ThemeMode.LIGHT, Color(0xff151515), Color.White, Color(0xffececec), Color(0xff747474))
     }
 
     @Test fun searchHistoryUsesAccentOnlyWhenEnabledInNightMode() {
-        verifySwitch(ThemeMode.DARK, Color(0xff62e6c2), Color(0xff002f27), Color(0xff273340), Color(0xff8c9cac))
+        verifySwitch(ThemeMode.DARK, Color(0xfff7f7f7), Color(0xff111111), Color(0xff303030), Color(0xffa6a6a6))
     }
 
     private fun verifySwitch(mode: ThemeMode, active: Color, thumb: Color, inactive: Color, outline: Color) {

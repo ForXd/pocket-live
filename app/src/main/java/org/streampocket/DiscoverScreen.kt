@@ -552,9 +552,9 @@ import androidx.compose.ui.text.style.LineBreak
 @Composable internal fun RecommendationRating(video:Video,modifier:Modifier=Modifier,prefix:String="recommend") {
     val rating=video.rating?.toString()
     if(rating!=null) Surface(modifier=modifier.testTag("${prefix}Rating:${video.id}").semantics { contentDescription="${if(prefix=="recommend") "豆瓣" else "来源"}评分 $rating 分" },
-        shape=RoundedCornerShape(50),color=Color(0xdd111113),contentColor=Color.White) {
+        shape=RoundedCornerShape(50),color=Color(0xdd111111),contentColor=Color.White) {
         Row(Modifier.padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            Icon(Icons.Default.Star,null,Modifier.size(14.dp),tint=Color(0xffffc12b))
+            Icon(Icons.Default.Star,null,Modifier.size(14.dp),tint=Color(0xffededed))
             Text(rating,style=MaterialTheme.typography.labelMedium)
         }
     }

@@ -161,7 +161,8 @@ class LaunchArtworkDeviceTest {
                 val low = minOf(color.red, color.green, color.blue)
                 brightest = maxOf(brightest, high)
                 darkest = minOf(darkest, high)
-                if (high > .25f && high - low > .12f) {
+                assertTrue("Launch light should stay neutral at ($x, $y)", high - low <= .02f)
+                if (high > .25f) {
                     left = minOf(left, x)
                     right = maxOf(right, x)
                     lit++
@@ -169,9 +170,9 @@ class LaunchArtworkDeviceTest {
                 samples++
             }
         }
-        assertTrue("The colored waves should span the screen: $left..$right of ${pixels.width}",
+        assertTrue("The silver waves should span the screen: $left..$right of ${pixels.width}",
             right - left > pixels.width * .65f)
-        assertTrue("Too little illuminated color: $lit of $samples", lit > samples * .035f)
+        assertTrue("Too little reflected light: $lit of $samples", lit > samples * .035f)
         assertTrue("The waves should be distinct from the dark background", brightest - darkest > .18f)
     }
 

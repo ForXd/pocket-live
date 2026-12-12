@@ -2,6 +2,8 @@
 package org.streampocket
 
 import android.graphics.BitmapFactory
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -83,12 +85,15 @@ internal fun LaunchWave(motion: Boolean, reveal: () -> Float) {
         val width = size.width
         val height = size.height
         val vertices = FloatArray((MeshColumns + 1) * (MeshRows + 1) * 2)
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG or Paint.ANTI_ALIAS_FLAG)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
+            // Only the launch mesh is silver. The page revealed beneath keeps its original artwork.
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+        }
         val mask = Path()
         val edge = Path()
         val edgeLight = Brush.horizontalGradient(
-            0f to Color.Transparent, .36f to Color.Transparent, .67f to Color(0xFFBAD7E3),
-            .86f to Color(0x665B8299), 1f to Color.Transparent,
+            0f to Color.Transparent, .36f to Color.Transparent, .67f to Color(0xFFe4e4e4),
+            .86f to Color(0x66898989), 1f to Color.Transparent,
         )
         val lip = Stroke(width = maxOf(1f, size.minDimension * .003f))
         onDrawBehind {
@@ -131,7 +136,7 @@ internal fun LaunchWave(motion: Boolean, reveal: () -> Float) {
             mask.lineTo(width, 0f)
             mask.close()
             clipPath(mask) {
-                drawRect(Color(0xFF070B19))
+                drawRect(Color(0xFF0a0a0a))
                 drawIntoCanvas { canvas ->
                     canvas.nativeCanvas.drawBitmapMesh(material, MeshColumns, MeshRows, vertices, 0, null, 0, paint)
                 }

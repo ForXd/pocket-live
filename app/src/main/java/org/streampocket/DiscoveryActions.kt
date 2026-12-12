@@ -74,7 +74,7 @@ internal fun ContinueWatching(history: History, model: AppModel) {
 internal fun SpotlightControls(index: Int, count: Int, next: () -> Unit) {
     if (count <= 1) return
     val narrow = LocalDensity.current.fontScale > 1.3f
-    Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0x77050A12), Color.Transparent)))
+    Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0x77050505), Color.Transparent)))
         .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -87,7 +87,7 @@ internal fun SpotlightControls(index: Int, count: Int, next: () -> Unit) {
         GlassTextButton(onClick = next, modifier = Modifier.testTag("nextSpotlight").semantics {
             stateDescription = "第 ${index + 1} 部，共 $count 部"
         }, shape = CircleShape, contentPadding = PaddingValues(0.dp)) {
-            Row(Modifier.background(Color(0xB80A111B), CircleShape).padding(horizontal = 12.dp, vertical = 8.dp),
+            Row(Modifier.background(Color(0xB80c0c0c), CircleShape).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(painterResource(R.drawable.ic_shuffle), if (narrow) "换一部" else null, Modifier.size(16.dp), tint = Color.White)
                 if (!narrow) Text("换一部", style = MaterialTheme.typography.labelMedium, color = Color.White)
