@@ -96,6 +96,10 @@ class SwitchingDeviceTest {
             ui.waitUntil(10000) { model.state.value.saved.allowHttp }
             ui.runOnIdle { model.play(Video(Source("慢速来源","$base/api"),"slow","缓冲测试"),Episode("第1集","$base/slow.mp4")) }
             ui.waitUntil(15000) { ui.onAllNodes(hasText("缓冲较慢",substring=true)).fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithTag("playbackError").assertIsDisplayed()
+            ui.onNodeWithText("换源").assertIsDisplayed()
+            ui.onNodeWithText("重新连接").assertIsDisplayed()
+            ui.onNodeWithTag("playerBufferMeter").assertExists()
             ui.onNodeWithContentDescription("更多播放选项").performClick()
             ui.onNodeWithText("流畅优先").assertExists()
             ui.onNodeWithContentDescription("关闭").performClick()

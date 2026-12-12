@@ -26,6 +26,10 @@ v0.11.0 更新通道兼容代理虚拟 IP，并在 GitHub API 失败时使用 Re
 
 ## 自适应媒体界面
 
+v0.76.0 为日夜模式加入青绿色强调色。轻点“换一部”浏览推荐，横滑仍然切换频道。头图下方可以接着看最近未看完的作品，在设置中可关闭“首页续播”。输入片名会从本机已加载的内容中给出建议。历史可按观看状态筛选，订阅页可查找来源，直播增加“最近看过”。
+
+点播支持快捷倍速、横滑选集和定位当前集，播放器直接显示缓冲秒数与流畅优先开关。直播在同一来源内换台可保留暂停和全屏状态。支持预取的 HLS 点播可以边收边读，前台播放请求与后台搜索分开排队。详见[交互与弱网验证](docs/ui-v0.76.0.md)。
+
 v0.75.0 左滑历史或订阅时，封面和标题留在原位，操作按钮从右侧滑入。点卡片、点列表空白处、右滑或按返回键可收起，删除仍需确认。切换首页频道时标签不再跳位，直播列表支持回到顶部。搜索结果收放时海报保持原位，抽屉拖动和系统返回可中途反向。全屏调节亮度或音量时，数值会显示到松手后再淡出。
 
 v0.74.0 在本地数据就绪后，为首批推荐和海报合计预留最多 1.6 秒。网络较慢时可先访问搜索、历史、订阅和设置。宽屏推荐页左侧可直接筛选，右侧保留双列海报，点“应用”更新列表。手机继续使用底部抽屉。海报优先显示集数，缺少集数时可显示来源提供的年份和题材。多处同时加载同一海报时共用下载，切换搜索题材时复用作品分组所需的信息。
@@ -133,7 +137,17 @@ v0.16.0 支持通过系统文件选择器导入 UTF-8 JSON（最多 2 MiB，兼�
 
 Release 默认不配置签名，私钥由开发者在项目外保存，通过 `apksigner` 签署产物。不要提交私钥、口令或用户订阅。
 
-重复运行 `ApkUpdaterDeviceTest` 前，请在测试进程外执行 `adb shell appops set org.streampocket.devtest REQUEST_INSTALL_PACKAGES default`；Android 撤销安装权限会终止该应用进程。可加 instrumentation 参数 `-e actualInstaller true` 验证真实系统安装确认页（测试会取消，不安装夹具）。
+在专用设备上运行测试。脚本会在启动更新器测试前重置测试包的安装授权，并在用例失败、进程中断或没有匹配用例时返回非零退出码。
+
+```sh
+export ANDROID_SERIAL=emulator-5554
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+scripts/device-test.sh ApkUpdaterDeviceTest,AppUpdateDeviceTest -e actualInstaller true
+scripts/device-test.sh PlaybackPrefetchDeviceTest,PlaybackResilienceDeviceTest
+```
+
+`actualInstaller` 验证系统安装确认页，测试会取消安装。正式版升级按[发布与升级验收](docs/releasing.md)单独执行。
 
 设备测试使用本地 MockWebServer 与测试媒体；真实豆瓣联网测试单独位于 `DiscoveryDeviceTest.liveDoubanAndCoverDecode`。测试 APK 的包名是 `org.streampocket.devtest`，正式包名为 `org.streampocket`。
 

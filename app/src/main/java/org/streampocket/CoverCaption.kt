@@ -24,10 +24,10 @@ import androidx.compose.ui.unit.dp
 private fun Modifier.captionShade() = drawWithCache {
     val fade = 64.dp.toPx()
     val shade = Brush.verticalGradient(
-        0f to Color.Transparent, .55f to Color(0x52000000), 1f to Color(0xA3000000),
+        0f to Color.Transparent, .55f to Color(0x52050A12), 1f to Color(0xA3050A12),
         startY = -fade, endY = 0f
     )
-    val base = Brush.verticalGradient(listOf(Color(0xA3000000), Color(0xDB000000)))
+    val base = Brush.verticalGradient(listOf(Color(0xA3050A12), Color(0xEE050A12)))
     onDrawBehind {
         drawRect(shade, topLeft = Offset(0f, -fade), size = Size(size.width, fade))
         drawRect(base)
@@ -35,7 +35,7 @@ private fun Modifier.captionShade() = drawWithCache {
 }
 
 @Composable
-internal fun CoverCaption(video: Video, modifier: Modifier, featured: Boolean = false) {
+internal fun CoverCaption(video: Video, modifier: Modifier, featured: Boolean = false, hasControls: Boolean = false) {
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
         val styles = MaterialTheme.typography
@@ -44,7 +44,7 @@ internal fun CoverCaption(video: Video, modifier: Modifier, featured: Boolean = 
         val rowHeight = with(density) { styles.labelMedium.lineHeight.toDp() } + 8.dp
         val titleHeight = with(density) { titleStyle.lineHeight.toDp() }
         // In detail the top row belongs to Back or Close. Keep the title visible on short windows.
-        val available = maxHeight - PageGutter * 2 - if (featured) 0.dp else IconTarget
+        val available = maxHeight - PageGutter * 2 - if (featured && !hasControls) 0.dp else IconTarget
         val showFacts = (video.rating != null || video.subtitle.isNotBlank()) &&
             available >= titleHeight + rowHeight + 4.dp
         val titleSpace = if (showFacts) available - rowHeight - 4.dp else available
@@ -68,7 +68,7 @@ internal fun CoverCaption(video: Video, modifier: Modifier, featured: Boolean = 
                     overflow = TextOverflow.Ellipsis)
             }
             if (featured) {
-                Surface(shape = CircleShape, color = Color.White.copy(alpha = .94f), contentColor = Color.Black) {
+                Surface(shape = CircleShape, color = NightColors.primary, contentColor = NightColors.onPrimary) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "查看简介", Modifier.size(IconFace).padding(6.dp))
                 }
             }

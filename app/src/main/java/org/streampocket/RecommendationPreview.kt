@@ -64,7 +64,11 @@ internal fun recommendationMetadata(json:String):String? {
                     }
                 }
             }
-            GlassButton(colors=ButtonDefaults.filledTonalButtonColors(containerColor=MaterialTheme.colorScheme.onSurface,contentColor=MaterialTheme.colorScheme.surface),onClick={search(video.title)},modifier=Modifier.fillMaxWidth().padding(horizontal=PageGutter,vertical=16.dp).testTag("searchRecommendationSources")) { Text("搜索片源") }
+            GlassButton(colors=ButtonDefaults.filledTonalButtonColors(containerColor=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary),onClick={search(video.title)},modifier=Modifier.fillMaxWidth().padding(horizontal=PageGutter,vertical=16.dp).testTag("searchRecommendationSources")) {
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_search), null, Modifier.size(20.dp))
+                Spacer(Modifier.width(ActionGap))
+                Text("搜索片源")
+            }
         }
     }
 }

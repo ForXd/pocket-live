@@ -85,11 +85,11 @@ class PlaybackController(
         if(closed || player != null) return
         try {
             val load = playbackLoadControl()
-            val calls=MediaCallOwner(network.client);mediaCalls=calls
+            val calls=MediaCallOwner(network.playbackClient);mediaCalls=calls
             val upstream=OkHttpDataSource.Factory(calls)
             val memory=context.getSystemService(android.app.ActivityManager::class.java)
             val segmentBudget=if(memory.isLowRamDevice) 4*1024*1024 else minOf(32,(memory.memoryClass/8).coerceAtLeast(1))*1024*1024
-            val prefetch=HlsLookAhead(upstream,network.client,segmentBudget).also { lookAhead=it }
+            val prefetch=HlsLookAhead(upstream,network.playbackClient,segmentBudget).also { lookAhead=it }
             val dataSource=prefetch.factory
             val loadPolicy=PlaybackLoadPolicy()
             val factory = DefaultMediaSourceFactory(dataSource).setLoadErrorHandlingPolicy(loadPolicy)
@@ -128,7 +128,12 @@ class PlaybackController(
                     if(player===p && !closed && !timeline.isEmpty && initialSeek &&
                         reason==Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE && !timeline.getWindow(0,Timeline.Window()).isPlaceholder) {
                         initialSeek=false
-                        if(!p.isCurrentMediaItemLive) p.seekTo(hlsEdit.filteredPosition(position))
+                        // prepare() already started at the requested position. A second seek
+                        // can discard the first samples and restart a slow segment download.
+                        if (!p.isCurrentMediaItemLive) {
+                            val filtered = hlsEdit.filteredPosition(position)
+                            if (filtered != position) p.seekTo(filtered)
+                        }
                         filterReport(if(hlsEdit.removed>0) "已移除 ${hlsEdit.removed} 个疑似广告切片 · ${hlsEdit.removedMs/1000} 秒" else "未移除切片（无匹配或不满足安全条件）")
                     }
                     // Some VOD APIs also return live media. Detect it once without resetting
@@ -170,7 +175,7 @@ class PlaybackController(
             p.playWhenReady=autoStart;autoStart=false
             preparation=scope.launch {
             try {
-            val item=playbackMediaItem(network,session.episode)
+            val item=playbackMediaItem(PlaybackProbe(calls),session.episode)
             ensureActive()
             if(closed || player!==p) return@launch
             p.setMediaSource(playbackMediaSource(item,factory,dataSource,loadPolicy,automaticAds && !liveMedia,
@@ -338,13 +343,13 @@ internal fun playbackRenderers(context:Context,rejected:Set<String> = emptySet()
 
 /** A probed HLS URL can be extensionless. Use the same source selection for trial and playback. */
 @androidx.annotation.OptIn(markerClass=[androidx.media3.common.util.UnstableApi::class])
-internal suspend fun playbackMediaItem(network:Network,episode:Episode):MediaItem {
+internal suspend fun playbackMediaItem(probe:PlaybackProbe,episode:Episode):MediaItem {
     val uri=episode.url.toUri()
     val inferred=androidx.media3.common.util.Util.inferContentType(uri)
     val mime=episode.mimeType ?: when {
         inferred==C.CONTENT_TYPE_HLS -> MimeTypes.APPLICATION_M3U8
         inferred!=C.CONTENT_TYPE_OTHER || uri.path.orEmpty().endsWith(".mp4",true) -> null
-        else -> try { withTimeoutOrNull(5_000) { PlaybackProbe(network).mediaType(episode.url) } }
+        else -> try { withTimeoutOrNull(5_000) { probe.mediaType(episode.url) } }
             catch(e:CancellationException) { throw e }
             catch(_:Exception) { null }
     }

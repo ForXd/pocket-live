@@ -113,9 +113,9 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
             catch(e:Exception) { if(owner==liveOwner) _state.update { it.copy(liveLoading=false,liveError=safeError(e)) } }
         }
     }
-    fun playLive(video:Video) {
+    fun playLive(video:Video, autoPlay:Boolean = true) {
         if(video.source.kind!=SourceKind.LIVE || state.value.saved.enabledSources(SourceKind.LIVE).none { it.key==video.source.key }) return
-        closeDetail();play(video,Episode(video.title,video.id))
+        closeDetail();play(video,Episode(video.title,video.id),autoPlay)
     }
     private var searchJob: Job? = null
     private var searchOrderPinned=false
@@ -362,6 +362,7 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
         _state.update { it.copy(catalogSource=null,catalogVideos=emptyList(),categories=emptyList(),catalogMore=false,catalogError=null) }
         _state.update { it.withoutSourceTrials().copy(results=emptyList(),completed=0,total=0,failures=0,nonPublicDnsFailures=0) }
     }
+    fun setContinueWatching(enabled: Boolean) = change { it.copy(showContinueWatching=enabled) }
     fun setSearchHistory(enabled: Boolean) = change { saved ->
         saved.copy(searchHistoryEnabled=enabled, recentSearches=if(enabled) saved.recentSearches else emptyList())
     }
@@ -375,7 +376,7 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
     }
 
     fun allowHttp(enabled: Boolean) {
-        if(!enabled) { network.client.dispatcher.cancelAll(); invalidateSources(); stopPlayback() }
+        if(!enabled) { network.cancelAll(); invalidateSources(); stopPlayback() }
         change(clearSourceResults = true) { it.copy(allowHttp = enabled) }
     }
     fun toggle(source: Source) {
@@ -942,13 +943,13 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
         return true
     }
     fun closeDetail() { cancelRelated();cancelDetailRequest();_state.update { it.copy(detail=null,detailLoadingVideo=null,detailError=null) } }
-    fun play(video: Video, episode: Episode) {
+    fun play(video: Video, episode: Episode, autoPlay: Boolean = true) {
         pauseRelatedDiscovery()
         closeAlternatives()
         if(detailSession!=null) { cancelDetailRequest();_state.update { it.copy(detailLoadingVideo=null) } }
         val verified=state.value.lineTrials[video.probeKey()]?.get(episode.url)?.takeIf { it.status==ProbeStatus.READY }?.episode
             ?: state.value.probeEpisodes[video.probeKey()]?.takeIf { it.url==episode.url }
-        val p = Playback(video,if(verified?.mimeType!=null) episode.copy(mimeType=verified.mimeType) else episode)
+        val p = Playback(video,if(verified?.mimeType!=null) episode.copy(mimeType=verified.mimeType) else episode,autoPlay=autoPlay)
         own(p)
         val old = state.value.saved.history.firstOrNull { it.playback.key == p.key }
         _state.update { it.copy(playback = p.copy(position = old?.let { HistoryGroups.resume(it).position } ?: 0, duration=old?.playback?.duration ?: 0)) }

@@ -14,14 +14,15 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -34,6 +35,32 @@ private fun Subscription.summary(disabled: Set<String>): String {
     val origin = if (isLocalJson) "本地 JSON · " else ""
     val enabled = sources.count { it.key !in disabled }
     return "${origin}${sources.size} 个源 · 已启用 $enabled 个"
+}
+
+private fun Subscription.listSummary(disabled: Set<String>): String {
+    val live = sources.count { it.kind == SourceKind.LIVE }
+    val enabled = sources.count { it.key !in disabled }
+    return listOfNotNull(
+        "本地 JSON".takeIf { isLocalJson },
+        "点播 ${sources.size - live}".takeIf { live < sources.size },
+        "直播 $live".takeIf { live > 0 },
+        when (enabled) {
+            0 -> "全部停用"
+            sources.size -> "全部启用"
+            else -> "已启用 $enabled 个"
+        }
+    ).joinToString(" · ")
+}
+
+private enum class SourceView(val label: String) {
+    ALL("全部"), ENABLED("已启用"), DISABLED("已停用"), FAILED("搜索失败");
+
+    fun includes(source: Source, disabled: Set<String>, availability: Map<String, Boolean>) = when (this) {
+        ALL -> true
+        ENABLED -> source.key !in disabled
+        DISABLED -> source.key in disabled
+        FAILED -> availability[source.key] == false
+    }
 }
 
 private val groupStartShape = ContentCardShape.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp))
@@ -68,6 +95,8 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
     onDelete: (Subscription) -> Unit
 ) {
     val rows = rememberSwipeRows(listState)
+    val activeSources = remember(state.saved.subscriptions, state.saved.disabled) { state.saved.enabledSources() }
+    val liveCount = remember(activeSources) { activeSources.count { it.kind == SourceKind.LIVE } }
     LazyColumn(
         modifier = Modifier.listPage().testTag("subscriptionsList").dismissSwipeOnBlankTap(rows),
         state = listState,
@@ -75,19 +104,34 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
     ) {
         item(key = "header") {
             PageHeading("订阅", inset = 0.dp) {
-                GlassIconButton(onClick = { rows.close(); onAdd() }) { Icon(Icons.Default.Add, "添加订阅") }
+                GlassIconButton(onClick = { rows.close(); onAdd() },
+                    colors = IconButtonDefaults.filledIconButtonColors()) { Icon(Icons.Default.Add, "添加订阅") }
             }
         }
-        item(key = "actions") {
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("我的订阅", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                if (canShare) GlassButton(onClick = { rows.close(); onExport() }) { Text("分享片源") }
+        if (state.saved.subscriptions.isNotEmpty()) item(key = "actions") {
+            FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(ActionGap)) {
+                Column(Modifier.padding(end = ActionGap), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val accent = MaterialTheme.colorScheme.primary
+                    Text(buildAnnotatedString {
+                        append("已启用 ")
+                        withStyle(SpanStyle(color = accent)) { append(activeSources.size.toString()) }
+                        append(" 个源")
+                    }, style = MaterialTheme.typography.titleLarge)
+                    Text(if (activeSources.isEmpty()) "点开订阅即可启用来源" else "点播 ${activeSources.size - liveCount}  ·  直播 $liveCount",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (canShare) GlassButton(onClick = { rows.close(); onExport() }) {
+                    Icon(Icons.Default.Share, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(ActionGap))
+                    Text("分享片源")
+                }
             }
         }
         if (state.saved.subscriptions.isEmpty()) item {
             Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.fillMaxWidth()) {
                 EmptyPanel("还没有订阅", "添加订阅后，在首页搜索或浏览内容。", R.drawable.ic_library)
-                GlassButton(onClick=onAdd) { Text("添加订阅") }
+                GlassButton(onClick=onAdd, colors=ButtonDefaults.buttonColors()) { Text("添加订阅") }
             }
         }
         itemsIndexed(state.saved.subscriptions, key = { _, sub -> "subscription:${sub.id}" }) { index, sub ->
@@ -111,8 +155,8 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                 ) { reveal ->
                     val summary = when {
                         importing -> "正在更新订阅…"
-                        sub.id == addedId -> "刚刚添加 · ${sub.summary(state.saved.disabled)}"
-                        else -> sub.summary(state.saved.disabled)
+                        sub.id == addedId -> "刚刚添加 · ${sub.listSummary(state.saved.disabled)}"
+                        else -> sub.listSummary(state.saved.disabled)
                     }
                     PreferenceRow(sub.name, summary, { rows.activate { onOpen(sub) } },
                         Modifier.testTag("subscription:${sub.id}"), reveal) {
@@ -141,12 +185,41 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
         sub.sources.sortedBy { when (state.sourceAvailability[it.key]) { true -> 0; null -> 1; false -> 2 } }
     }
     var showActions by remember(sub.id) { mutableStateOf(false) }
+    var query by rememberSaveable(sub.id) { mutableStateOf("") }
+    var view by rememberSaveable(sub.id) { mutableStateOf(SourceView.ALL) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val matching = remember(sources, query) {
+        val term = query.trim()
+        if (term.isEmpty()) sources else sources.filter { it.name.contains(term, ignoreCase = true) }
+    }
+    val disabled = state.saved.disabled
+    val counts = remember(matching, disabled, state.sourceAvailability, view) {
+        SourceView.entries.associateWith { option ->
+            matching.count { option.includes(it, disabled, state.sourceAvailability) }
+        }.filter { (option, count) -> option != SourceView.FAILED || option == view || count > 0 }
+    }
+    val filtered = remember(matching, disabled, state.sourceAvailability, view) {
+        if (view == SourceView.ALL) matching else matching.filter { view.includes(it, disabled, state.sourceAvailability) }
+    }
+    fun search(text: String) {
+        query = text.take(100)
+        listState.requestScrollToItem(0)
+    }
     Column(Modifier.listPage()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = PageGutter),
-            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = PageGutter),
+            horizontalArrangement = Arrangement.spacedBy(ActionGap), verticalAlignment = Alignment.CenterVertically) {
             PocketBack(onBack, label = "返回订阅")
+            if (sources.size > 1 || query.isNotEmpty()) {
+                ContentSearchField(query, ::search, "搜索来源", { keyboard?.hide() },
+                    modifier = Modifier.weight(1f).testTag("subscriptionSearch")
+                        .semantics { contentDescription = "按来源名称搜索" }) {
+                    if (query.isNotEmpty()) GlassIconButton(onClick = { search("") }) {
+                        Icon(Icons.Default.Close, "清空来源关键词")
+                    }
+                }
+            } else Spacer(Modifier.weight(1f))
             Box {
-                GlassIconButton(onClick = { showActions = true }) { Icon(Icons.Default.MoreVert, "订阅选项") }
+                GlassIconButton(onClick = { keyboard?.hide(); showActions = true }) { Icon(Icons.Default.MoreVert, "订阅选项") }
                 GlassMenu(title="订阅选项",expanded = showActions, onDismissRequest = { showActions = false }) {
                     DropdownMenuItem(text = { Text(if (importing) "取消更新" else sub.updateLabel) },
                         onClick = { showActions = false; if (importing) onCancel() else onUpdate() })
@@ -161,7 +234,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
             contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 20.dp + LocalDockInset.current)
         ) {
             item(key = "summary") {
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp)) {
                     Text(sub.name, style = MaterialTheme.typography.titleLarge, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Spacer(Modifier.height(8.dp))
@@ -170,10 +243,29 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                     Spacer(Modifier.height(2.dp))
                     if(importing) LoadingStatus("正在更新订阅…") else Text("更新于 ${historyTime(sub.updated)}",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (sources.size > 1 || view != SourceView.ALL) {
+                        Spacer(Modifier.height(8.dp))
+                        LibraryFilters(counts, view, SourceView::label, "sourceView") { selection ->
+                            keyboard?.hide()
+                            view = selection
+                            listState.requestScrollToItem(0)
+                        }
+                    }
                 }
             }
-            itemsIndexed(sources, key = { _, source -> source.key }) { index, source ->
-                GroupRow(groupRowShape(index, sources.lastIndex), index < sources.lastIndex) {
+            if (filtered.isEmpty()) item(key = "empty") {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("没有匹配的来源", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    GlassTextButton(onClick = {
+                        keyboard?.hide()
+                        view = SourceView.ALL
+                        search("")
+                    }) { Text("显示全部来源") }
+                }
+            }
+            itemsIndexed(filtered, key = { _, source -> source.key }) { index, source ->
+                GroupRow(groupRowShape(index, filtered.lastIndex), index < filtered.lastIndex) {
                     SubscriptionSourceRow(source, source.key !in state.saved.disabled,
                         { onToggle(source) }, state.sourceAvailability[source.key])
                 }
@@ -197,8 +289,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                 append("  ")
                 when (availability) {
                     true -> {
-                        val dot = if (colors.background.luminance() < .5f) Color(0xff79d69b) else Color(0xff26864b)
-                        withStyle(SpanStyle(color = dot)) { append("●") }
+                        withStyle(SpanStyle(color = colors.primary)) { append("●") }
                         append(" 最近搜索成功")
                     }
                     false -> {

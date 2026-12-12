@@ -31,15 +31,15 @@ import org.junit.Test
 class SwitchAppearanceDeviceTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
-    @Test fun searchHistoryUsesNeutralColorsInDayMode() {
-        verifySwitch(ThemeMode.LIGHT, Color(0xff171717), Color(0xfff2f2f2), Color(0xff808080))
+    @Test fun searchHistoryUsesAccentOnlyWhenEnabledInDayMode() {
+        verifySwitch(ThemeMode.LIGHT, Color(0xff006b58), Color.White, Color(0xffe6eef1), Color(0xff687b86))
     }
 
-    @Test fun searchHistoryUsesNeutralColorsInNightMode() {
-        verifySwitch(ThemeMode.DARK, Color.White, Color(0xff313131), Color(0xff8b8b8b))
+    @Test fun searchHistoryUsesAccentOnlyWhenEnabledInNightMode() {
+        verifySwitch(ThemeMode.DARK, Color(0xff62e6c2), Color(0xff002f27), Color(0xff273340), Color(0xff8c9cac))
     }
 
-    private fun verifySwitch(mode: ThemeMode, active: Color, inactive: Color, outline: Color) {
+    private fun verifySwitch(mode: ThemeMode, active: Color, thumb: Color, inactive: Color, outline: Color) {
         ui.runOnUiThread {
             ui.activity.setContent {
                 PocketTheme(mode) {
@@ -60,14 +60,14 @@ class SwitchAppearanceDeviceTest {
             fun center(fromEnd: Int) = image[image.width - with(ui.density) { fromEnd.dp.roundToPx() }, image.height / 2]
             val start = center(36)
             val end = center(16)
-            assertNeutralPixel("Start of the track", left, start)
-            assertNeutralPixel("End of the track", right, end)
+            assertPixel("Start of the track", left, start)
+            assertPixel("End of the track", right, end)
             val lighter = maxOf(start.luminance(), end.luminance())
             val darker = minOf(start.luminance(), end.luminance())
             assertTrue("Thumb and track should have 3:1 contrast", (lighter + .05f) / (darker + .05f) >= 3f)
         }
         row.assertIsOn()
-        assertCenters(active, inactive)
+        assertCenters(active, thumb)
         // The row's native touch ripple uses the device clock and tints both samples.
         // Invoke the same toggle action without pressing while checking the resting colors.
         row.performSemanticsAction(SemanticsActions.OnClick).assertIsOff()
@@ -76,12 +76,10 @@ class SwitchAppearanceDeviceTest {
         row.performClick().assertIsOn()
     }
 
-    private fun assertNeutralPixel(label: String, expected: Color, actual: Color) {
-        // Permit small compositing differences in brightness while checking hue independently.
-        val brightest = maxOf(actual.red, actual.green, actual.blue)
-        val darkest = minOf(actual.red, actual.green, actual.blue)
+    private fun assertPixel(label: String, expected: Color, actual: Color) {
         val message = "$label: expected %08x, sampled %08x".format(expected.toArgb(), actual.toArgb())
-        assertTrue(message, brightest - darkest <= 1.1f / 255f)
+        assertEquals(message, expected.green, actual.green, 3.1f / 255f)
+        assertEquals(message, expected.blue, actual.blue, 3.1f / 255f)
         assertEquals(message, expected.red, actual.red, 3.1f / 255f)
         assertEquals(message, 1f, actual.alpha, 0f)
     }

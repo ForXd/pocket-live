@@ -8,11 +8,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,7 +25,8 @@ import androidx.compose.ui.unit.dp
     select: (PlaybackAlternative) -> Unit, retry: () -> Unit, close: () -> Unit
 ) {
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-    val accent = MaterialTheme.colorScheme.tertiary
+    val accent = MaterialTheme.colorScheme.primary
+    val ready = alternatives.count { it.probeStatus == ProbeStatus.READY }
     FrostedDialog(close, placement = if (fullscreen) GlassPlacement.SIDE else GlassPlacement.BOTTOM,
         immersive = fullscreen, tag = "alternativePanel", sideFraction = 305f / 720f) {
         Column(Modifier.fillMaxWidth().then(if (fullscreen) Modifier.fillMaxHeight() else Modifier)
@@ -36,18 +37,31 @@ import androidx.compose.ui.unit.dp
                 style = MaterialTheme.typography.bodySmall, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             LazyColumn(Modifier.weight(1f, fill = fullscreen).testTag("playbackAlternatives")) {
                 item {
-                    Row(Modifier.fillMaxWidth().toggleable(value = keepPosition, role = Role.Switch, onValueChange = changeKeepPosition)
+                    Row(Modifier.fillMaxWidth().heightIn(min = IconTarget).toggleable(value = keepPosition, role = Role.Switch, onValueChange = changeKeepPosition)
                         .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("保留当前进度", style = MaterialTheme.typography.titleSmall)
-                            Text("${android.text.format.DateUtils.formatElapsedTime(playback.position.coerceAtLeast(0) / 1000)} · 不同来源可能有偏差",
+                            Text(if (keepPosition) "${android.text.format.DateUtils.formatElapsedTime(playback.position.coerceAtLeast(0) / 1000)} · 不同来源可能有偏差"
+                                else "切换后从头播放",
                                 style = MaterialTheme.typography.bodySmall, color = secondary)
                         }
                         PocketSwitch(keepPosition)
                     }
                     SourceDivider()
                 }
-                if (loading) item { LoadingStatus("正在自动试播同集来源…", Modifier.padding(vertical = 8.dp)) }
+                item {
+                    // Keep the first candidate still as the last trial finishes.
+                    Row(Modifier.fillMaxWidth().heightIn(min = IconTarget), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
+                        if (loading) PocketLoading(compact = true, color = accent)
+                        Text(when {
+                            ready > 0 -> "已验证 $ready 个可用来源"
+                            loading -> "正在试播同集来源…"
+                            else -> "暂无可用来源"
+                        }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = if (ready > 0) accent else secondary)
+                        if (!loading) GlassTextButton(onClick = retry) { Text("重新查找") }
+                    }
+                }
                 items(alternatives, key = { it.episode.url }) { option ->
                     val sameSource = option.video.source.key == playback.video.source.key
                     val title = if (sameSource) option.line.ifBlank { option.video.source.name } else option.video.source.name
@@ -55,24 +69,19 @@ import androidx.compose.ui.unit.dp
                         option.resolution ?: option.episode.quality.takeUnless { it.evidence == QualityEvidence.UNKNOWN }?.label).joinToString(" · ")
                     val selectable = option.probeStatus == ProbeStatus.READY
                     SourceRow(title, detail, Modifier.testTag("alternative:${option.episode.url}").clickable(enabled = selectable, role = Role.Button) { select(option) }) {
-                        if(option.probeStatus!=ProbeStatus.UNCHECKED) Text(option.probeStatus.label,
-                            style = MaterialTheme.typography.labelSmall, color = if (option.probeStatus == ProbeStatus.READY) accent else secondary)
-                        if(selectable) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp), tint = secondary)
+                        if (option.probeStatus == ProbeStatus.UNCHECKED) Text("排队中", style = MaterialTheme.typography.labelMedium, color = secondary)
+                        else MediaProbeIndicator(option.probeStatus)
+                        if(selectable) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp), tint = accent)
                     }
                 }
                 item {
                     SourceRow(playback.video.source.name, "当前来源", Modifier.testTag("playingSource")) {
-                        Text("✓", color = accent, style = MaterialTheme.typography.titleMedium)
+                        Icon(Icons.Default.Check, null, Modifier.size(20.dp), tint = accent)
                     }
                 }
                 if (error != null || (!loading && alternatives.isEmpty())) item {
                     Text(error ?: "未找到同名同集的备用地址。可添加其他订阅来源后再试。", Modifier.padding(vertical = 8.dp),
                         style = MaterialTheme.typography.bodySmall, color = secondary)
-                }
-                if (!loading) item {
-                    GlassButton(onClick = retry, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium) {
-                        Text("重新查找")
-                    }
                 }
             }
         }

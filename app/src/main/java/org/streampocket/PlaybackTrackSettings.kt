@@ -2,14 +2,57 @@
 package org.streampocket
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+
+private val playbackSpeeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f)
+
+@androidx.annotation.OptIn(markerClass=[androidx.media3.common.util.UnstableApi::class])
+@Composable internal fun QuickSpeedControl(view: GesturePlayerView, fullscreen: Boolean) {
+    val speed = view.quickSpeed ?: return
+    var expanded by remember(view, fullscreen) { mutableStateOf(false) }
+    if (expanded && fullscreen) DisposableEffect(view) {
+        // Keep Media3's anchor in place until selection or dismissal, then restart its own timeout.
+        val timeout = view.controllerShowTimeoutMs
+        view.controllerShowTimeoutMs = 0
+        onDispose { view.controllerShowTimeoutMs = timeout }
+    }
+    val colors = MaterialTheme.colorScheme
+    Box {
+        TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(0.dp),
+            modifier = Modifier.heightIn(min = IconTarget).testTag("quickPlayerSpeed")
+                .semantics { contentDescription = "切换倍速，当前 ${formatBoost(speed)}" }) {
+            Text(formatBoost(speed), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                color = if (fullscreen) NightColors.primary else colors.primary,
+                modifier = Modifier.background(if (fullscreen) Color.Black.copy(alpha = .65f) else colors.primary.copy(alpha = .10f),
+                    MaterialTheme.shapes.medium).padding(horizontal = 12.dp, vertical = 6.dp))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
+            shape = MaterialTheme.shapes.large, containerColor = colors.surfaceContainerHigh) {
+            playbackSpeeds.forEach { value ->
+                DropdownMenuItem(
+                    text = { Text(formatBoost(value), color = if (speed == value) colors.primary else colors.onSurface) },
+                    trailingIcon = { if (speed == value) Icon(Icons.Default.Check, null, tint = colors.primary) },
+                    modifier = Modifier.heightIn(min = IconTarget).testTag("quickSpeed:$value").semantics { selected = speed == value },
+                    onClick = { expanded = false; view.chooseSpeed(value) }
+                )
+            }
+        }
+    }
+}
 
 /** Replaces Media3's opaque popup while retaining speed, audio and subtitle selection. */
 @androidx.annotation.OptIn(markerClass=[androidx.media3.common.util.UnstableApi::class])
@@ -25,8 +68,8 @@ import androidx.media3.common.TrackSelectionOverride
     if (player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) && (!live || (player.isCurrentMediaItemLive && player.isCurrentMediaItemSeekable))) {
         Text("播放速度",style=MaterialTheme.typography.titleSmall)
         FlowRow(maxItemsInEachRow=3,horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf(.5f,.75f,1f,1.25f,1.5f,2f).forEach { value ->
-                ContentFilterChip(selected=speed==value,onClick={chooseSpeed(value)},modifier=Modifier.weight(1f).testTag("speed:$value")) { Text("${value}×") }
+            playbackSpeeds.forEach { value ->
+                ContentFilterChip(selected=speed==value,onClick={chooseSpeed(value)},modifier=Modifier.weight(1f).testTag("speed:$value")) { Text(formatBoost(value)) }
             }
         }
     }

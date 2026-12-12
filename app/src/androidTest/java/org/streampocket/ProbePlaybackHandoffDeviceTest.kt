@@ -55,7 +55,12 @@ class ProbePlaybackHandoffDeviceTest {
             }
             assertNotNull(server.takeRequest(5,java.util.concurrent.TimeUnit.SECONDS))
             ui.runOnUiThread { controller.close(false) }
-            ui.waitUntil(10000) { network.client.dispatcher.runningCallsCount()==0 && PlaybackMetrics.created-PlaybackMetrics.released==before }
+            ui.waitUntil(10000) {
+                network.client.dispatcher.runningCallsCount() == 0 &&
+                    network.playbackClient.dispatcher.runningCallsCount() == 0 &&
+                    network.playbackClient.dispatcher.queuedCallsCount() == 0 &&
+                    PlaybackMetrics.created - PlaybackMetrics.released == before
+            }
             assertEquals(0,MediaCallOwner.active.get())
         } finally { ui.runOnUiThread { controller.close(false) };network.close();server.shutdown() }
     }

@@ -65,7 +65,7 @@ class LoadingLayoutDeviceTest {
             ui.runOnIdle { model.recommend(more=true) }
             ui.onNodeWithTag("recommendation:1").assertExists()
             ui.onNode(firstLoad).assertDoesNotExist()
-            ui.onNodeWithTag("recommendationGrid").performScrollToIndex(Recommendations.PAGE_SIZE + 1)
+            ui.onNodeWithTag("recommendationGrid").performScrollToNode(hasText("正在加载更多…"))
             ui.onNodeWithText("正在加载更多…").assertIsDisplayed()
             second.countDown()
             ui.waitUntil(10_000) { model.state.value.recommendations.size == 21 }

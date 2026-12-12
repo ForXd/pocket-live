@@ -118,7 +118,13 @@ class SearchUiDeviceTest {
             assertEquals(listOf("星河"), kotlinx.coroutines.runBlocking { Storage(ui.activity.application).read() }.recentSearches)
             ui.onNodeWithTag("searchInput").performTextReplacement("")
             ui.onNodeWithText("最近搜索").assertExists()
-            ui.onNodeWithTag("recentSearch:星河").performClick()
+            // Let the IME move the phone dock before tapping. A rail or a hardware keyboard keeps navigation visible.
+            val config = ui.activity.resources.configuration
+            if (config.screenWidthDp < 840 && config.keyboard == android.content.res.Configuration.KEYBOARD_NOKEYS) {
+                ui.waitUntil(5000) { ui.onAllNodesWithTag("nav:0").fetchSemanticsNodes().isEmpty() }
+            }
+            ui.onNodeWithTag("recentSearch:星河").assertIsDisplayed().performClick()
+            ui.waitUntil(5000) { model.state.value.searchQuery == "星河" }
             ui.waitUntil(10000) { !model.state.value.searching && model.state.value.results.size==4 }
             ui.onNodeWithTag("nav:3").performClick()
             ui.onNodeWithTag("settingsList").performScrollToNode(hasText("搜索历史"))

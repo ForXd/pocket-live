@@ -242,7 +242,7 @@ internal data class PosterArtwork(val bitmap: Bitmap?, val thumbnail: Bitmap?, v
 @Composable fun Poster(video:Video,model:AppModel,modifier:Modifier=Modifier,shape:androidx.compose.ui.graphics.Shape=MaterialTheme.shapes.small,containerColor:androidx.compose.ui.graphics.Color=MaterialTheme.colorScheme.surfaceContainerHighest,contentScale:ContentScale=ContentScale.Crop,large:Boolean=false,frosted:Boolean=false) {
     val artwork=rememberPosterArtwork(video, model, large, frosted)
     val launchPosters = LocalFirstViewportPosters.current
-    if (launchPosters != null && (artwork.bitmap != null || artwork.finished || video.poster.isNullOrBlank())) {
+    if (launchPosters != null && video.source == Recommendations.source && (artwork.bitmap != null || artwork.finished || video.poster.isNullOrBlank())) {
         SideEffect { launchPosters.settled(video.id) }
     }
     key(video.poster, large, frosted, model) {

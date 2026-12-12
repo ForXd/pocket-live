@@ -74,7 +74,9 @@ internal fun FullscreenEpisodeActions(
     val colors = ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = .55f))
     Row(horizontalArrangement = Arrangement.spacedBy(ActionGap), verticalAlignment = Alignment.CenterVertically) {
         FullscreenStep(compact, R.drawable.ic_previous, "上一集", hasPrevious, colors, onPrevious)
-        TextButton(onClick = onEpisodes, enabled = hasEpisodes, colors = colors) { Text("全部选集") }
+        TextButton(onClick = onEpisodes, enabled = hasEpisodes, colors = colors) {
+            Text("全部选集", color = if (hasEpisodes) NightColors.primary else LocalContentColor.current)
+        }
         FullscreenStep(compact, R.drawable.ic_next, "下一集", hasNext, colors, onNext)
         if (showSources) TextButton(onClick = onSources, colors = colors) { Text("换源") }
     }

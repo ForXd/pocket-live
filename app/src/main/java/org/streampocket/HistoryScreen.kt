@@ -24,11 +24,26 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+
+private enum class HistoryView(val label: String) {
+    ALL("全部"), RESUME("可续播"), FINISHED("已看完"), LIVE("直播");
+
+    fun includes(group: HistoryGroup): Boolean {
+        val playback = group.latest.playback
+        return when (this) {
+            ALL -> true
+            RESUME -> playback.canResume
+            FINISHED -> playback.watchedToEnd
+            LIVE -> playback.video.source.kind == SourceKind.LIVE
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class,ExperimentalMaterial3Api::class)
 @Composable fun HistoryScreen(history:List<History>,resume:(History)->Unit,remove:(HistoryGroupKey)->Unit,clear:()->Unit,model:AppModel?=null,searchState:MutableState<Boolean> = rememberSaveable { mutableStateOf(false) }) {
@@ -53,12 +68,21 @@ import androidx.compose.ui.unit.dp
     var manageOpen by remember { mutableStateOf(false) }
     val now=remember(history) { System.currentTimeMillis() }
     val filtered=remember(history,query,source,period,kind,now) { queryHistory(history,query,source,period,kind,now) }
-    val groups=remember(filtered) { HistoryGroups.group(filtered) }
+    // Classify the latest matching episode of each work. Filtering the individual episodes first
+    // would resurrect older, unfinished episodes when the latest one has already ended.
+    var view by rememberSaveable { mutableStateOf(HistoryView.ALL) }
+    val works = remember(filtered) { HistoryGroups.group(filtered) }
+    val counts = remember(works, view) {
+        HistoryView.entries.associateWith { option -> works.count(option::includes) }
+            .filter { (option, count) -> option == HistoryView.ALL || option == view || count > 0 }
+    }
+    val groups = remember(works, view) { if (view == HistoryView.ALL) works else works.filter(view::includes) }
+    val featured = remember(groups) { groups.firstOrNull { it.latest.playback.canResume }?.key }
     val sources=remember(history) { history.map { it.playback.video.source }.distinctBy { it.key } }
 
     val listState = rememberLazyListState()
     val rows = rememberSwipeRows(listState)
-    LaunchedEffect(query, period, source, kind, searchOpen, filtersOpen, manageOpen) { rows.close() }
+    LaunchedEffect(query, period, source, kind, view, searchOpen, filtersOpen, manageOpen) { rows.close() }
     var pendingRemoval by remember { mutableStateOf<HistoryGroup?>(null) }
     var clearing by remember { mutableStateOf(false) }
     val searchScroll=rememberSaveable(saver=HomeSearchScroll.Saver) { HomeSearchScroll() }
@@ -84,7 +108,7 @@ import androidx.compose.ui.unit.dp
                 }
                 if (appliedFilters.isNotEmpty()) {
                     Badge(modifier=Modifier.align(Alignment.TopEnd).offset(x=3.dp,y=(-3).dp).clearAndSetSemantics {},
-                        containerColor=MaterialTheme.colorScheme.onSurface,contentColor=MaterialTheme.colorScheme.surface) {
+                        containerColor=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary) {
                         Text(appliedFilters.size.toString())
                     }
                 }
@@ -100,10 +124,10 @@ import androidx.compose.ui.unit.dp
         }
         if(searchOpen) CollapsingHomeSearch(searchScroll,statusBars=false) {
             SearchHeader(back={keyboard?.hide(); returnMotion.commit(closeSearch)},backLabel="返回观看历史",trailing=filterAction) {
-                ContentSearchField(query,{ query=it.take(100) },"搜索片名、来源或集数",onSearch={keyboard?.hide()},showSearchIcon=false,
+                ContentSearchField(query,{ query=it.take(100);listState.requestScrollToItem(0) },"搜索片名、来源或集数",onSearch={keyboard?.hide()},showSearchIcon=false,
                     modifier=Modifier.fillMaxWidth().padding(vertical=4.dp).focusRequester(fieldFocus).testTag("historySearch")
                         .semantics { contentDescription="按片名、来源或集数搜索观看历史" }) {
-                    if(query.isNotEmpty()) GlassIconButton(onClick={query=""}) { Icon(Icons.Default.Close,"清空历史关键词") }
+                    if(query.isNotEmpty()) GlassIconButton(onClick={query="";listState.requestScrollToItem(0)}) { Icon(Icons.Default.Close,"清空历史关键词") }
                 }
             }
         }
@@ -131,7 +155,11 @@ import androidx.compose.ui.unit.dp
                 }
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     GlassTextButton(onClick={draftSource=null;draftPeriod=HistoryPeriod.ALL;draftKind=HistoryKind.ALL}) { Text("重置筛选") }
-                    GlassButton(onClick={period=draftPeriod;source=draftSource;kind=draftKind;filtersOpen=false},modifier=Modifier.weight(1f)) { Text("应用") }
+                    GlassButton(onClick={
+                        if (kind != draftKind) view = HistoryView.ALL
+                        period=draftPeriod;source=draftSource;kind=draftKind;filtersOpen=false
+                        listState.requestScrollToItem(0)
+                    },modifier=Modifier.weight(1f)) { Text("应用") }
                 }
             }
         }
@@ -147,12 +175,20 @@ import androidx.compose.ui.unit.dp
             }
         }
     }
-    LazyColumn(state=listState,contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=20.dp,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.weight(1f).testTag("historyGroups")) {
-        if(groups.isEmpty()) item { Column { EmptyPanel(if(history.isEmpty()) "还没有观看记录" else "没有匹配记录",if(history.isEmpty()) "播放影片后，可在这里继续观看。" else "试试其他关键词或重置筛选。",R.drawable.ic_history)
-            if(history.isNotEmpty()) GlassTextButton(onClick={query="";source=null;period=HistoryPeriod.ALL;kind=HistoryKind.ALL}) { Text("清除搜索与筛选") }
+    val showViews = history.isNotEmpty() && (view != HistoryView.ALL ||
+        (!searchOpen && counts.values.any { it in 1 until works.size }))
+    LazyColumn(state=listState,contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=if(showViews) 4.dp else 12.dp,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.weight(1f).testTag("historyGroups")) {
+        if (showViews) item(key = "views") {
+            LibraryFilters(counts, view, HistoryView::label, "historyView") { selection ->
+                view = selection
+                listState.requestScrollToItem(0)
+            }
+        }
+        if(groups.isEmpty()) item { Column(horizontalAlignment = Alignment.CenterHorizontally) { EmptyPanel(if(history.isEmpty()) "还没有观看记录" else "没有匹配记录",if(history.isEmpty()) "播放影片后，可在这里继续观看。" else "试试其他关键词或重置筛选。",R.drawable.ic_history)
+            if(history.isNotEmpty()) GlassTextButton(onClick={query="";source=null;period=HistoryPeriod.ALL;kind=HistoryKind.ALL;view=HistoryView.ALL}) { Text("清除搜索与筛选") }
         } }
         datedGroups.forEach { (day,entries) ->
-        item(key="day:$day") { Text(day,Modifier.rowPlacement(this),style=MaterialTheme.typography.titleLarge) }
+        item(key="day:$day") { Text(day,Modifier.rowPlacement(this).semantics { heading() },style=MaterialTheme.typography.titleMedium) }
         items(entries,key={it.key.stableKey}) { group ->
             val shown = group.latest
             val id = group.key.stableKey
@@ -160,12 +196,23 @@ import androidx.compose.ui.unit.dp
             val title = VideoGroups.familyTitle(playback.video)
             val live = playback.video.source.kind == SourceKind.LIVE
             val finished = playback.watchedToEnd
+            val colors = MaterialTheme.colorScheme
+            val highlight = group.key == featured
+            val surface = if (highlight) Modifier.background(Brush.horizontalGradient(
+                listOf(colors.primaryContainer, colors.surfaceContainerLow)
+            )) else Modifier.background(colors.surfaceContainerLow)
             val activate = { rows.activate { resume(shown) } }
             SwipeHistoryCard(Modifier.rowPlacement(this), id, rows, { rows.close(); pendingRemoval=group }) { reveal ->
-                Column(Modifier.fillMaxWidth().clip(ContentCardShape).background(MaterialTheme.colorScheme.surfaceContainerLow).clickable(onClick=activate).testTag("historyGroup:$id").padding(MediaCardInset)) {
+                Column(Modifier.fillMaxWidth().clip(ContentCardShape).then(surface).clickable(onClick=activate).testTag("historyGroup:$id").padding(MediaCardInset)) {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top) {
                         if(model!=null) {
-                            Poster(shown.playback.video,model,Modifier.size(68.dp,88.dp),shape=MaterialTheme.shapes.small,contentScale=ContentScale.Crop)
+                            val art = Modifier.size(68.dp, 88.dp)
+                            if (live && playback.video.poster.isNullOrBlank()) {
+                                Box(art.background(colors.primaryContainer, MaterialTheme.shapes.small),
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(painterResource(R.drawable.ic_live), null, Modifier.size(28.dp), tint = colors.primary)
+                                }
+                            } else Poster(playback.video, model, art, shape = MaterialTheme.shapes.small, contentScale = ContentScale.Crop)
                             Spacer(Modifier.width(12.dp))
                         }
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
@@ -175,11 +222,16 @@ import androidx.compose.ui.unit.dp
                                 .filter { it.isNotBlank() }.joinToString(" · ")
                             Text(description,
                                 style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            Text(HistoryGroups.progress(shown),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(HistoryGroups.progress(shown), style=MaterialTheme.typography.labelMedium.copy(fontFeatureSettings="tnum"),
+                                color=if(playback.canResume) colors.primary else colors.onSurfaceVariant)
                             WatchProgress(shown.playback)
                         }
                         Box(Modifier.swipeTrailing(reveal, SwipeSlot).align(Alignment.CenterVertically)) {
-                            GlassIconButton(onClick=activate,modifier=Modifier.testTag("continue:$id")) {
+                            GlassIconButton(onClick=activate,modifier=Modifier.testTag("continue:$id"),
+                                colors=IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor=if(highlight) colors.primary else colors.surfaceContainerHighest,
+                                    contentColor=if(highlight) colors.onPrimary else colors.onSurface
+                                )) {
                                 if (finished) Icon(Icons.Default.Refresh, "重新播放")
                                 else Icon(painterResource(R.drawable.ic_play), if (live) "打开直播" else "继续观看")
                             }

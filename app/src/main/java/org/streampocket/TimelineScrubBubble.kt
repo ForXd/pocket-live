@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
-import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -11,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
 import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.TimeBar
 import kotlin.math.roundToInt
@@ -31,7 +31,7 @@ internal class TimelineScrubBubble(
         visibility = View.INVISIBLE
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         textDirection = View.TEXT_DIRECTION_LTR
-        setTextColor(Color.WHITE)
+        setTextColor(NightColors.onPrimary.toArgb())
         setSingleLine()
         includeFontPadding = false
         textSize = 14f
@@ -39,7 +39,7 @@ internal class TimelineScrubBubble(
         fontFeatureSettings = "tnum"
         setPadding(dp(10), dp(5), dp(10), dp(5))
         background = GradientDrawable().apply {
-            setColor(0xef202124.toInt())
+            setColor(NightColors.primary.toArgb())
             cornerRadius = dp(24).toFloat()
         }
     }

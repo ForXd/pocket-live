@@ -45,24 +45,26 @@ val LocalPocketDark=staticCompositionLocalOf { true }
     }
     return mode
 }
+// The accent identifies a current selection, playback progress or the primary action.
+// Artwork and video keep the dark overlay palette in both appearances.
 internal val NightColors=darkColorScheme(
-    primary=Color.White,onPrimary=Color(0xff1a2126),primaryContainer=Color(0xff304048),onPrimaryContainer=Color(0xffe5eeef),
-    secondary=Color(0xffc3c3c3),onSecondary=Color(0xff2c2c2c),secondaryContainer=Color(0xff303b42),onSecondaryContainer=Color(0xffe6e6e6),
-    tertiary=Color(0xffa5d7d7),onTertiary=Color(0xff152729),
-    background=Color(0xff101417),onBackground=Color(0xfff0f0f0),surface=Color(0xff101417),onSurface=Color(0xfff0f0f0),
-    surfaceVariant=Color(0xff313131),onSurfaceVariant=Color(0xffb2c0c7),surfaceTint=Color(0xffe4e4e4),
-    surfaceContainerLowest=Color(0xff0d1215),surfaceContainerLow=Color(0xff1a2126),surfaceContainer=Color(0xff232c32),
-    surfaceContainerHigh=Color(0xff303b42),surfaceContainerHighest=Color(0xff39474f),surfaceDim=Color(0xff101417),surfaceBright=Color(0xff3b3b3b),
-    outline=Color(0xff8b8b8b),outlineVariant=Color(0xff48565e))
+    primary=Color(0xff62e6c2),onPrimary=Color(0xff002f27),primaryContainer=Color(0xff103e39),onPrimaryContainer=Color(0xffa4f6e0),
+    secondary=Color(0xffc1d1dc),onSecondary=Color(0xff152432),secondaryContainer=Color(0xff243642),onSecondaryContainer=Color(0xffe7f2fc),
+    tertiary=Color(0xff62e6c2),onTertiary=Color(0xff002f27),
+    background=Color(0xff090f16),onBackground=Color(0xfff2f6fa),surface=Color(0xff0d141d),onSurface=Color(0xfff2f6fa),
+    surfaceVariant=Color(0xff273340),onSurfaceVariant=Color(0xffadbdca),surfaceTint=Color.Transparent,
+    surfaceContainerLowest=Color(0xff070d14),surfaceContainerLow=Color(0xff151f2b),surfaceContainer=Color(0xff1d2936),
+    surfaceContainerHigh=Color(0xff243341),surfaceContainerHighest=Color(0xff303f4e),surfaceDim=Color(0xff090f16),surfaceBright=Color(0xff384755),
+    outline=Color(0xff8c9cac),outlineVariant=Color(0xff40505e))
 internal val DayColors=lightColorScheme(
-    primary=Color(0xff171717),onPrimary=Color.White,primaryContainer=Color(0xffebebeb),onPrimaryContainer=Color(0xff333333),
-    secondary=Color(0xff555555),onSecondary=Color.White,secondaryContainer=Color(0xfff2f2f2),onSecondaryContainer=Color.Black,
-    tertiary=Color(0xff306365),onTertiary=Color.White,
-    background=Color(0xfff5f5f5),onBackground=Color(0xff252525),surface=Color.White,onSurface=Color(0xff252525),
-    surfaceVariant=Color(0xfff2f2f2),onSurfaceVariant=Color(0xff5f5f5f),surfaceTint=Color.Transparent,
-    surfaceContainerLowest=Color.White,surfaceContainerLow=Color.White,surfaceContainer=Color.White,
-    surfaceContainerHigh=Color(0xfff5f5f5),surfaceContainerHighest=Color(0xffeeeeee),surfaceDim=Color(0xfff5f5f5),surfaceBright=Color.White,
-    outline=Color(0xff808080),outlineVariant=Color(0xffe5e5e5))
+    primary=Color(0xff006b58),onPrimary=Color.White,primaryContainer=Color(0xffccf4e8),onPrimaryContainer=Color(0xff004f41),
+    secondary=Color(0xff465b67),onSecondary=Color.White,secondaryContainer=Color(0xffdfe9f0),onSecondaryContainer=Color(0xff233946),
+    tertiary=Color(0xff006b58),onTertiary=Color.White,
+    background=Color(0xfff2f6f8),onBackground=Color(0xff12202a),surface=Color.White,onSurface=Color(0xff12202a),
+    surfaceVariant=Color(0xffe6eef1),onSurfaceVariant=Color(0xff526572),surfaceTint=Color.Transparent,
+    surfaceContainerLowest=Color.White,surfaceContainerLow=Color.White,surfaceContainer=Color(0xffe8eff2),
+    surfaceContainerHigh=Color(0xffe2ebef),surfaceContainerHighest=Color(0xffdbe6eb),surfaceDim=Color(0xffeef3f6),surfaceBright=Color.White,
+    outline=Color(0xff687b86),outlineVariant=Color(0xffc9d6dd))
 
 @Composable fun PocketTheme(mode:ThemeMode?=null,content:@Composable ()->Unit) {
     val stored=rememberThemeMode()
@@ -75,7 +77,7 @@ internal val DayColors=lightColorScheme(
         MaterialTheme(colorScheme=if(dark) NightColors else DayColors,
             shapes=Shapes(extraSmall=RoundedCornerShape(4.dp),small=RoundedCornerShape(8.dp),medium=RoundedCornerShape(12.dp),large=RoundedCornerShape(16.dp),extraLarge=RoundedCornerShape(20.dp)),
             typography=Typography(
-                headlineLarge=TextStyle(fontFamily=androidx.compose.ui.text.font.FontFamily.SansSerif,fontWeight=FontWeight.SemiBold,fontSize=32.sp,lineHeight=40.sp,letterSpacing=(-0.4).sp),
+                headlineLarge=TextStyle(fontFamily=androidx.compose.ui.text.font.FontFamily.SansSerif,fontWeight=FontWeight.Bold,fontSize=32.sp,lineHeight=40.sp,letterSpacing=(-0.4).sp),
                 headlineMedium=TextStyle(fontWeight=FontWeight.SemiBold,fontSize=26.sp,lineHeight=34.sp),
                 headlineSmall=TextStyle(fontWeight=FontWeight.Medium,fontSize=20.sp,lineHeight=28.sp),
                 titleLarge=TextStyle(fontWeight=FontWeight.Medium,fontSize=20.sp,lineHeight=28.sp),

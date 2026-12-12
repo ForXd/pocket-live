@@ -3,6 +3,10 @@ package org.streampocket
 
 import kotlin.math.roundToLong
 import androidx.media3.common.Player
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import kotlin.math.roundToInt
 import androidx.core.view.updateLayoutParams
 import androidx.core.content.edit
@@ -112,6 +116,23 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
         else player?.takeIf { it.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) }?.setPlaybackSpeed(speed)
     }
 
+    // Observe the bound player, including decoder replacement and temporary gesture boosts.
+    // A missing command or a live timeline removes the VOD shortcut.
+    internal var quickSpeed by mutableStateOf<Float?>(null)
+        private set
+    private fun updateQuickSpeed(p: Player?) {
+        quickSpeed = p?.takeIf {
+            it.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) && !it.isCurrentMediaItemLive
+        }?.playbackParameters?.speed
+    }
+    private val speedListener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (player === this@GesturePlayerView.player && events.containsAny(
+                    Player.EVENT_PLAYBACK_PARAMETERS_CHANGED, Player.EVENT_AVAILABLE_COMMANDS_CHANGED,
+                    Player.EVENT_TIMELINE_CHANGED)) updateQuickSpeed(player)
+        }
+    }
+
     private val detector=GestureDetector(context,object:GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e:MotionEvent)=true
         override fun onSingleTapConfirmed(e:MotionEvent):Boolean {
@@ -195,9 +216,10 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
             findViewById<android.widget.TextView>(id).setShadowLayer(resources.displayMetrics.density * 2, 0f, 1f, android.graphics.Color.BLACK)
         }
         findViewById<androidx.media3.ui.DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress)?.apply {
-            setPlayedColor(android.graphics.Color.rgb(239,227,208))
+            setPlayedColor(NightColors.primary.toArgb())
             setScrubberColor(android.graphics.Color.WHITE)
-            setBufferedColor(0xff77777b.toInt())
+            setBufferedColor(0xbba7bfc8.toInt())
+            setUnplayedColor(0x52ffffff)
         }
         setEnableComposeSurfaceSyncWorkaround(true)
         controllerAutoShow=false
@@ -244,8 +266,12 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
     ) { if (fullscreenLayout && gesturesEnabled) player?.contentDuration ?: 0L else 0L }
 
     override fun setPlayer(player: Player?) {
-        if (this.player !== player) timelineBubble.hide()
+        if (this.player === player) return
+        this.player?.removeListener(speedListener)
+        timelineBubble.hide()
         super.setPlayer(player)
+        player?.addListener(speedListener)
+        updateQuickSpeed(player)
     }
 
     fun setControlGeometry(enabled:Boolean, horizontalInset:Int, inlineActionsWidth:Int) {

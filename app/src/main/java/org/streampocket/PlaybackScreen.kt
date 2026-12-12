@@ -10,6 +10,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -50,10 +58,12 @@ internal data class PlayerUiState(
     val alternativeSession:String?, val alternatives:List<PlaybackAlternative>, val alternativesLoading:Boolean,
     val alternativesError:String?, val smoothPlayback:Boolean, val saved:Saved,
     val relatedVideos:List<Video>, val relatedLoading:Boolean, val relatedError:String?,
-    val probes:Map<String,ProbeStatus>, val probeResolutions:Map<String,String>, val directPlayback:Boolean
+    val probes:Map<String,ProbeStatus>, val probeResolutions:Map<String,String>, val directPlayback:Boolean,
+    val channels: List<Video>
 )
 internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailError,alternativeSession,alternatives,
-    alternativesLoading,alternativesError,smoothPlayback,saved,relatedVideos,relatedLoading,relatedError,probes,probeResolutions,directPlayback)
+    alternativesLoading,alternativesError,smoothPlayback,saved,relatedVideos,relatedLoading,relatedError,probes,probeResolutions,directPlayback,
+    if (liveSourceKey != null && liveSourceKey == playback?.video?.source?.key) liveChannels else emptyList())
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @OptIn(ExperimentalLayoutApi::class)
@@ -131,7 +141,10 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
             playbackConfirmed={model.playbackConfirmed(playback.sessionId)},
             bufferingChanged={ waiting ->
                 buffering=waiting
-                if(!waiting && health.slow) health=health.copy(buffering=false,slow=false)
+                // A seek can invalidate the previous queue before the next one-second sample.
+                if (waiting && !health.buffering) health = PlaybackHealth(buffering = true)
+                if (!waiting) health = PlaybackHealth(bufferedSeconds =
+                    ((playerView?.player?.totalBufferedDuration ?: 0L) / 1000).coerceAtLeast(0))
             })
     }
     LaunchedEffect(controller,state.smoothPlayback) { controller.setSmoothMode(state.smoothPlayback) }
@@ -140,6 +153,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
         episodesOpen=false
         optionsOpen=false
         playerView?.cancelGestures(keepLockedSpeed=true)
+        playerView?.hideController()
         controller.checkpointNow()
         model.openAlternatives(playback.sessionId)
     }
@@ -150,7 +164,9 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
         playerView?.verticalGesturesEnabled=full && !pip
         playerView?.beginVertical=levels::begin
         playerView?.adjustVertical=levels::adjust
-        if(full || pip) playerView?.hideController()
+        // A paused channel opens on a still frame. Keep the resume action discoverable.
+        if (!pip && playback.video.source.kind == SourceKind.LIVE && !playback.autoPlay) playerView?.showController()
+        else if(full || pip) playerView?.hideController()
     }
     val returningFromPlayer = !full && !pip && state.alternativeSession==null && !episodesOpen && !optionsOpen
     val motion=LocalCardReturn.current
@@ -189,6 +205,15 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
     val matchingDetail=state.detail?.takeIf { it.video.source.key==playback.video.source.key && it.video.id==playback.video.id }
     val currentLine=remember(matchingDetail,playback.episode.url) { matchingDetail?.lines?.firstOrNull { line -> line.episodes.any { it.url==playback.episode.url } } }
     val isLive=playback.video.source.kind==SourceKind.LIVE
+    val channelIndex = remember(state.channels, playback.video.id, isLive) {
+        if (isLive && state.channels.size > 1) state.channels.indexOfFirst { it.id == playback.video.id } else -1
+    }
+    fun tune(channel: Video) {
+        episodesOpen = false
+        if (channel.id == playback.video.id || channel.source.key != playback.video.source.key) return
+        playerView?.cancelGestures()
+        model.playLive(channel, autoPlay = playerView?.player?.playWhenReady ?: playback.autoPlay)
+    }
     val hasEpisodes=currentLine!=null
     val previous=remember(state.detail,playback.sessionId,playback.episode) { adjacentEpisode(state.detail,playback,-1) }
     val next=remember(state.detail,playback.sessionId,playback.episode) { adjacentEpisode(state.detail,playback,1) }
@@ -222,7 +247,14 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
         cutout.getRight(density, androidx.compose.ui.unit.LayoutDirection.Ltr))
     val fullscreenPadding = Modifier.windowInsetsPadding(cutout.only(WindowInsetsSides.Vertical))
         .padding(horizontal=with(density) { horizontalInset.toDp() })
-    val showFullscreenHeader=full && !pip && !episodesOpen && (controlsVisible || error!=null || slowBuffering)
+    val usableWidth = windowSize.width - with(density) { (horizontalInset * 2).toDp() }
+    val timestampWidth = 144.dp * density.fontScale.coerceAtLeast(1f)
+    val speedWidth = 96.dp * density.fontScale.coerceAtLeast(1f)
+    val pipWidth = if (supportsPip) IconTarget + ActionGap else 0.dp
+    val showFullscreenSpeed = full && !isLive && usableWidth >= PageGutter * 2 + timestampWidth + speedWidth + pipWidth
+    val fullscreenActions = pipWidth + if (showFullscreenSpeed) speedWidth else 0.dp
+    val showFullscreenHeader=full && !pip && !episodesOpen && !optionsOpen && state.alternativeSession == null &&
+        (controlsVisible || error!=null || slowBuffering)
     MaterialTheme(colorScheme=if(full || pip) NightColors else MaterialTheme.colorScheme) {
     if(optionsOpen && !pip) {
         FrostedDialog(onDismissRequest={optionsOpen=false},placement=if(full) GlassPlacement.SIDE else GlassPlacement.BOTTOM,immersive=full,tag="playbackOptions") {
@@ -239,7 +271,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                         GlassTextButton(onClick={showGestures=!showGestures}) { Text(if(showGestures) "收起手势说明" else "全屏手势说明") }
                         if(showGestures) Text(fullscreenGestureHelp(isLive || playerView?.player?.isCurrentMediaItemLive==true),
                             style=MaterialTheme.typography.bodyMedium)
-                        SettingSwitch("流畅优先","多清晰度优先 720p；单清晰度可通过换源改善",state.smoothPlayback,model::smoothPlayback)
+                        SettingSwitch("流畅优先",if (isLive) "有多种清晰度时优先选择 720p 及以下" else "优先选择 720p 及以下。仅有一种清晰度时可尝试换源。",state.smoothPlayback,model::smoothPlayback)
                         BufferingLabel { health }
                         if(state.saved.adFilter) Text(filterSummary.ifBlank { "广告过滤已启用" }+" · 可在设置页关闭",style=MaterialTheme.typography.bodySmall)
                         if(!isLive && state.detailLoading) LoadingStatus("正在加载选集…")
@@ -260,7 +292,10 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                 model.chooseAlternative(option, keepPosition)
             }, ::showAlternatives, { model.closeAlternatives(playback.sessionId) })
     }
-    if(episodesOpen && !pip && !full) {
+    if (episodesOpen && !pip && isLive) {
+        PlayerChannels(state.channels, channelIndex, full, ::tune) { episodesOpen = false }
+    }
+    if(episodesOpen && !pip && !full && !isLive) {
         LaunchedEffect(episodesOpen) { playerView?.cancelGestures(keepLockedSpeed=true) }
         FrostedDialog(onDismissRequest={episodesOpen=false}) {
             BackHandler { episodesOpen=false }
@@ -278,65 +313,65 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
             }
         }
     }
-    val playbackInformation: @Composable ()->Unit = {
-                Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(20.dp)) {
-                    (error ?: if(slowBuffering) "缓冲较慢" else null)?.let { problem ->
-                        PlaybackNotice(problem,error==null,playback.video.source.name,isLive,
-                            code=playerView?.player?.playerError?.errorCode,retry={error=null;controller.retry()},alternatives=::showAlternatives)
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                            Text(if(isLive) playback.video.typeName.ifBlank { "直播频道" } else playback.video.title,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(if(isLive) playback.video.title else playback.episode.name,style=MaterialTheme.typography.headlineMedium)
-                        }
-                    }
-                    if(!isLive && hasEpisodes) {
-                        val canStep = previous!=null || next!=null
-                        val largeText = density.fontScale > 1.3f
-                        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                            if(canStep) PlaybackStep("上一集",previous!=null,stepPrevious,if(largeText) Modifier else Modifier.weight(1f))
-                            PlaybackStep("全部选集",true,openEpisodes,if(largeText || !canStep) Modifier else Modifier.weight(1f))
-                            if(canStep) PlaybackStep("下一集",next!=null,stepNext,if(largeText) Modifier else Modifier.weight(1f))
-                        }
-                    }
-                    val line=currentLine
-                    if(error==null && !slowBuffering && !isLive && line!=null && line.episodes.size>3 && (windowSize.width<840.dp || windowSize.height<480.dp)) {
-                        val index=remember(line,playback.episode.url) { line.episodes.indexOfFirst { it.url==playback.episode.url }.coerceAtLeast(0) }
-                        val first=(index-1).coerceAtLeast(0)
-                        val end=minOf(line.episodes.size,index+3)
-                        val list=androidx.compose.foundation.lazy.rememberLazyListState()
-                        LaunchedEffect(line,index) { list.scrollToItem(0) }
-                        Text("快速选集",style=MaterialTheme.typography.titleMedium)
-                        LazyRow(state=list,horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.testTag("inlineEpisodeStrip")) {
-                            items(end-first) { offset ->
-                                val n=first+offset
-                                val episode=line.episodes[n]
-                                ContentFilterChip(selected=n==index,onClick={if(n!=index) model.play(playback.video,episode)},
-                                    label={Text(episode.name,maxLines=1,overflow=TextOverflow.Ellipsis)},modifier=Modifier.widthIn(max=160.dp))
-                            }
-                        }
-                    }
-                    Text("播放来源",style=MaterialTheme.typography.titleMedium)
-                    Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceContainer) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                            Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest,MaterialTheme.shapes.medium),contentAlignment=Alignment.Center) {
-                                Icon(painterResource(R.drawable.ic_play),null,Modifier.size(18.dp))
-                            }
-                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                                Text(playback.video.source.name,style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-                                Text(listOfNotNull("当前来源",playback.episode.quality.takeUnless { it.evidence==QualityEvidence.UNKNOWN }?.label).joinToString(" · "),
-                                    style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if(playback.video.source.kind==SourceKind.VOD) GlassButton(shape=MaterialTheme.shapes.medium,onClick=::showAlternatives) { Text("换源") }
-                        }
-                    }
-                    if(!isLive && state.detailLoading) LoadingStatus("正在加载选集…")
-                    else if(!isLive && !hasEpisodes) {
-                        Text(if(state.detailError!=null) "选集暂不可用：${state.detailError}" else "当前集不在可用线路中，选集暂不可用",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        GlassTextButton(onClick=model::retryPlaybackDetail) { Text("重试选集") }
-                    }
-
+    val recovery = error ?: if (slowBuffering) "缓冲较慢" else null
+    val infoScroll = rememberScrollState()
+    LaunchedEffect(playback.sessionId) { infoScroll.scrollTo(0) }
+    LaunchedEffect(recovery) {
+        // A stalled stream must never put the recovery controls above the visible part of a scrolled page.
+        if (recovery != null) infoScroll.scrollTo(0)
+    }
+    val playbackInformation: @Composable (Boolean) -> Unit = { wide ->
+        Column(Modifier.fillMaxWidth().padding(PageGutter), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (recovery != null) {
+                PlaybackNotice(recovery, error == null, playback.video.source.name, isLive,
+                    code = playerView?.player?.playerError?.errorCode, retry = { error = null; controller.retry() },
+                    alternatives = ::showAlternatives)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(playback.video.title, style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                    val caption = if (isLive) playback.video.typeName.ifBlank { "直播频道" }
+                        else listOfNotNull(playback.episode.name.takeUnless { it == playback.video.title },
+                            currentLine?.episodes?.size?.takeIf { it > 1 }?.let { "共 ${it} 集" }).joinToString(" · ")
+                    if (caption.isNotBlank()) Text(caption, style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
+                if (!isLive) playerView?.let { QuickSpeedControl(it, fullscreen = false) }
+            }
+            if (channelIndex >= 0 || (!isLive && currentLine != null)) {
+                val canStep = isLive || previous != null || next != null
+                val largeText = density.fontScale > 1.3f
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ActionGap),
+                    verticalArrangement = Arrangement.spacedBy(ActionGap)) {
+                    val stepModifier = if (largeText) Modifier else Modifier.weight(1f)
+                    if (isLive) PlaybackStep("上一台", channelIndex > 0, { state.channels.getOrNull(channelIndex - 1)?.let(::tune) }, stepModifier)
+                    else if (canStep) PlaybackStep("上一集", previous != null, stepPrevious, stepModifier)
+                    GlassButton(onClick = openEpisodes, modifier = if (largeText || !canStep) Modifier else Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary)) { Text(if (isLive) "换台" else "全部选集") }
+                    if (isLive) PlaybackStep("下一台", channelIndex < state.channels.lastIndex, { state.channels.getOrNull(channelIndex + 1)?.let(::tune) }, stepModifier)
+                    else if (canStep) PlaybackStep("下一集", next != null, stepNext, stepModifier)
+                }
+                if (!isLive && !wide && currentLine != null && currentLine.episodes.size > 3) {
+                    InlineEpisodes(currentLine.episodes, playback, state.saved.history) { episode ->
+                        playerView?.cancelGestures()
+                        model.play(playback.video, episode)
+                    }
+                }
+            }
+            PlayerSourceCard(playback, currentLine?.name, state.smoothPlayback, model::smoothPlayback,
+                readHealth = { health }, canSwitch = !isLive && recovery == null, onSwitch = ::showAlternatives,
+                failed = error != null)
+            if (!isLive && state.detailLoading) LoadingStatus("正在加载选集…")
+            else if (!isLive && !hasEpisodes) {
+                Text(state.detailError?.let { "选集暂不可用：$it" } ?: "当前集不在可用线路中，选集暂不可用",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                GlassTextButton(onClick = model::retryPlaybackDetail) { Text("重试选集") }
+            }
+        }
     }
     MaterialTheme(colorScheme=if(full || pip) NightColors else MaterialTheme.colorScheme) {
     CompositionLocalProvider(LocalContentColor provides if(full || pip) Color.White else MaterialTheme.colorScheme.onSurface) {
@@ -370,7 +405,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                     it.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility -> controlsVisible=visibility==android.view.View.VISIBLE })
                     controlsVisible=it.findViewById<android.view.View>(androidx.media3.ui.R.id.exo_controller).isVisible
                     it.setControlGeometry(full && !pip, horizontalInset,
-                        with(density) { when { pip || separateActions -> 0; full -> if(supportsPip) (IconTarget + ActionGap).roundToPx() else 0; else -> (PageGutter + quickWidth + ActionGap).roundToPx() } })
+                        with(density) { when { pip || separateActions -> 0; full -> fullscreenActions.roundToPx(); else -> (PageGutter + quickWidth + ActionGap).roundToPx() } })
                     it.setFullscreenControlShading(showFullscreenHeader,full && !pip && controlsVisible && !episodesOpen)
                     it.findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.visibility = android.view.View.GONE
                     playerView=it;it.useController=!pip
@@ -379,12 +414,13 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                 modifier=Modifier.fillMaxSize().padding(bottom=if(separateActions) IconTarget else 0.dp)
             )
             if(buffering && error==null && (pip || !slowBuffering)) Box(Modifier.matchParentSize().padding(bottom=if(separateActions) IconTarget else 0.dp),contentAlignment=Alignment.Center) {
-                PocketLoading(color=Color.White)
+                PocketLoading(Modifier.background(Color.Black.copy(alpha = .68f), MaterialTheme.shapes.extraLarge).padding(10.dp), color = NightColors.primary)
             }
-            if(!pip && controlsVisible && (!full || supportsPip) && !episodesOpen) {
+            if(!pip && controlsVisible && (!full || supportsPip || showFullscreenSpeed) && !episodesOpen) {
                 Row(Modifier.align(Alignment.BottomEnd).then(if(full) fullscreenPadding.padding(end=PageGutter-IconFaceInset) else Modifier.padding(end=PageGutter)),
                     horizontalArrangement=Arrangement.spacedBy(ActionGap),verticalAlignment=Alignment.CenterVertically) {
                     val colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=Color.Transparent,contentColor=Color.White)
+                    if (showFullscreenSpeed) playerView?.let { QuickSpeedControl(it, fullscreen = true) }
                     if(supportsPip) GlassIconButton(onClick=::enterPip,colors=colors) {
                         Icon(painterResource(R.drawable.ic_pip),"进入画中画")
                     }
@@ -402,21 +438,21 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                     .sizeIn(minWidth=48.dp,minHeight=48.dp).clickable(role=Role.Button) { playerView?.unlockSpeed() }
                     .semantics { contentDescription="已锁定 $label，恢复原倍速" }.testTag("lockedSpeed"),
                     contentAlignment=Alignment.Center) {
-                    Text(label,Modifier.background(Color.Black.copy(alpha=.72f),MaterialTheme.shapes.large).padding(horizontal=12.dp,vertical=5.dp),
-                        color=Color.White,style=MaterialTheme.typography.labelLarge)
+                    Text(label,Modifier.background(NightColors.primary,MaterialTheme.shapes.large).padding(horizontal=12.dp,vertical=5.dp),
+                        color=NightColors.onPrimary,style=MaterialTheme.typography.labelLarge)
                 }
             }
             if(!pip && !episodesOpen && !optionsOpen && state.alternativeSession==null)
                 GestureHintOverlay(gestureHint,fullscreenPadding)
             }
             if(!full && !pip && !wide) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { playbackInformation() }
+                Column(Modifier.weight(1f).verticalScroll(infoScroll)) { playbackInformation(wide) }
             }
         }
         if(wide) {
             Surface(Modifier.width(340.dp).fillMaxHeight().testTag("playerSidePanel"),color=MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column {
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { playbackInformation() }
+                    Column(Modifier.weight(1f).verticalScroll(infoScroll)) { playbackInformation(wide) }
                     if(!isLive) HorizontalDivider(Modifier.padding(horizontal=PageGutter),color=MaterialTheme.colorScheme.outlineVariant)
                     if(!isLive) Column(Modifier.weight(1f).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                         Text("本线路选集",style=MaterialTheme.typography.titleMedium)
@@ -428,7 +464,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
         }
         }
 
-        if(full && episodesOpen && !pip) FrostedSidePanel(onDismiss={episodesOpen=false}) {
+        if(full && episodesOpen && !pip && !isLive) FrostedSidePanel(onDismiss={episodesOpen=false}) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Text("选集",style=MaterialTheme.typography.titleLarge)
@@ -439,7 +475,6 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
             PlayerCollectionBrowser(playback,matchingDetail,state,model,{playerView?.cancelGestures(keepLockedSpeed=true);episodesOpen=false},Modifier.weight(1f))
         }
         if(showFullscreenHeader) {
-            val usableWidth=windowSize.width-with(density) { (horizontalInset*2).toDp() }
             val oneRow = usableWidth >= 760.dp && density.fontScale <= 1.3f
             FullscreenHeader(
                 title = fullscreenPlaybackTitle(playback.video.title, playback.episode.name, isLive),
@@ -448,7 +483,9 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                 onOptions = openOptions,
                 modifier = Modifier.align(Alignment.TopCenter).then(fullscreenPadding),
             ) {
-                if (!isLive) FullscreenEpisodeActions(
+                if (channelIndex >= 0) TextButton(onClick = openEpisodes, modifier = Modifier.heightIn(min = IconTarget)) {
+                    Text("换台", color = NightColors.primary)
+                } else if (!isLive) FullscreenEpisodeActions(
                     compact = !oneRow,
                     hasPrevious = previous != null,
                     hasNext = next != null,
@@ -462,8 +499,8 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
             }
         }
         // Recovery must remain reachable even with hidden controls or no initialized player.
-        if(full && !pip) {
-            (error ?: if(slowBuffering) "缓冲较慢" else null)?.let { problem ->
+        if(full && !pip && !optionsOpen && !episodesOpen && state.alternativeSession == null) {
+            recovery?.let { problem ->
                 PlaybackNotice(problem, error==null, playback.video.source.name, isLive,
                     code=playerView?.player?.playerError?.errorCode,retry={error=null;controller.retry()}, alternatives=::showAlternatives,
                     modifier=Modifier.align(Alignment.BottomCenter).then(fullscreenPadding)
@@ -494,8 +531,146 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
 }
 
 @Composable private fun PlaybackStep(label: String, enabled: Boolean, action: () -> Unit, modifier: Modifier) {
-    GlassButton(onClick=action, enabled=enabled, modifier=modifier, shape=MaterialTheme.shapes.medium) {
+    GlassButton(onClick=action, enabled=enabled, modifier=modifier, shape=MaterialTheme.shapes.medium,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)) {
         Text(label)
+    }
+}
+
+/** The playlist already in memory owns channel order. Opening the picker never reloads it. */
+@Composable private fun PlayerChannels(
+    channels: List<Video>, current: Int, full: Boolean, tune: (Video) -> Unit, close: () -> Unit
+) {
+    val height = if (full) Modifier.fillMaxHeight() else Modifier.heightIn(max = windowSizeDp().height * .8f)
+    FrostedDialog(close, placement = if (full) GlassPlacement.SIDE else GlassPlacement.BOTTOM,
+        immersive = full, tag = "playerChannels") {
+        Column(Modifier.fillMaxWidth().then(height).padding(horizontal = PageGutter, vertical = 12.dp)) {
+            SheetHeading("频道 · ${channels.size}", close)
+            val list = rememberLazyListState(initialFirstVisibleItemIndex = current.coerceAtLeast(0))
+            LazyColumn(state = list, modifier = Modifier.weight(1f, fill = full)) {
+                items(channels.size) { i ->
+                    val channel = channels[i]
+                    val active = i == current
+                    val colors = MaterialTheme.colorScheme
+                    Surface(onClick = { tune(channel) }, shape = MaterialTheme.shapes.medium,
+                        color = if (active) colors.primary.copy(alpha = .12f) else Color.Transparent,
+                        contentColor = if (active) colors.primary else colors.onSurface,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("playerChannel:$i")
+                            .semantics { selected = active }) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text((i + 1).toString().padStart(2, '0'), style = MaterialTheme.typography.labelMedium)
+                            Column(Modifier.weight(1f)) {
+                                Text(channel.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (channel.typeName.isNotBlank()) Text(channel.typeName, style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (active) Icon(painterResource(R.drawable.ic_live), "当前频道", Modifier.size(22.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Browse the complete line without seeking or replacing the active session until a tap. */
+@Composable private fun InlineEpisodes(
+    episodes: List<Episode>, playback: Playback, history: List<History>, select: (Episode) -> Unit
+) {
+    val index = remember(episodes, playback.episode.url) { episodes.indexOfFirst { it.url == playback.episode.url } }
+    if (index < 0) return
+    val progress = remember(playback.video.source.key, playback.video.id, history) { episodeProgress(playback.video, history) }
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = index)
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(episodes, index) { list.scrollToItem(index) }
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
+        LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(ActionGap),
+            modifier = Modifier.weight(1f).testTag("inlineEpisodeStrip").drawWithCache {
+                val edge = 14.dp.toPx()
+                val clear = colors.surface.copy(alpha = 0f)
+                val left = Brush.horizontalGradient(listOf(colors.surface, clear), endX = edge)
+                val right = Brush.horizontalGradient(listOf(clear, colors.surface), startX = size.width - edge)
+                val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+                onDrawWithContent {
+                    drawContent()
+                    if (list.canScrollBackward) drawRect(if (rtl) right else left)
+                    if (list.canScrollForward) drawRect(if (rtl) left else right)
+                }
+            }) {
+            items(episodes.size) { i ->
+                val episode = episodes[i]
+                val active = i == index
+                val fraction = progress[episode.url]?.let(::watchFraction)
+                Surface(onClick = { if (!active) select(episode) },
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (active) colors.primary.copy(alpha = .13f) else colors.surfaceContainer,
+                    contentColor = if (active) colors.primary else colors.onSurface,
+                    modifier = Modifier.widthIn(min = 64.dp, max = 148.dp).heightIn(min = IconTarget)
+                        .testTag("inlineEpisode:$i").semantics {
+                            selected = active
+                            if (active) stateDescription = "当前集"
+                            else if (fraction != null) stateDescription = "已看 ${(fraction * 100).toInt()}%"
+                        }) {
+                    Row(Modifier.drawBehind {
+                        if (fraction != null && fraction > 0 && !active) {
+                            val y = size.height - 2.dp.toPx()
+                            drawLine(colors.primary, Offset(0f, y), Offset(size.width * fraction, y), 3.dp.toPx(), StrokeCap.Round)
+                        }
+                    }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+                        if (active) Icon(painterResource(R.drawable.ic_play), null, Modifier.size(14.dp))
+                        Text(episode.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        GlassIconButton(onClick = { scope.launch { list.scrollToItem(index) } }, modifier = Modifier.testTag("inlineEpisodeLocate")) {
+            Icon(painterResource(R.drawable.ic_locate), "定位当前集 · ${episodes[index].name}")
+        }
+    }
+}
+
+@Composable private fun PlayerSourceCard(
+    playback: Playback, line: String?, smooth: Boolean, changeSmooth: (Boolean) -> Unit,
+    readHealth: () -> PlaybackHealth, canSwitch: Boolean, onSwitch: () -> Unit, failed: Boolean
+) {
+    val colors = MaterialTheme.colorScheme
+    val wash = remember(colors) { Brush.linearGradient(listOf(colors.primary.copy(alpha = .085f), colors.primary.copy(alpha = .02f))) }
+    val source = playback.video.source
+    val quality = playback.episode.quality.takeUnless { it.evidence == QualityEvidence.UNKNOWN }?.label
+    val metadata = listOfNotNull(line?.takeUnless { it.isBlank() || it == source.name }, quality).joinToString(" · ")
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth().background(wash).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = IconTarget), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(source.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (canSwitch) GlassButton(onClick = onSwitch,
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primary.copy(alpha = .12f),
+                        contentColor = colors.primary)) { Text("换源") }
+            }
+            ContentDivider()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
+                Column(Modifier.weight(1f)) {
+                    if (failed) Text("播放中断", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    else BufferingLabel(meter = true, readHealth = readHealth)
+                }
+                Row(Modifier.heightIn(min = IconTarget).testTag("quickSmooth")
+                    .toggleable(value = smooth, role = Role.Switch, onValueChange = changeSmooth)
+                    .semantics { contentDescription = "流畅优先，优先选择 720p 及以下画质" },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
+                    Text("流畅优先", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge)
+                    PocketSwitch(smooth)
+                }
+            }
+        }
     }
 }
 
@@ -516,7 +691,7 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
         if(episodes.size>pageSize) rangeList.scrollToItem(range)
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val shortPanel=maxHeight<384.dp && LocalDensity.current.fontScale>1.3f
+        val shortPanel = maxHeight < 384.dp || LocalDensity.current.fontScale > 1.3f
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             if(episodes.size>pageSize) {
                 val locate = {
@@ -597,11 +772,23 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
 }
 
 
-@Composable private fun BufferingLabel(readHealth: () -> PlaybackHealth) {
+/** The meter shows queued media, not network throughput. Only this leaf reads the 1 Hz sample. */
+@Composable private fun BufferingLabel(meter: Boolean = false, readHealth: () -> PlaybackHealth) {
     val status = readHealth()
     val prefix = if (status.buffering) "正在缓冲 ·" else "已缓冲"
-    Text("$prefix ${status.bufferedSeconds} 秒", style = MaterialTheme.typography.bodySmall,
+    Text("$prefix ${status.bufferedSeconds} 秒", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
         color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (meter) {
+        val colors = MaterialTheme.colorScheme
+        val fraction = (status.bufferedSeconds * 1000f / PlaybackPolicy.MAX_BUFFER_MS).coerceIn(0f, 1f)
+        Spacer(Modifier.padding(top = 5.dp).width(112.dp).height(4.dp).testTag("playerBufferMeter").drawBehind {
+            val line = size.height
+            val start = Offset(line / 2, line / 2)
+            val width = (size.width - line).coerceAtLeast(0f)
+            drawLine(colors.onSurface.copy(alpha = .14f), start, start.copy(x = start.x + width), line, StrokeCap.Round)
+            if (fraction > 0f) drawLine(colors.primary, start, start.copy(x = start.x + width * fraction), line, StrokeCap.Round)
+        })
+    }
 }
 
 // Each release starts a fresh timeout, even for two identical messages in succession.
@@ -666,7 +853,7 @@ internal fun GesturePlayerView.bindGestureHints(state:MutableState<PlayerGesture
                 (if(delta<0) "−" else "+")+time(abs(delta))
             },style=MaterialTheme.typography.labelLarge,color=Color.White)
             LinearProgressIndicator(progress={preview.position.toFloat()/preview.duration},modifier=Modifier.fillMaxWidth(),
-                color=Color.White,trackColor=Color.DarkGray)
+                color=NightColors.primary,trackColor=Color.DarkGray)
         }
     }
 }
@@ -678,7 +865,7 @@ internal fun GesturePlayerView.bindGestureHints(state:MutableState<PlayerGesture
         BoxWithConstraints(Modifier.verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=8.dp)) {
             val label:@Composable (Modifier)->Unit={ area ->
                 Row(area,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    if(buffering) PocketLoading(compact=true, color=Color.White)
+                    if(buffering) PocketLoading(compact=true, color=NightColors.primary)
                     Column {
                         Text(problem,Modifier.semantics { liveRegion=LiveRegionMode.Polite },style=MaterialTheme.typography.titleSmall)
                         Text(source,style=MaterialTheme.typography.bodySmall,color=Color(0xFFD6DADE),maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -696,7 +883,7 @@ internal fun GesturePlayerView.bindGestureHints(state:MutableState<PlayerGesture
                     Text(if(buffering || live) "重新连接" else "重试播放")
                 }
                 if(!live) FilledTonalButton(onClick=alternatives,colors=ButtonDefaults.filledTonalButtonColors(
-                    containerColor=Color(0xFFE2E8EB),contentColor=Color(0xFF172126))) { Text("换源") }
+                    containerColor=NightColors.primary,contentColor=NightColors.onPrimary)) { Text("换源") }
             }
             if(maxWidth>=340.dp*LocalDensity.current.fontScale) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) { label(Modifier.weight(1f));actions() }

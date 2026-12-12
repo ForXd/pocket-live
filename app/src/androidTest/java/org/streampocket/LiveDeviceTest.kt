@@ -14,6 +14,7 @@ import org.junit.Assert.*
 import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 class LiveDeviceTest {
     @get:Rule val ui=createAndroidComposeRule<MainActivity>()
     @Test fun liveEntrySearchGroupsSourceSwitchPlaybackAndRelease() {
@@ -75,15 +76,58 @@ class LiveDeviceTest {
             ui.onNodeWithTag("liveChannel:新闻频道").performClick()
             ui.waitUntil(30000) { PlaybackMetrics.frames>frames }
             assertEquals(SourceKind.LIVE,model.state.value.playback?.video?.source?.kind)
+            fun player(v: android.view.View = ui.activity.window.decorView): GesturePlayerView? =
+                if (v is GesturePlayerView) v else if (v is android.view.ViewGroup)
+                    (0 until v.childCount).firstNotNullOfOrNull { player(v.getChildAt(it)) } else null
+            fun awaitChannel(title: String, beforeFrames: Long) {
+                // The previous player's ready state can overlap the new model for one frame.
+                ui.waitUntil(15000) {
+                    ui.runOnUiThread {
+                        val current = model.state.value.playback
+                        val p = player()?.player
+                        current?.video?.title == title && PlaybackMetrics.frames > beforeFrames &&
+                            p?.playbackState == androidx.media3.common.Player.STATE_READY &&
+                            p.currentMediaItem?.localConfiguration?.uri?.toString() == current.episode.url &&
+                            ui.activity.hasWindowFocus()
+                    }
+                }
+                ui.runOnIdle {
+                    assertFalse(player()!!.player!!.playWhenReady)
+                    assertFalse(model.state.value.playback!!.autoPlay)
+                    assertEquals(1L, PlaybackMetrics.created - PlaybackMetrics.released)
+                }
+            }
+            val firstSession = model.state.value.playback!!.sessionId
+            ui.onNodeWithText("上一台").assertIsNotEnabled()
+            ui.onNodeWithText("换台").performScrollTo().performClick()
+            ui.onNodeWithTag("playerChannel:0").assertIsSelected().performClick()
+            waitForPlayerWindowTransition()
+            assertEquals(firstSession, model.state.value.playback!!.sessionId)
+            ui.runOnIdle { player()!!.player!!.pause() }
+            val newsFrames = PlaybackMetrics.frames
+            ui.onNodeWithText("下一台").performScrollTo().performClick()
+            awaitChannel("体育频道", newsFrames)
+            ui.onNodeWithText("下一台").assertIsNotEnabled()
             fun revealControl(description:String) {
                 if(ui.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isEmpty()) {
-                    ui.onNodeWithTag("videoViewport").performTouchInput { click(center) }
+                    ui.onNodeWithTag("videoViewport").performTouchInput { click(percentOffset(.25f, .33f)) }
                 }
                 ui.waitUntil(5000) { ui.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
             }
             revealControl("横屏全屏")
             ui.onNodeWithContentDescription("横屏全屏").performClick()
             ui.waitUntil(5000) { ui.activity.window.decorView.width>ui.activity.window.decorView.height }
+            waitForPlayerWindowTransition()
+            revealControl("退出全屏")
+            ui.onNodeWithTag("fullscreenTitle").assertTextEquals("体育频道").assertIsDisplayed()
+            ui.onNodeWithText("换台").performClick()
+            ui.onNodeWithTag("playerChannel:1").assertIsSelected()
+            captureUi(ui,"live-player-channels")
+            val sportsFrames = PlaybackMetrics.frames
+            ui.onNodeWithTag("playerChannel:0").performClick()
+            awaitChannel("新闻频道", sportsFrames)
+            waitForPlayerWindowTransition()
+            ui.runOnIdle { player()!!.player!!.play() }
             revealControl("退出全屏")
             ui.onNodeWithTag("fullscreenTitle").assertTextEquals("新闻频道").assertIsDisplayed()
             ui.onNodeWithText("全部选集").assertDoesNotExist()

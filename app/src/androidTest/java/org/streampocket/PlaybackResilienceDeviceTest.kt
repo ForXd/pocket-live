@@ -246,7 +246,13 @@ class PlaybackResilienceDeviceTest {
             ui.runOnIdle { model.openAlternatives(model.state.value.playback!!.sessionId) }
             ui.waitUntil(15000) { slowRequests.get()>before }
             ui.runOnIdle { model.stopPlayback() }
-            ui.waitUntil(5000) { model.network.client.dispatcher.runningCallsCount()==0 && model.activeAlternativeProbeCalls()==0 && MediaCallOwner.active.get()==0 && PlaybackMetrics.samplers==0 }
+            ui.waitUntil(5000) {
+                model.network.client.dispatcher.runningCallsCount() == 0 &&
+                    model.network.playbackClient.dispatcher.runningCallsCount() == 0 &&
+                    model.network.playbackClient.dispatcher.queuedCallsCount() == 0 &&
+                    model.activeAlternativeProbeCalls() == 0 && MediaCallOwner.active.get() == 0 &&
+                    PlaybackMetrics.samplers == 0
+            }
             assertEquals(PlaybackMetrics.created,PlaybackMetrics.released)
             assertEquals(0L,PlaybackMetrics.releaseFailures);assertEquals(0L,PlaybackMetrics.releaseTimeouts)
             assertEquals(0L,PlaybackMetrics.cleanupFailures)

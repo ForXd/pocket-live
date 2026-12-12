@@ -51,7 +51,9 @@ import androidx.compose.ui.unit.dp
                         }
                         if (cancelSearch != null) {
                             GlassIconButton(onClick=cancelSearch) { Icon(painterResource(R.drawable.ic_stop_search),"取消搜索") }
-                        } else GlassIconButton(onClick=submit,enabled=allowEmpty || query.isNotBlank()) { Icon(Icons.AutoMirrored.Filled.ArrowForward,"开始搜索") }
+                        } else GlassIconButton(onClick=submit,enabled=allowEmpty || query.isNotBlank(),
+                            colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.primary,
+                                contentColor=MaterialTheme.colorScheme.onPrimary)) { Icon(Icons.AutoMirrored.Filled.ArrowForward,"开始搜索") }
                     }
                 })
         }
@@ -90,7 +92,8 @@ import androidx.compose.ui.unit.dp
         if(s.searching || s.results.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(horizontal=PageGutter).testTag("searchToolbar")) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 LazyRow(Modifier.weight(1f).testTag("searchCategories"),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    items(Genre.entries.filter { it != Genre.UNKNOWN || it == category || (counts[it] ?: 0) > 0 }) { option ->
+                    items(Genre.entries.filter { it != Genre.UNKNOWN || it == category || (counts[it] ?: 0) > 0 },
+                        key = { it.name }) { option ->
                         ContentFilterChip(selected=category==option,onClick={category=option;model.requestSourceProbe(null)},
                             modifier=Modifier.testTag("searchCategory:${option.name}"),
                             label={Text(if(waitingForResults) option.label else "${option.label} ${if(option==Genre.ALL) candidateGroups.size else counts[option] ?: 0}")})
@@ -265,6 +268,63 @@ import androidx.compose.ui.unit.dp
                     GlassTextButton(onClick={model.requestSourceProbe(selectedWork,retry=true)},enabled=expanded) { Text("重新试播") }
                 }
             }
+        }
+    }
+}
+
+/** Suggestions come only from the current feed. No provider receives keystrokes. */
+@Composable
+internal fun SearchLanding(s: UiState, query: String, submit: (String) -> Unit) {
+    val text = query.trim()
+    val recent = if (s.saved.searchHistoryEnabled) s.saved.recentSearches else emptyList()
+    val terms = remember(recent, text) { recent.filter { it.contains(text, ignoreCase = true) } }
+    val suggestions = remember(s.recommendations, text, terms) {
+        s.recommendations.asSequence().map { it.title.trim() }
+            .filter { it.isNotEmpty() && it.contains(text, ignoreCase = true) && it !in terms }
+            .distinct().take(8).toList()
+    }
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.listPage().testTag("searchLanding"),
+        contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 16.dp + LocalDockInset.current)) {
+        if (terms.isNotEmpty()) {
+            item { Text("最近搜索", style = MaterialTheme.typography.titleMedium) }
+            item {
+                LazyRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(terms, key = { it }) { term ->
+                        SuggestionChip(onClick = { submit(term) }, border = null, shape = RoundedCornerShape(50),
+                            colors = SuggestionChipDefaults.suggestionChipColors(containerColor = colors.surfaceContainer),
+                            label = { Text(term, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.widthIn(max = 200.dp).testTag("recentSearch:$term"))
+                    }
+                }
+            }
+        }
+        if (suggestions.isNotEmpty()) {
+            item {
+                Text(if (text.isEmpty()) "推荐片名" else "匹配的片名", Modifier.padding(vertical = 8.dp),
+                    style = MaterialTheme.typography.titleMedium)
+            }
+            items(suggestions, key = { "suggest:$it" }) { title ->
+                Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "搜索片源") {
+                    submit(title)
+                }.heightIn(min = 52.dp).padding(vertical = 8.dp).testTag("searchSuggestion:$title"),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(painterResource(R.drawable.ic_search), null, Modifier.size(18.dp), tint = colors.primary)
+                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                }
+                ContentDivider()
+            }
+        } else if (terms.isEmpty() && text.isNotEmpty()) {
+            item {
+                GlassButton(onClick = { submit(text) }, modifier = Modifier.fillMaxWidth().testTag("searchTypedText"),
+                    colors = ButtonDefaults.buttonColors()) {
+                    Text("搜索“$text”", maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        } else if (terms.isEmpty()) {
+            item { EmptyPanel("搜索片源", "输入片名，查找已启用的订阅来源。", R.drawable.ic_search) }
         }
     }
 }

@@ -81,7 +81,12 @@ class UiLayoutDeviceTest {
             ui.waitForIdle()
             instrument.waitForIdleSync()
             val dir=java.io.File(instrument.targetContext.getExternalFilesDir(null),"ui-v0100-${InstrumentationRegistry.getArguments().getString("appearance","light")}").apply { mkdirs() }
-            instrument.uiAutomation.takeScreenshot()?.let { b -> try { java.io.File(dir,"$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) } } finally { b.recycle() } }
+            val image = checkNotNull(instrument.uiAutomation.takeScreenshot()) { "Missing screenshot for $name" }
+            try {
+                java.io.File(dir, "$name.png").outputStream().use {
+                    check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) { "Could not save $name" }
+                }
+            } finally { image.recycle() }
         }
         try {
             ui.waitUntil(10000) { !model.state.value.loading }
@@ -154,27 +159,45 @@ class UiLayoutDeviceTest {
                 ui.waitUntil(10_000) { ui.onAllNodes(artwork,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty() }
                 val hero=ui.onNodeWithTag("recommendPoster:1",useUnmergedTree=true).getUnclippedBoundsInRoot()
                 val title=ui.onNodeWithTag("recommendTitle:1",useUnmergedTree=true).assertTextEquals("星河漫游").getUnclippedBoundsInRoot()
-                val badge=ui.onNodeWithTag("recommendRating:1",useUnmergedTree=true)
-                    .assertContentDescriptionEquals("豆瓣评分 8.5 分").getUnclippedBoundsInRoot()
                 val arrow=ui.onNodeWithContentDescription("查看简介",useUnmergedTree=true).getUnclippedBoundsInRoot()
                 assertEquals("Hero keeps its frame for every cover",16f/9f,(hero.right-hero.left)/(hero.bottom-hero.top),.03f)
                 assertEquals("Artwork frame fills the clickable card",card.getUnclippedBoundsInRoot(),hero)
                 if(!missingHero) assertEquals("Decoded artwork fills the frame",hero,ui.onNode(artwork,useUnmergedTree=true).getUnclippedBoundsInRoot())
                 assertEquals("Title left inset",20f,(title.left-hero.left).value,1f)
                 assertEquals("Title bottom inset",20f,(hero.bottom-title.bottom).value,1f)
-                assertEquals("Rating is aligned above the title",title.left.value,badge.left.value,1f)
-                val facts=ui.onNodeWithTag("coverFacts", useUnmergedTree=true).assertTextContains("2026", substring=true).getUnclippedBoundsInRoot()
-                assertTrue("Caption does not overlap rating or title",facts.left>=badge.right+7.dp && facts.bottom<=title.top)
-                assertTrue("Rating and details affordance stay over artwork",badge.bottom<=title.top && arrow.left>=title.right && arrow.bottom<=hero.bottom)
+                val next = ui.onNodeWithTag("nextSpotlight").assertHasClickAction().assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
+                assertTrue("Title clears the controls",title.top >= next.bottom && arrow.left >= title.right && arrow.bottom <= hero.bottom)
+                val rating = ui.onNodeWithTag("recommendRating:1",useUnmergedTree=true)
+                if ((hero.right-hero.left) <= 285.dp && ui.activity.resources.configuration.fontScale >= 1.9f) {
+                    // At double size the title and shuffle button take priority over the metadata row.
+                    rating.assertDoesNotExist()
+                    ui.onNodeWithTag("coverFacts",useUnmergedTree=true).assertDoesNotExist()
+                } else {
+                    val badge=rating.assertContentDescriptionEquals("豆瓣评分 8.5 分").getUnclippedBoundsInRoot()
+                    assertEquals("Rating is aligned above the title",title.left.value,badge.left.value,1f)
+                    val facts=ui.onNodeWithTag("coverFacts", useUnmergedTree=true).assertTextContains("2026", substring=true).getUnclippedBoundsInRoot()
+                    assertTrue("Caption does not overlap rating or title",facts.left>=badge.right+7.dp && facts.bottom<=title.top)
+                    assertTrue("Rating stays above the title",badge.bottom<=title.top)
+                }
                 ui.onNodeWithText("为你推荐").assertDoesNotExist()
                 val firstPoster=ui.onNodeWithTag("recommendation:2").getUnclippedBoundsInRoot()
-                assertEquals("Grid follows hero at the normal row gap",12f,(firstPoster.top-card.getUnclippedBoundsInRoot().bottom).value,1f)
+                val resume = ui.onNodeWithTag("homeResume").assertHasClickAction().assertHeightIsAtLeast(48.dp)
+                    .assert(hasText("第3集", substring = true) and hasText("已看到 01:12", substring = true))
+                    .getUnclippedBoundsInRoot()
+                assertEquals("Resume follows hero",12f,(resume.top-card.getUnclippedBoundsInRoot().bottom).value,1f)
+                assertEquals("Grid follows resume at the normal row gap",12f,(firstPoster.top-resume.bottom).value,1f)
                 capture("design-home")
                 for(label in listOf("推荐","分类","直播")) {
                     val results=mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
                     ui.onNodeWithText(label,useUnmergedTree=true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(results) }
                     val layout=results.single()
                     assertTrue("$label: ${layout.size}, ${layout.lineCount} lines, ellipsized=${layout.isLineEllipsized(0)}", layout.lineCount==1 && !layout.isLineEllipsized(0))
+                }
+                if (InstrumentationRegistry.getArguments().getString("resumeOnly")=="true") {
+                    ui.onNodeWithTag("homeResume").performClick()
+                    ui.waitUntil(5000) { model.state.value.playback?.episode == history.playback.episode }
+                    assertEquals(history.playback.position,model.state.value.playback!!.position)
+                    return
                 }
                 val searchTarget=ui.onNodeWithTag("openSearch").assertWidthIsEqualTo(48.dp).getUnclippedBoundsInRoot()
                 val hasPane=ui.onAllNodesWithTag("recommendFilterPane").fetchSemanticsNodes().isNotEmpty()
@@ -431,6 +454,7 @@ class UiLayoutDeviceTest {
                 ui.onNodeWithTag("openSearch").performClick()
                 ui.onNodeWithContentDescription("返回推荐").assertIsDisplayed()
                 ui.onNodeWithTag("recommendationGrid").assertDoesNotExist()
+                ui.onNodeWithTag("searchSuggestion:山海之间").assertHeightIsAtLeast(48.dp)
                 capture("design-search-input")
                 ui.onNodeWithTag("searchInput").performTextInput("星河")
                 ui.onNodeWithTag("searchInput").performImeAction()
@@ -488,6 +512,7 @@ class UiLayoutDeviceTest {
                     ui.onNodeWithTag("settingsList").performScrollToNode(hasTestTag(tag))
                     ui.onNodeWithTag(tag).performClick(); capture("design-$name"); ui.onNodeWithContentDescription("返回设置").performClick()
                 }
+                ui.onNodeWithTag("settingsList").performScrollToNode(hasTestTag("settingsAppearance"))
                 ui.onNodeWithTag("settingsAppearance").performClick()
                 capture("sheet-appearance")
                 instrument.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
@@ -548,6 +573,8 @@ class UiLayoutDeviceTest {
             assertEquals(result.left.value, cover.left.value, 1f)
             assertEquals(result.top.value, cover.top.value, 1f)
             if (ui.activity.resources.configuration.screenWidthDp < 600) {
+                // The dock is deliberately absent until the platform keyboard finishes closing.
+                ui.waitUntil(5_000) { ui.onAllNodesWithTag("nav:0").fetchSemanticsNodes().isNotEmpty() }
                 val first = ui.onNodeWithTag("nav:0").getUnclippedBoundsInRoot()
                 val last = ui.onNodeWithTag("nav:3").getUnclippedBoundsInRoot()
                 val field = ui.onNodeWithTag("searchInput").getUnclippedBoundsInRoot()

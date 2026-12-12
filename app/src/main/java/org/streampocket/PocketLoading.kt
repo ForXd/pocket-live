@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 
 /** In-page waits use 28dp; feedback inside a row or control uses 18dp. */
 @Composable internal fun PocketLoading(modifier: Modifier = Modifier, compact: Boolean = false,
-    color: Color = MaterialTheme.colorScheme.onSurfaceVariant, progress: (() -> Float)? = null) {
+    color: Color = MaterialTheme.colorScheme.primary, progress: (() -> Float)? = null) {
     val size = if (compact) 18.dp else 28.dp
     val stroke = if (compact) 2.dp else 3.dp
     if (progress == null) CircularProgressIndicator(modifier.size(size), color=color, strokeWidth=stroke)
@@ -53,8 +53,8 @@ import androidx.compose.ui.unit.dp
 @Composable internal fun TransferProgress(modifier: Modifier = Modifier, progress: (() -> Float)? = null) {
     val track = modifier.fillMaxWidth().height(3.dp)
     val colors = MaterialTheme.colorScheme
-    if (progress == null) LinearProgressIndicator(track, color=colors.onSurfaceVariant, trackColor=colors.outlineVariant)
-    else LinearProgressIndicator(progress, track, color=colors.onSurfaceVariant, trackColor=colors.outlineVariant)
+    if (progress == null) LinearProgressIndicator(track, color=colors.primary, trackColor=colors.outlineVariant)
+    else LinearProgressIndicator(progress, track, color=colors.primary, trackColor=colors.outlineVariant)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

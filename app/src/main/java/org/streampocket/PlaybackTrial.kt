@@ -38,7 +38,7 @@ internal suspend fun runPlaybackTrial(context:Context,network:Network,episode:Ep
     if(validUrl(episode.url)==null) return failed
     return try {
         withTimeoutOrNull(ProbePolicy.MEDIA_TIMEOUT_MS) {
-            val item=playbackMediaItem(network,episode)
+            val item=playbackMediaItem(PlaybackProbe(network),episode)
             withContext(Dispatchers.IO) {
                 val worker=HandlerThread("PocketPlaybackTrial").apply { start() }
                 try {

@@ -11,6 +11,8 @@
 
 更新器设备测试 `ApkUpdaterDeviceTest` 需要在启动 instrumentation **之前**执行 `adb shell appops set org.streampocket.devtest REQUEST_INSTALL_PACKAGES deny`。Android 会在撤销该权限时终止目标 UID；若上轮测试留下 allow，再在测试进程内撤销，会中断测试。该前置步骤只作用于 debug 测试包，正式应用的真实升级仍使用下面的 allow 设置。
 
+已安装测试驱动时，可运行 `ANDROID_SERIAL=emulator-5554 scripts/device-test.sh ApkUpdaterDeviceTest,AppUpdateDeviceTest -e actualInstaller true`。脚本在测试进程启动前执行上述权限操作，要求测试报告包含正数条成功用例。单看 `am instrument` 的进程退出码可能漏掉断言失败或未匹配任何用例的情况。
+
 ## 发布后验证命令
 
 在专用模拟器设置 ANDROID_SERIAL 为目标设备。示例测试的是已公开的 0.22.0 → 0.23.0；下次替换下列三个版本参数。目标应用须已是 fromVersion，设备可以访问 GitHub，安装器按钮使用中文或英文。下面的 install 命令仅安装测试驱动，正式目标包由旧版应用下载并交给 Android 安装。

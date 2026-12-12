@@ -76,6 +76,20 @@ class Network(private val allowHttp: () -> Boolean, dns: Dns = PublicNetwork.dns
             }
             @Suppress("UNREACHABLE_CODE") error("unreachable")
         }.build()
+    // Slow catalog responses may occupy every asynchronous slot for seconds.
+    // Give the active player its own bounded queue while sharing the executor,
+    // sockets, DNS, redirect rules and HTTP preference with ordinary requests.
+    internal val playbackClient: OkHttpClient = client.newBuilder()
+        .dispatcher(Dispatcher(client.dispatcher.executorService).apply {
+            maxRequests = requestLimit
+            maxRequestsPerHost = requestLimit
+        }).build()
+
+    internal fun cancelAll() {
+        client.dispatcher.cancelAll()
+        playbackClient.dispatcher.cancelAll()
+    }
+
     suspend fun text(url: String, cacheSearch: Boolean = false): String {
         val normalized = validUrl(url) ?: throw UserError("订阅或接口地址无效")
         if(!normalized.startsWith("https://",true) && !allowHttp()) throw UserError("HTTP 未启用")
@@ -142,5 +156,5 @@ class Network(private val allowHttp: () -> Boolean, dns: Dns = PublicNetwork.dns
     }
     fun api(source: Source, key: String, value: String): String = source.url.toHttpUrl().newBuilder()
         .setQueryParameter("ac", if(key == "wd") "videolist" else "detail").setQueryParameter(key, value).build().toString()
-    fun close() { synchronized(this) { apiEndpoints.clear() };client.dispatcher.cancelAll(); client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown() }
+    fun close() { synchronized(this) { apiEndpoints.clear() };cancelAll(); client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown() }
 }

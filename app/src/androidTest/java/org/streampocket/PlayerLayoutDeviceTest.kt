@@ -42,9 +42,9 @@ class PlayerLayoutDeviceTest {
             else assets.open("test.mp4").use { it.readBytes() }
         val probeCapture=InstrumentationRegistry.getArguments().getString("alternativeProbeCapture")=="true"
         val separator="${'$'}${'$'}${'$'}"
-        val lineNames=if(true) "高清线路${separator}备用 A${separator}备用 B" else "高清线路"
+        val lineNames="高清线路${separator}备用 A${separator}备用 B"
         val playUrls=(1..500).joinToString("#") { "第${it}集${'$'}$base/test.mp4?e=$it" }+
-            if(true) "${separator}第1集${'$'}$base/test.mp4?alt=a${separator}第1集${'$'}$base/test.mp4?alt=b" else ""
+            "${separator}第1集${'$'}$base/test.mp4?alt=a${separator}第1集${'$'}$base/test.mp4?alt=b"
         server.dispatcher=object:Dispatcher() {
             override fun dispatch(request:RecordedRequest):MockResponse = if(request.requestUrl!!.encodedPath=="/api") MockResponse().setBody("""{"list":[{"vod_play_from":"$lineNames","vod_play_url":"$playUrls"}]}""")
                 else MockResponse().setBody(Buffer().write(videoBytes)).setHeader("Content-Type","video/mp4")
@@ -138,6 +138,25 @@ class PlayerLayoutDeviceTest {
                 assertTrue("Timestamps clear quick actions",time.right<=quickStart || time.bottom<=fullTarget.top+1)
             }
             captureUi(ui,"player-portrait")
+            val initialSession = model.state.value.playback!!.sessionId
+            val originalPlayer = ui.runOnIdle { view(ui.activity.window.decorView)!!.player!! }
+            ui.onNodeWithTag("quickPlayerSpeed").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+            ui.onNodeWithTag("quickSpeed:1.0").assertIsSelected()
+            ui.onNodeWithTag("quickSpeed:1.25").performScrollTo().performClick()
+            ui.runOnIdle { assertEquals(1.25f, originalPlayer.playbackParameters.speed) }
+            ui.onNodeWithTag("inlineEpisodeStrip").performScrollTo().performScrollToIndex(499)
+            ui.onNodeWithTag("inlineEpisode:499").assertIsDisplayed().assertIsNotSelected()
+            ui.onNodeWithTag("inlineEpisodeLocate").assertHeightIsAtLeast(48.dp).performClick()
+            ui.onNodeWithTag("inlineEpisode:0").assertIsDisplayed().assertIsSelected().performClick()
+            val wasSmooth = model.state.value.smoothPlayback
+            ui.onNodeWithTag("quickSmooth").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+            ui.waitUntil(5000) { model.state.value.smoothPlayback != wasSmooth }
+            ui.onNodeWithTag("playerBufferMeter").assertExists()
+            ui.onNodeWithTag("quickSmooth").performClick()
+            ui.waitUntil(5000) { model.state.value.smoothPlayback == wasSmooth }
+            ui.runOnIdle { assertSame(originalPlayer, view(ui.activity.window.decorView)!!.player) }
+            assertEquals(initialSession, model.state.value.playback!!.sessionId)
+            ui.onNodeWithText("全部选集").performScrollTo()
             ui.onNodeWithText("全部选集").performClick()
             captureUi(ui,"player-portrait-episodes")
             ui.onNodeWithContentDescription("关闭").performClick()
@@ -194,6 +213,25 @@ class PlayerLayoutDeviceTest {
             }
             ui.mainClock.advanceTimeBy(1200)
             captureUi(ui,"player-landscape")
+            val viewport = ui.onNodeWithTag("videoViewport").getUnclippedBoundsInRoot()
+            val playerWidth = viewport.right - viewport.left
+            if (playerWidth >= 720.dp && ui.activity.resources.configuration.fontScale <= 1.3f) {
+                val speed = ui.onNodeWithTag("quickPlayerSpeed").assertHeightIsAtLeast(48.dp).assertIsDisplayed()
+                val speedBounds = speed.fetchSemanticsNode().boundsInWindow
+                if (hasPip) assertTrue(speedBounds.right < ui.onNodeWithContentDescription("进入画中画").fetchSemanticsNode().boundsInWindow.left)
+                ui.runOnIdle { view(ui.activity.window.decorView)!!.controllerShowTimeoutMs = 3000 }
+                speed.performClick()
+                ui.onNodeWithTag("quickSpeed:1.25").assertIsSelected()
+                ui.runOnIdle { assertEquals(0, view(ui.activity.window.decorView)!!.controllerShowTimeoutMs) }
+                ui.onNodeWithTag("quickSpeed:1.0").performScrollTo().performClick()
+                ui.runOnIdle {
+                    val currentView = view(ui.activity.window.decorView)!!
+                    assertEquals(3000, currentView.controllerShowTimeoutMs)
+                    assertSame(originalPlayer, currentView.player)
+                    assertEquals(1f, currentView.player!!.playbackParameters.speed)
+                    currentView.controllerShowTimeoutMs = 0
+                }
+            }
             val actions = ui.onNodeWithText("换源").fetchSemanticsNode().boundsInRoot
             val leftControl=ui.onNodeWithContentDescription("退出全屏").fetchSemanticsNode().boundsInWindow
             val rightControl=ui.onNodeWithContentDescription("更多播放选项").fetchSemanticsNode().boundsInWindow

@@ -64,6 +64,29 @@ class HomeBrowseDeviceTest {
     }
     @After fun close() { ui.runOnUiThread { ui.activity.viewModelStore.clear() };server.shutdown() }
 
+    @Test fun spotlightKeepsOneCopyPerFilmAndSearchSuggestsLocally() {
+        val next = ui.onNodeWithTag("nextSpotlight")
+        val grid = ui.onNodeWithTag("recommendationGrid")
+        val top = ui.onNodeWithTag("recommendation:1").getUnclippedBoundsInRoot()
+        val requestsBefore = requests.count { it.startsWith("/recommend") }
+        for (id in listOf(2, 3, 4, 5, 1)) {
+            next.assertHeightIsAtLeast(48.dp).performClick()
+            ui.onAllNodesWithTag("recommendation:$id").assertCountEquals(1)
+            assertEquals(top, ui.onNodeWithTag("recommendation:$id").getUnclippedBoundsInRoot())
+            grid.assertIsDisplayed()
+        }
+        assertEquals(requestsBefore, requests.count { it.startsWith("/recommend") })
+        assertNull(model.state.value.recommendPreview)
+        ui.onNodeWithTag("openSearch").performClick()
+        ui.onNodeWithTag("searchInput").performTextInput("星河 1")
+        ui.onNodeWithTag("searchSuggestion:星河 1").assertIsDisplayed()
+        ui.onNodeWithTag("searchSuggestion:星河深处漫长旅途的故事 2").assertDoesNotExist()
+        assertTrue(model.state.value.searchQuery.isEmpty())
+        assertFalse(requests.any { it.contains("wd=") })
+        ui.onNodeWithTag("searchSuggestion:星河 1").performClick()
+        ui.waitUntil(5000) { model.state.value.searchQuery == "星河 1" && requests.any { it.contains("wd=") } }
+    }
+
     @Test fun collapsingControlsAlignedPostersPaginationRefreshAndReturnToTop() {
         val grid=ui.onNodeWithTag("recommendationGrid")
         val poster=ui.onNodeWithTag("recommendPoster:1",useUnmergedTree=true).getUnclippedBoundsInRoot()

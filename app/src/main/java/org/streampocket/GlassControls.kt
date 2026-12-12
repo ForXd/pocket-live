@@ -95,7 +95,7 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
 @Composable internal fun MediaProbeIndicator(status:ProbeStatus?,modifier:Modifier=Modifier,textModifier:Modifier=Modifier) {
     if(status==null || status==ProbeStatus.UNCHECKED) return
     val ready=status==ProbeStatus.READY
-    val green=if(MaterialTheme.colorScheme.surface.luminance()<.5f) Color(0xff99d6ad) else Color(0xff236b3d)
+    val green=MaterialTheme.colorScheme.primary
     val foreground=if(ready) green else MaterialTheme.colorScheme.onSurfaceVariant
     Row(modifier.background(if(ready) green.copy(alpha=.10f) else Color.Transparent,MaterialTheme.shapes.small).padding(horizontal=8.dp,vertical=4.dp),
         verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -118,7 +118,7 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
         // The row sizes the dock. Only the highlight's layout observes the two springs.
         androidx.compose.ui.layout.Layout(modifier = Modifier.matchParentSize(), content = {
             Spacer(Modifier.testTag("dockSelection")
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .08f), CircleShape))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = .15f), CircleShape))
         }) { children, constraints ->
             val cellWidth = constraints.maxWidth.toDp() / count
             val leading = head?.value ?: target
@@ -150,7 +150,7 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
         .semantics { contentDescription=label }.graphicsLayer { alpha = opacity.value }
         .padding(top=2.dp,bottom=3.dp),
         horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally) {
-        val tint=if(selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+        val tint=if(selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
         androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides tint) {
             Box(Modifier.size(IconFace),contentAlignment=androidx.compose.ui.Alignment.Center) { icon() }
             Text(label,style=MaterialTheme.typography.labelSmall,maxLines=1,
@@ -201,8 +201,8 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
 /** Static tinted surfaces stay inexpensive over the video and during list scrolling. */
 @Composable internal fun Modifier.smokeGlass(shape: Shape, outlined: Boolean = true): Modifier {
     val dark = LocalPocketDark.current
-    val top = if (dark) Color(0xE640505B) else Color(0xF7FFFFFF)
-    val bottom = if (dark) Color(0xED202B32) else Color(0xE9DCE4E8)
+    val top = if (dark) Color(0xF3263946) else Color(0xF7FFFFFF)
+    val bottom = if (dark) Color(0xFA101A26) else Color(0xF4E5EFF1)
     val tint = androidx.compose.runtime.remember(top, bottom) { Brush.linearGradient(listOf(top, bottom)) }
     val surface = clip(shape).background(tint, shape)
     return if (outlined) surface.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha=.34f), shape) else surface
@@ -242,7 +242,7 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
         onCheckedChange = null,
         colors = SwitchDefaults.colors(
             checkedTrackColor = colors.primary,
-            checkedThumbColor = colors.surfaceVariant,
+            checkedThumbColor = colors.onPrimary,
             checkedBorderColor = Color.Transparent,
             uncheckedTrackColor = colors.surfaceVariant,
             uncheckedThumbColor = colors.outline,

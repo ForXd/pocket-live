@@ -162,7 +162,10 @@ import androidx.compose.ui.text.style.LineBreak
     val pager=rememberPagerState(initialPage=selectedTab,pageCount={3})
     val toolbarScroll=rememberSaveable(saver=HomeSearchScroll.Saver) { HomeSearchScroll() }
     val connection=rememberSearchScrollConnection(toolbarScroll,showHeader)
-    var liveGroup by rememberSaveable(s.liveSourceKey) { mutableStateOf("") }
+    // null selects recent channels. Empty selects all, even for providers with a group named “最近看过”.
+    var liveGroup by rememberSaveable(s.liveSourceKey) { mutableStateOf<String?>("") }
+    val recent = remember(s.liveChannels, s.saved.history) { recentLiveChannels(s.liveChannels, s.saved.history) }
+    LaunchedEffect(recent.isEmpty(), liveGroup) { if (recent.isEmpty() && liveGroup == null) liveGroup = "" }
     if(showHeader) LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.collect { page ->
             if(page!=selectedTabFromState()) {
@@ -217,11 +220,13 @@ import androidx.compose.ui.text.style.LineBreak
                             }
                         }
                     }
-                    GlassIconButton(onClick=onOpenSearch,modifier=Modifier.testTag("openSearch")) {
+                    GlassIconButton(onClick=onOpenSearch,modifier=Modifier.testTag("openSearch"),
+                        colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.primaryContainer,
+                            contentColor=MaterialTheme.colorScheme.primary)) {
                         Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_search),"搜索")
                     }
                 }
-                if(selectedTab==2) LiveFilters(s,model,liveGroup) { liveGroup=it }
+                if(selectedTab==2) LiveFilters(s,model,liveGroup,recent) { liveGroup=it }
                 if(selectedTab==1 && s.catalogSource!=null) {
                     CatalogFilters(s,model,sources,catalogQuery,catalogVideos,catalogSort,{catalogSort=it},::openPicker)
                 }
@@ -231,7 +236,7 @@ import androidx.compose.ui.text.style.LineBreak
         val pageContent:@Composable (Int)->Unit = { page ->
             when(page) {
                 0 -> RecommendationList(s,model,recommendationSort,{recommendationSort=it},revealTop,recommendationFilters,compactTools,filterPane,recommendationDemand,::refreshRecommendations)
-                2 -> LiveScreen(s,model,liveQuery,liveGroup,manageSources,addSource,{liveGroup="";clearLiveSearch()},searchTitle,revealTop)
+                2 -> LiveScreen(s,model,liveQuery,liveGroup,recent,manageSources,addSource,{liveGroup="";clearLiveSearch()},searchTitle,revealTop)
                 else -> CatalogList(s,model,sources,catalogVideos,catalogState,addSource,manageSources,searchTitle,::openPicker,{catalogSort=DiscoverySort.DEFAULT},revealTop)
             }
         }
@@ -353,16 +358,21 @@ import androidx.compose.ui.text.style.LineBreak
 @Composable private fun RecommendationList(s:UiState,model:AppModel,sort:DiscoverySort,onSort:(DiscoverySort)->Unit,onTop:()->Unit,categoryPicker:MutableState<Boolean>,compactTools:Boolean,filterPane:Boolean,
     recommendationDemand:MutableIntState,refresh:()->Unit) {
     val videos=remember(s.recommendations,sort) { sort.apply(s.recommendations) }
-    val gridVideos = remember(videos) { videos.drop(1) }
+    val spotlightCount = minOf(5, videos.size)
+    var spotlightId by rememberSaveable(s.recommendType, s.recommendTag, sort.name) { mutableStateOf<String?>(null) }
+    val index = (0 until spotlightCount).firstOrNull { videos[it].id == spotlightId } ?: 0
+    val featured = videos.getOrNull(index)
+    val gridVideos = remember(videos, index) { videos.filterIndexed { i, _ -> i != index } }
+    val resume = remember(s.saved) { s.saved.homeResume() }
     val grid=rememberLazyStaggeredGridState()
     val launchPosters = LocalFirstViewportPosters.current
     if (launchPosters != null) {
-        LaunchedEffect(launchPosters, grid) {
+        LaunchedEffect(launchPosters, grid, featured?.id) {
             snapshotFlow { grid.layoutInfo }.collect { layout ->
                 if (layout.totalItemsCount > 0) {
                     launchPosters.visibleIds = layout.visibleItemsInfo
                         .filter { it.contentType == "featured" || it.contentType == "recommendation" }
-                        .map { it.key as String }.toSet()
+                        .mapNotNull { if (it.contentType == "featured") featured?.id else it.key as? String }.toSet()
                 }
             }
         }
@@ -400,6 +410,9 @@ import androidx.compose.ui.text.style.LineBreak
         Column(Modifier.widthIn(max=760.dp).fillMaxSize()) {
             val firstLoad = s.recommendLoading && videos.isEmpty()
             if(firstLoad) {
+                if (resume != null) Box(Modifier.padding(horizontal = PageGutter, vertical = 12.dp)) {
+                    ContinueWatching(resume, model)
+                }
                 PageLoading("正在加载推荐…", Modifier.padding(bottom=LocalDockInset.current).testTag("recommendFirstLoad"))
                 return@Column
             }
@@ -423,10 +436,14 @@ import androidx.compose.ui.text.style.LineBreak
                             }
                         }
                     }
-                    videos.firstOrNull()?.let { featured ->
-                        item(key=featured.id,span=StaggeredGridItemSpan.FullLine,contentType="featured") {
-                            FeaturedRecommendation(featured,model) { model.openRecommendation(featured) }
+                    // Keep a stable full-width slot so swapping the feature never scrolls to its old grid position.
+                    if (featured != null) item(key="home:spotlight", span=StaggeredGridItemSpan.FullLine, contentType="featured") {
+                        FeaturedRecommendation(featured, model, index, spotlightCount) {
+                            spotlightId = videos[(index + 1) % spotlightCount].id
                         }
+                    }
+                    if (resume != null) item(key="home:resume", span=StaggeredGridItemSpan.FullLine, contentType="continue") {
+                        ContinueWatching(resume, model)
                     }
                     items(gridVideos,key={it.id},contentType={"recommendation"}) { video ->
                         PosterGridCard(video,model,Modifier.testTag("recommendation:${video.id}"),"recommend") { model.openRecommendation(video) }
@@ -529,7 +546,7 @@ import androidx.compose.ui.text.style.LineBreak
     Card(onClick=onClick,modifier=modifier.pressFeedback(interaction),interactionSource=interaction,
         shape=MaterialTheme.shapes.large,
         colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation=CardDefaults.cardElevation(defaultElevation=3.dp,pressedElevation=1.dp),content=content)
+        elevation=CardDefaults.cardElevation(defaultElevation=1.dp,pressedElevation=0.dp),content=content)
 }
 
 @Composable internal fun RecommendationRating(video:Video,modifier:Modifier=Modifier,prefix:String="recommend") {
@@ -612,13 +629,14 @@ import androidx.compose.ui.text.style.LineBreak
 }
 
 /** Keep the artwork, scrim and captions together throughout the poster transition. */
-@Composable private fun FeaturedRecommendation(video:Video,model:AppModel,onClick:()->Unit) {
+@Composable private fun FeaturedRecommendation(video:Video,model:AppModel,index:Int,count:Int,next:()->Unit) {
     val anchor = rememberPosterAnchor(video, model, large=true)
-    DiscoveryCard(modifier=Modifier.fillMaxWidth().testTag("recommendation:${video.id}"),onClick={ anchor.open(video, onClick) }) {
+    DiscoveryCard(modifier=Modifier.fillMaxWidth().testTag("recommendation:${video.id}"),onClick={ anchor.open(video) { model.openRecommendation(video) } }) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).then(anchor.modifier)) {
             Poster(video,model,Modifier.matchParentSize().testTag("recommendPoster:${video.id}"),
                 shape=RectangleShape,contentScale=ContentScale.Crop,large=true)
-            CoverCaption(video, Modifier.matchParentSize(), featured = true)
+            CoverCaption(video, Modifier.matchParentSize(), featured = true, hasControls = count > 1)
+            SpotlightControls(index,count,next)
         }
     }
 }

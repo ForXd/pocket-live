@@ -22,7 +22,9 @@ internal object ProbePolicy {
     const val MEDIA_TIMEOUT_MS=12_000L
 }
 
-internal class PlaybackProbe(private val network:Network) {
+internal class PlaybackProbe(private val calls: Call.Factory) {
+    constructor(network: Network) : this(network.client)
+
     /** Format detection only; native HLS still reads the original URI and handles redirects. */
     suspend fun mediaType(url:String):String? = suspendCancellableCoroutine { continuation ->
         val normalized=validUrl(url)
@@ -31,7 +33,7 @@ internal class PlaybackProbe(private val network:Network) {
             return@suspendCancellableCoroutine
         }
         val request=Request.Builder().url(normalized).header("Accept-Encoding","identity").build()
-        val call=network.client.newCall(request)
+        val call=calls.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object:Callback {
             override fun onFailure(call:Call,e:IOException) {

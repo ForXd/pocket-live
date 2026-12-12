@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.lazy.LazyRow
@@ -157,7 +156,7 @@ private const val SourceCloseMillis = 155
     val textWidth = with(LocalDensity.current) {
         measurer.measure(ProbeStatus.FAILED.label, style).size.width.toDp()
     }
-    val green = if (MaterialTheme.colorScheme.surface.luminance() < .5f) Color(0xff99d6ad) else Color(0xff236b3d)
+    val green = MaterialTheme.colorScheme.primary
     Row(Modifier.graphicsLayer { alpha = if (animate) reveal.value else 1f }
         .background(if (ready) green.copy(alpha=.10f) else Color.Transparent, MaterialTheme.shapes.small)
         .padding(horizontal=6.dp, vertical=4.dp), verticalAlignment=Alignment.CenterVertically,

@@ -18,10 +18,10 @@ class PlaybackPrefetchDeviceTest {
         val server=MockWebServer();server.start()
         val base="http://fixture.test:${server.port}"
         val network=Network({true},object:Dns { override fun lookup(hostname:String)=listOf(InetAddress.getByName("127.0.0.1")) })
-        val calls=MediaCallOwner(network.client)
+        val calls=MediaCallOwner(network.playbackClient)
         val upstream=OkHttpDataSource.Factory(calls)
         val requests=AtomicInteger()
-        val lookAhead=HlsLookAhead(upstream,network.client)
+        val lookAhead=HlsLookAhead(upstream,network.playbackClient)
         server.dispatcher=object:Dispatcher() {
             override fun dispatch(request:RecordedRequest):MockResponse {
                 requests.incrementAndGet()
@@ -46,8 +46,86 @@ class PlaybackPrefetchDeviceTest {
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendStatus(0,android.os.Bundle().apply { putLong("three_segment_ms",elapsed) })
             assertEquals(3,requests.get())
             assertTrue("Three segments took ${elapsed}ms: serial headers cause repeated buffer waits",elapsed<3200)
-        } finally { lookAhead.close();calls.close();server.shutdown();network.client.connectionPool.evictAll() }
+        } finally { lookAhead.close();calls.close();server.shutdown();network.close() }
     }
+    @Test fun slowTailStreamsToMedia3WithoutWaitingOrDuplicatingTheSegment() {
+        withFixture { base, server, lookAhead, _ ->
+            observeThree(base, lookAhead)
+            val requests = AtomicInteger()
+            val expected = ByteArray(5 * 8192) { (it % 251).toByte() }
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.path != "/s1.ts") return MockResponse().setBody("current")
+                    requests.incrementAndGet()
+                    return MockResponse().setBody(okio.Buffer().write(expected))
+                        .throttleBody(8192, 500, TimeUnit.MILLISECONDS)
+                }
+            }
+            val source = lookAhead.factory.createDataSource()
+            source.open(DataSpec(Uri.parse("$base/s0.ts")))
+            source.close()
+            val started = System.nanoTime()
+            val bytes = ByteArray(expected.size)
+            try {
+                assertEquals(expected.size.toLong(), source.open(DataSpec(Uri.parse("$base/s1.ts"))))
+                var count = source.read(bytes, 0, bytes.size)
+                val first = System.nanoTime()
+                assertTrue("A partial segment must be usable", count in 1 until bytes.size)
+                // Pausing cancels speculation, not a stream already owned by the loader.
+                lookAhead.setActive(false)
+                while (count < bytes.size) {
+                    val next = source.read(bytes, count, bytes.size - count)
+                    assertTrue("Truncated at $count bytes", next > 0)
+                    count += next
+                }
+                assertEquals(-1, source.read(bytes, 0, 1))
+                val finished = System.nanoTime()
+                assertArrayEquals(expected, bytes)
+                assertEquals(1, requests.get())
+                androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                    putLong("promoted_first_read_ms", TimeUnit.NANOSECONDS.toMillis(first - started))
+                    putLong("promoted_last_read_ms", TimeUnit.NANOSECONDS.toMillis(finished - started))
+                })
+                assertTrue("Loader must receive bytes while the network is still streaming",
+                    finished - first > TimeUnit.MILLISECONDS.toNanos(1000))
+            } finally { source.close() }
+        }
+    }
+
+    @Test fun oneTransientPrefetchFailureFallsBackAndStillOverlapsTheFollowingSegment() {
+        withFixture { base, server, lookAhead, _ ->
+            observeThree(base, lookAhead)
+            val attempts = AtomicInteger()
+            val third = java.util.concurrent.CountDownLatch(1)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.path == "/s1.ts" && attempts.incrementAndGet() == 1)
+                        return MockResponse().setResponseCode(503)
+                    if (request.path == "/s2.ts") third.countDown()
+                    return MockResponse().setBody(request.path!!)
+                }
+            }
+            val source = lookAhead.factory.createDataSource()
+            for (index in 0..2) {
+                if (index == 2) assertTrue("Speculation must recover after one 503", third.await(2, TimeUnit.SECONDS))
+                val path = "/s$index.ts"
+                try {
+                    source.open(DataSpec(Uri.parse(base + path)))
+                    val response = okio.Buffer()
+                    val bytes = ByteArray(32)
+                    while (true) {
+                        val count = source.read(bytes, 0, bytes.size)
+                        if (count < 0) break
+                        response.write(bytes, 0, count)
+                    }
+                    assertEquals(path, response.readUtf8())
+                } finally { source.close() }
+            }
+            assertEquals(2, attempts.get())
+            assertEquals(4, server.requestCount)
+        }
+    }
+
     @Test fun liveAndEncryptedPlaylistsDoNotSpeculate() {
         for(suffix in listOf("", "#EXT-X-ENDLIST\n")) {
             withFixture { base,server,lookAhead,_ ->
@@ -61,14 +139,17 @@ class PlaybackPrefetchDeviceTest {
         }
     }
     @Test fun largerPrefetchIsReclaimedAfterPlaybackCloses() {
-        var weak:java.lang.ref.WeakReference<ByteArray>?=null
-        fun cachedArray(owner:HlsLookAhead):java.lang.ref.WeakReference<ByteArray> {
-            val slot=owner.javaClass.getDeclaredField("pending").apply { isAccessible=true }.get(owner)!!
-            val future=slot.javaClass.getDeclaredField("result").apply { isAccessible=true }.get(slot) as java.util.concurrent.CompletableFuture<*>
-            val segment=future.get(5,TimeUnit.SECONDS)!!
-            val bytes=segment.javaClass.getDeclaredField("bytes").apply { isAccessible=true }.get(segment) as ByteArray
-            assertEquals(8*1024*1024,bytes.size)
-            return java.lang.ref.WeakReference(bytes)
+        var weak:java.lang.ref.WeakReference<okio.Buffer>?=null
+        fun cachedBuffer(owner: HlsLookAhead): java.lang.ref.WeakReference<okio.Buffer> {
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (System.nanoTime() < deadline) {
+                owner.completedPrefetch()?.let { (size, buffer) ->
+                    assertEquals(8L * 1024 * 1024, size)
+                    return buffer
+                }
+                Thread.sleep(10)
+            }
+            throw AssertionError("8 MiB chunked response was not fully prefetched")
         }
         withFixture { base,server,lookAhead,_ ->
             observeThree(base,lookAhead)
@@ -79,7 +160,7 @@ class PlaybackPrefetchDeviceTest {
             }
             val data=lookAhead.factory.createDataSource();data.open(DataSpec(Uri.parse("$base/s0.ts")));data.close()
             repeat(2) { assertNotNull(server.takeRequest(2,TimeUnit.SECONDS)) }
-            weak=cachedArray(lookAhead)
+            weak=cachedBuffer(lookAhead)
             assertNotNull(weak!!.get())
             lookAhead.setActive(false)
             repeat(5) { System.gc();System.runFinalization();Thread.sleep(100) }
@@ -122,6 +203,36 @@ class PlaybackPrefetchDeviceTest {
             assertEquals(0,MediaCallOwner.active.get())
         }
     }
+    @Test fun closeInterruptsHandoffEvenWhenNoHeadersArrive() {
+        withFixture { base, server, lookAhead, _ ->
+            observeThree(base, lookAhead)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = if (request.path == "/s1.ts")
+                    MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE) else MockResponse().setBody("ok")
+            }
+            val source = lookAhead.factory.createDataSource()
+            source.open(DataSpec(Uri.parse("$base/s0.ts")))
+            source.close()
+            repeat(2) { assertNotNull(server.takeRequest(2, TimeUnit.SECONDS)) }
+            val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+            try {
+                val handoff = worker.submit<Boolean> {
+                    try {
+                        source.open(DataSpec(Uri.parse("$base/s1.ts")))
+                        false
+                    } catch (_: java.io.InterruptedIOException) { true }
+                    finally { source.close() }
+                }
+                // s2 starts only once the waiting s1 request has been promoted.
+                assertEquals("/s2.ts", server.takeRequest(2, TimeUnit.SECONDS)?.path)
+                lookAhead.close()
+                assertTrue("Shutdown must wake the loader immediately", handoff.get(1, TimeUnit.SECONDS))
+                assertEquals(0, MediaCallOwner.active.get())
+                assertEquals("No fallback request after close", 3, server.requestCount)
+            } finally { worker.shutdownNow() }
+        }
+    }
+
     @Test fun oversizedSpeculationFallsBackAndDisablesFurtherPrefetch() {
         withFixture(segmentLimit=4096) { base,server,lookAhead,_ ->
             observeThree(base,lookAhead)
@@ -143,70 +254,100 @@ class PlaybackPrefetchDeviceTest {
             assertNull("Oversized speculation must stop",server.takeRequest(250,TimeUnit.MILLISECONDS))
         }
     }
-    @Test fun actualHlsPlaybackReducesRebuffersOnHighLatencyLink() {
-        fun run(prefetch:Boolean):Int {
-            var stalls=0
-            withFixture { base,server,lookAhead,owner ->
-                val assets=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets
-                server.dispatcher=object:Dispatcher() {
-                    override fun dispatch(request:RecordedRequest):MockResponse {
-                        val path=request.requestUrl!!.encodedPath.removePrefix("/")
-                        if(path=="test.m3u8") return MockResponse().setBody(assets.open(path).bufferedReader().use { it.readText() })
-                        return MockResponse().setBody(okio.Buffer().write(assets.open(path).use { it.readBytes() })).setHeadersDelay(2300,TimeUnit.MILLISECONDS)
-                    }
-                }
-                val instrument=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
-                val scenario=androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java)
-                lateinit var surface:android.view.SurfaceView
-                val surfaceReady=java.util.concurrent.CountDownLatch(1)
-                scenario.onActivity { activity ->
-                    surface=android.view.SurfaceView(activity)
-                    surface.holder.addCallback(object:android.view.SurfaceHolder.Callback {
-                        override fun surfaceCreated(holder:android.view.SurfaceHolder) { surfaceReady.countDown() }
-                        override fun surfaceChanged(holder:android.view.SurfaceHolder,format:Int,width:Int,height:Int) { }
-                        override fun surfaceDestroyed(holder:android.view.SurfaceHolder) { }
-                    })
-                    activity.setContentView(surface)
-                }
-                assertTrue(surfaceReady.await(5,TimeUnit.SECONDS))
-                lateinit var player:androidx.media3.exoplayer.ExoPlayer
-                var wasReady=false
-                var error:androidx.media3.common.PlaybackException?=null
-                instrument.runOnMainSync {
-                    // Pin the same software decoder in both measurements: this API 37 emulator's
-                    // goldfish H.264 codec rejects the fixture CSD (production retries another codec).
-                    val renderers=androidx.media3.exoplayer.DefaultRenderersFactory(instrument.targetContext)
-                        .setMediaCodecSelector { mime,secure,tunnel -> androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime,secure,tunnel).filter { it.softwareOnly } }
-                    player=androidx.media3.exoplayer.ExoPlayer.Builder(instrument.targetContext,renderers).setLoadControl(playbackLoadControl()).build()
-                    player.setVideoSurfaceView(surface)
-                    player.addListener(object:androidx.media3.common.Player.Listener {
-                        override fun onPlaybackStateChanged(state:Int) {
-                            if(state==androidx.media3.common.Player.STATE_READY) wasReady=true
-                            if(state==androidx.media3.common.Player.STATE_BUFFERING && wasReady) stalls++
-                        }
-                        override fun onPlayerError(value:androidx.media3.common.PlaybackException) { error=value }
-                    })
-                    val factory=androidx.media3.exoplayer.hls.HlsMediaSource.Factory(if(prefetch) lookAhead.factory else OkHttpDataSource.Factory(owner))
-                    if(prefetch) factory.setPlaylistParserFactory(lookAhead.parser(androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistParserFactory()))
-                    player.setMediaSource(factory.createMediaSource(androidx.media3.common.MediaItem.fromUri("$base/test.m3u8")))
-                    player.prepare();player.play()
-                }
-                try {
-                    val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(35)
-                    var reached=false
-                    while(!reached && System.nanoTime()<deadline) {
-                        instrument.runOnMainSync { assertNull(error);reached=player.currentPosition>=8000 }
-                        Thread.sleep(50)
-                    }
-                    assertTrue("Real playback must advance",reached)
-                } finally { instrument.runOnMainSync { player.release() };scenario.close() }
+    @Test fun interruptedPromotedSegmentResumesByRangeAndPlaybackAdvances() {
+        val requests = AtomicInteger()
+        val resumedAt = AtomicInteger()
+        val interruptedAt = AtomicInteger()
+        runPlayback(prefetch = true) { request, bytes ->
+            if (request.path != "/segment01.ts") return@runPlayback MockResponse().setBody(okio.Buffer().write(bytes))
+            if (requests.incrementAndGet() == 1) {
+                interruptedAt.set(bytes.size - bytes.size / 2)
+                return@runPlayback MockResponse().setBody(okio.Buffer().write(bytes))
+                    .setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)
+                    .throttleBody(4096, 150, TimeUnit.MILLISECONDS)
             }
-            return stalls
+            val offset = request.getHeader("Range")?.removePrefix("bytes=")?.substringBefore('-')?.toIntOrNull() ?: 0
+            resumedAt.set(offset)
+            if (offset !in 1 until bytes.size) return@runPlayback MockResponse().setResponseCode(416)
+            MockResponse().setResponseCode(206)
+                .setHeader("Content-Range", "bytes $offset-${bytes.lastIndex}/${bytes.size}")
+                .setBody(okio.Buffer().write(bytes, offset, bytes.size - offset))
+        }
+        assertEquals(2, requests.get())
+        assertEquals("Retry should start at the first missing byte", interruptedAt.get(), resumedAt.get())
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+            putInt("resumed_at_byte", resumedAt.get())
+        })
+    }
+
+    @Test fun actualHlsPlaybackReducesRebuffersOnHighLatencyLink() {
+        fun run(prefetch: Boolean) = runPlayback(prefetch) { _, bytes ->
+            MockResponse().setBody(okio.Buffer().write(bytes)).setHeadersDelay(2300, TimeUnit.MILLISECONDS)
         }
         val baseline=run(false);val optimized=run(true)
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendStatus(0,android.os.Bundle().apply { putInt("baseline_rebuffers",baseline);putInt("prefetch_rebuffers",optimized) })
         assertTrue("Trace must reproduce repeated buffering",baseline>0)
         assertTrue("Look-ahead must reduce actual buffering: $baseline -> $optimized",optimized<baseline)
+    }
+    private fun runPlayback(prefetch: Boolean, segment: (RecordedRequest, ByteArray) -> MockResponse): Int {
+        var stalls=0
+        withFixture { base,server,lookAhead,owner ->
+            val assets=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets
+            server.dispatcher=object:Dispatcher() {
+                override fun dispatch(request:RecordedRequest):MockResponse {
+                    val path=request.requestUrl!!.encodedPath.removePrefix("/")
+                    if(path=="test.m3u8") return MockResponse().setBody(assets.open(path).bufferedReader().use { it.readText() })
+                    return segment(request, assets.open(path).use { it.readBytes() })
+                }
+            }
+            val instrument=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            val scenario=androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java)
+            lateinit var surface:android.view.SurfaceView
+            val surfaceReady=java.util.concurrent.CountDownLatch(1)
+            scenario.onActivity { activity ->
+                surface=android.view.SurfaceView(activity)
+                surface.holder.addCallback(object:android.view.SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder:android.view.SurfaceHolder) { surfaceReady.countDown() }
+                    override fun surfaceChanged(holder:android.view.SurfaceHolder,format:Int,width:Int,height:Int) { }
+                    override fun surfaceDestroyed(holder:android.view.SurfaceHolder) { }
+                })
+                activity.setContentView(surface)
+            }
+            assertTrue(surfaceReady.await(5,TimeUnit.SECONDS))
+            lateinit var player:androidx.media3.exoplayer.ExoPlayer
+            var wasReady=false
+            var error:androidx.media3.common.PlaybackException?=null
+            instrument.runOnMainSync {
+                // Pin the same software decoder in both measurements: this API 37 emulator's
+                // goldfish H.264 codec rejects the fixture CSD (production retries another codec).
+                val renderers=androidx.media3.exoplayer.DefaultRenderersFactory(instrument.targetContext)
+                    .setMediaCodecSelector { mime,secure,tunnel -> androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime,secure,tunnel).filter { it.softwareOnly } }
+                player=androidx.media3.exoplayer.ExoPlayer.Builder(instrument.targetContext,renderers).setLoadControl(playbackLoadControl()).build()
+                player.setVideoSurfaceView(surface)
+                player.addListener(object:androidx.media3.common.Player.Listener {
+                    override fun onPlaybackStateChanged(state:Int) {
+                        if(state==androidx.media3.common.Player.STATE_READY) wasReady=true
+                        if(state==androidx.media3.common.Player.STATE_BUFFERING && wasReady) stalls++
+                    }
+                    override fun onPlayerError(value:androidx.media3.common.PlaybackException) { error=value }
+                })
+                val factory=androidx.media3.exoplayer.hls.HlsMediaSource.Factory(if(prefetch) lookAhead.factory else OkHttpDataSource.Factory(owner))
+                factory.setLoadErrorHandlingPolicy(PlaybackLoadPolicy())
+                if(prefetch) factory.setPlaylistParserFactory(lookAhead.parser(androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistParserFactory()))
+                player.setMediaSource(factory.createMediaSource(androidx.media3.common.MediaItem.fromUri("$base/test.m3u8")))
+                player.prepare();player.play()
+            }
+            try {
+                val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(35)
+                var reached=false
+                while(!reached && System.nanoTime()<deadline) {
+                    instrument.runOnMainSync { assertNull(error);reached=player.currentPosition>=8000 }
+                    Thread.sleep(50)
+                }
+                assertTrue("Real playback must advance",reached)
+            } finally { instrument.runOnMainSync { player.release() };scenario.close() }
+        }
+        return stalls
     }
     private fun observeThree(base:String,lookAhead:HlsLookAhead) {
         lookAhead.observe(HlsPlaylistParser().parse(Uri.parse("$base/list.m3u8"),"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\ns0.ts\n#EXTINF:2,\ns1.ts\n#EXTINF:2,\ns2.ts\n#EXT-X-ENDLIST\n".byteInputStream()))
@@ -214,9 +355,9 @@ class PlaybackPrefetchDeviceTest {
     private fun withFixture(segmentLimit:Int=HlsLookAhead.MAX_SEGMENT_BYTES,block:(String,MockWebServer,HlsLookAhead,MediaCallOwner)->Unit) {
         val server=MockWebServer();server.start()
         val network=Network({true},object:Dns { override fun lookup(hostname:String)=listOf(InetAddress.getByName("127.0.0.1")) })
-        val owner=MediaCallOwner(network.client);val lookAhead=HlsLookAhead(OkHttpDataSource.Factory(owner),network.client,segmentLimit)
+        val owner=MediaCallOwner(network.playbackClient);val lookAhead=HlsLookAhead(OkHttpDataSource.Factory(owner),network.playbackClient,segmentLimit)
         try { block("http://fixture.test:${server.port}",server,lookAhead,owner) }
-        finally { lookAhead.close();owner.close();server.shutdown();network.client.connectionPool.evictAll() }
+        finally { lookAhead.close();owner.close();server.shutdown();network.close() }
     }
 
 }

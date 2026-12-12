@@ -451,15 +451,9 @@ class MainActivity : ComponentActivity() {
                 0 -> homeState.SaveableStateProvider(if(searchOpen) "search" else "recommendations") {
                     when {
                         searchMode -> key(submittedQuery) { SearchResultsScreen(s,model,submittedQuery,compact,::clearSubmittedSearch,::openSubscriptions,addSubscription=::openAddSubscription,onTop=resultScroll::reveal,trialVisible=!inline) }
-                        searchOpen && !inLive && !inCatalog -> Box(Modifier.fillMaxSize().testTag("searchLanding")) {
-                            if(query.isBlank() && s.saved.searchHistoryEnabled && s.saved.recentSearches.isNotEmpty()) {
-                                androidx.compose.foundation.lazy.LazyRow(contentPadding=PaddingValues(horizontal=PageGutter),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                                    item { Text("最近搜索",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-                                    items(s.saved.recentSearches,key={it}) { term ->
-                                        SuggestionChip(onClick={model.recordSearch(term);search(term)},label={Text(term,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)},modifier=Modifier.widthIn(max=200.dp).testTag("recentSearch:$term"))
-                                    }
-                                }
-                            }
+                        searchOpen && !inLive && !inCatalog -> SearchLanding(s,query) { term ->
+                            model.recordSearch(term)
+                            search(term)
                         }
                         else -> DiscoverScreen(s,model,::openAddSubscription,::search,recommendations,catalogQuery,liveTab,liveQuery,
                             manageSources=::openSubscriptions,clearLiveSearch={liveQuery=""},onOpenSearch=::openSearch,showHeader=!searchOpen,trialVisible=!inline)
@@ -486,7 +480,7 @@ class MainActivity : ComponentActivity() {
     }
     } // Bounded content
     } // Browsing surface
-    if(inline && selected!=null) key(selected) {
+    if(inline) key(selected) {
         val isRecommendation=recommendation!=null
         val detail=s.detail
         val loadingVideo=s.detailLoadingVideo

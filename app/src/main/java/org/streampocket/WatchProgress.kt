@@ -15,6 +15,9 @@ import androidx.compose.ui.unit.dp
 internal val Playback.watchedToEnd: Boolean
     get() = video.source.kind != SourceKind.LIVE && duration > 0 && position >= duration
 
+internal val Playback.canResume: Boolean
+    get() = video.source.kind == SourceKind.VOD && position > 0 && !watchedToEnd
+
 internal fun watchFraction(p:Playback):Float? = if(p.video.source.kind==SourceKind.LIVE || p.duration<=0) null
     else (p.position.toDouble()/p.duration).coerceIn(0.0,1.0).toFloat()
 internal fun episodeProgress(video:Video,history:List<History>):Map<String,Playback> = history
