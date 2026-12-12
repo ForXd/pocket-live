@@ -6,7 +6,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
@@ -62,21 +66,22 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
     border:BorderStroke?=null,content:@Composable ()->Unit) {
     val target = if (border == null) modifier else modifier.border(border, shape)
     val fill = if(enabled) colors.containerColor else colors.disabledContainerColor
-    val ink = if(enabled) colors.contentColor else colors.disabledContentColor
-    IconButton(onClick=onClick,modifier=target.size(IconTarget),enabled=enabled) {
-        Box(Modifier.size(IconFace).background(fill,shape),contentAlignment=androidx.compose.ui.Alignment.Center) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides ink) {
-                Box(Modifier.size(20.dp),propagateMinConstraints=true) { content() }
-            }
+    val interactions = remember { MutableInteractionSource() }
+    IconButton(onClick=onClick,modifier=target.size(IconTarget),enabled=enabled,interactionSource=interactions,
+        colors=IconButtonDefaults.iconButtonColors(contentColor=colors.contentColor,disabledContentColor=colors.disabledContentColor)) {
+        // The face responds to pressure. The 48dp target and its ripple stay put.
+        Box(Modifier.size(IconFace).pressFeedback(interactions).background(fill,shape),contentAlignment=androidx.compose.ui.Alignment.Center) {
+            Box(Modifier.size(20.dp),propagateMinConstraints=true) { content() }
         }
     }
 }
 
 /** The selector and neighbouring icon have the same visual height and a full touch target. */
 @Composable internal fun FilterSelector(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interactions = remember { MutableInteractionSource() }
     TextButton(onClick=onClick,modifier=modifier.sizeIn(minHeight=IconTarget,minWidth=IconTarget),
-        shape=MaterialTheme.shapes.medium,contentPadding=PaddingValues(0.dp)) {
-        Row(Modifier.background(MaterialTheme.colorScheme.surfaceContainer,MaterialTheme.shapes.medium)
+        shape=MaterialTheme.shapes.medium,contentPadding=PaddingValues(0.dp),interactionSource=interactions) {
+        Row(Modifier.pressFeedback(interactions).background(MaterialTheme.colorScheme.surfaceContainer,MaterialTheme.shapes.medium)
             .heightIn(min=IconFace).padding(horizontal=12.dp,vertical=4.dp),
             horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
             Text(text,Modifier.weight(1f,fill=false),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -133,16 +138,20 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
 
 /** Compact phone destinations use a single named, selectable touch target. */
 @Composable internal fun DockDestination(selected:Boolean,label:String,onClick:()->Unit,modifier:Modifier=Modifier,icon:@Composable ()->Unit) {
-    val interactions = androidx.compose.runtime.remember { MutableInteractionSource() }
+    val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val focused by interactions.collectIsFocusedAsState()
+    val opacity = animateFloatAsState(if (pressed) .65f else 1f,
+        if (pressed || !android.animation.ValueAnimator.areAnimatorsEnabled()) snap() else tween(110),
+        label = "dockPress")
     Column(modifier.heightIn(min=48.dp)
         .selectable(selected=selected,role=androidx.compose.ui.semantics.Role.Tab,onClick=onClick,
             interactionSource=interactions,indication=null)
-        .semantics { contentDescription=label }.padding(top=2.dp,bottom=3.dp),
+        .semantics { contentDescription=label }.graphicsLayer { alpha = opacity.value }
+        .padding(top=2.dp,bottom=3.dp),
         horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally) {
         val tint=if(selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-        androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides tint.copy(alpha=if(pressed) .65f else tint.alpha)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides tint) {
             Box(Modifier.size(IconFace),contentAlignment=androidx.compose.ui.Alignment.Center) { icon() }
             Text(label,style=MaterialTheme.typography.labelSmall,maxLines=1,
                 textDecoration=if(focused) TextDecoration.Underline else null,

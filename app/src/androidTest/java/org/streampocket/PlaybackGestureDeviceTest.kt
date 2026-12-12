@@ -371,7 +371,10 @@ class PlaybackGestureDeviceTest {
             ui.onNodeWithContentDescription("横屏全屏").performClick()
             waitFor { ui.activity.window.decorView.width>ui.activity.window.decorView.height && !playerView().isControllerFullyVisible }
             ui.onNodeWithContentDescription("退出全屏").assertDoesNotExist();capture("fullscreen-hidden");stage("fullscreen-hidden")
-            if(!directTouch) waitFor { ui.activity.hasWindowFocus() }
+            if(!directTouch) {
+                waitFor { ui.activity.hasWindowFocus() }
+                waitForPlayerWindowTransition()
+            }
             if (InstrumentationRegistry.getArguments().getString("timelineBubbleOnly") == "true") {
                 verifyTimelineBubble()
                 return
@@ -424,6 +427,7 @@ class PlaybackGestureDeviceTest {
                 assertEquals(1.25f,playerView().player!!.playbackParameters.speed)
                 playerView().hideController()
             }
+            if (!directTouch) waitForPlayerWindowTransition()
             holdSpeed(true)
             instrument.runOnMainSync { playerView().showController() }
             ui.onNodeWithContentDescription("更多播放选项").performClick()
@@ -442,6 +446,7 @@ class PlaybackGestureDeviceTest {
                 }
             }
             instrument.runOnMainSync { playerView().player!!.addListener(seekListener) }
+            if (!directTouch) waitForPlayerWindowTransition()
             val (x,y)=point(false)
             val (right,_)=point(true)
             val down=SystemClock.uptimeMillis()
@@ -590,6 +595,7 @@ class PlaybackGestureDeviceTest {
             ui.onNodeWithContentDescription("横屏全屏").assertIsDisplayed()
             instrument.runOnMainSync { assertSame(beforeExit,playerView());assertSame(playing,playerView().player);assertTrue(playing.playWhenReady) };stage("back-panel-then-fullscreen-passed")
             instrument.runOnMainSync { playerView().hideController();playerView().player!!.seekTo(2000) }
+            if (!directTouch) waitForPlayerWindowTransition()
             val (heldX,heldY)=point(true);val heldDown=SystemClock.uptimeMillis()
             inject(MotionEvent.ACTION_DOWN,heldX,heldY,heldDown)
             SystemClock.sleep(ViewConfiguration.getLongPressTimeout()+300L)

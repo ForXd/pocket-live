@@ -34,7 +34,7 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
     val pages=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize(), contentAlignment=Alignment.TopCenter) {
     pages.SaveableStateProvider(page?.name ?: "root") {
-    LazyColumn(Modifier.widthIn(max=720.dp).fillMaxSize().testTag("settingsList"),contentPadding=PaddingValues(start=PageGutter,end=PageGutter,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(if(page==SettingsPage.RULES) 0.dp else 12.dp)) {
+    LazyColumn(Modifier.widthIn(max=ListPageMaxWidth).fillMaxSize().testTag("settingsList"),contentPadding=PaddingValues(start=PageGutter,end=PageGutter,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(if(page==SettingsPage.RULES) 0.dp else 12.dp)) {
         if(page!=null) {
             item {
                 val motion=LocalCardReturn.current

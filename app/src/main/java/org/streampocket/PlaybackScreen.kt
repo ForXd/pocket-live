@@ -3,6 +3,8 @@ package org.streampocket
 
 import android.view.WindowManager
 import android.content.pm.ActivityInfo
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
@@ -18,6 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.*
 import kotlin.math.abs
 import androidx.compose.ui.platform.testTag
@@ -73,12 +77,8 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
     var controlsVisible by remember(playback.sessionId) { mutableStateOf(false) }
     var knownDuration by remember(playback.sessionId) { mutableLongStateOf(playback.duration) }
     val scrub=remember(playback.sessionId) { mutableStateOf<ScrubPreview?>(null) }
-    var speedHint by remember(playback.sessionId) { mutableStateOf("") }
+    val gestureHint = remember(playback.sessionId) { mutableStateOf<PlayerGestureHint?>(null) }
     var lockedSpeed by remember(playback.sessionId) { mutableStateOf<Float?>(null) }
-    var feedbackPosition by remember(playback.sessionId) { mutableStateOf<Alignment>(Alignment.Center) }
-    val accessibility=androidx.compose.ui.platform.LocalAccessibilityManager.current
-    var gestureFeedback by remember(playback.sessionId) { mutableStateOf("") }
-    LaunchedEffect(gestureFeedback) { if(gestureFeedback.isNotEmpty()) { delay(accessibility?.calculateRecommendedTimeoutMillis(1000,containsText=true) ?: 1000);gestureFeedback="" } }
     var episodesOpen by remember { mutableStateOf(false) }
     var optionsOpen by remember { mutableStateOf(false) }
     var filterSummary by remember(playback.sessionId) { mutableStateOf("") }
@@ -139,12 +139,12 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
         if (activity.isInPictureInPictureMode || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         episodesOpen=false
         optionsOpen=false
-        gestureFeedback=""
         playerView?.cancelGestures(keepLockedSpeed=true)
         controller.checkpointNow()
         model.openAlternatives(playback.sessionId)
     }
     LaunchedEffect(full,pip,playerView,playback.sessionId) {
+        gestureHint.value=null
         playerView?.cancelGestures()
         playerView?.gesturesEnabled=!pip
         playerView?.verticalGesturesEnabled=full && !pip
@@ -362,14 +362,9 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                 update={
                     controller.attach(it)
                     it.liveSource=isLive
-                    it.onSpeedHint={ hint, locked -> speedHint=hint;lockedSpeed=locked }
-                    it.verticalFeedback={ left,message ->
-                        feedbackPosition=if(left) androidx.compose.ui.AbsoluteAlignment.CenterLeft else androidx.compose.ui.AbsoluteAlignment.CenterRight
-                        gestureFeedback=message
-                    }
-                    it.onScrub={ preview -> scrub.value=preview }
+                    it.bindGestureHints(gestureHint) { lockedSpeed=it }
+                    it.onScrub={ preview -> if(preview!=null) gestureHint.value=null; scrub.value=preview }
                     it.seekRelative=controller::seekRelative
-                    it.feedback={ feedbackPosition=Alignment.Center;gestureFeedback=it }
                     // AndroidView may survive an episode change: rebind the listener to
                     // this session's Compose state, just like the seek/feedback callbacks.
                     it.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility -> controlsVisible=visibility==android.view.View.VISIBLE })
@@ -411,15 +406,8 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                         color=Color.White,style=MaterialTheme.typography.labelLarge)
                 }
             }
-            if((gestureFeedback.isNotEmpty() || speedHint.isNotEmpty()) && !pip && scrub.value==null && !episodesOpen && !optionsOpen) {
-                val msg=speedHint.ifEmpty { gestureFeedback }
-                val position=if(speedHint.isNotEmpty()) Alignment.TopCenter else feedbackPosition
-                val inset=if(position==Alignment.TopCenter) Modifier.padding(top=60.dp)
-                    else if(position==Alignment.Center) Modifier.offset(y=(-64).dp) else Modifier.padding(horizontal=PageGutter)
-                val announce=if(msg=="倍速已锁定" || msg=="已恢复原倍速") Modifier.semantics { liveRegion=LiveRegionMode.Polite } else Modifier
-                Text(msg,color=Color.White,modifier=Modifier.align(position).then(fullscreenPadding).then(inset).then(announce)
-                    .background(Color.Black.copy(alpha=.72f),MaterialTheme.shapes.large).padding(horizontal=16.dp,vertical=8.dp))
-            }
+            if(!pip && !episodesOpen && !optionsOpen && state.alternativeSession==null)
+                GestureHintOverlay(gestureHint,fullscreenPadding)
             }
             if(!full && !pip && !wide) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { playbackInformation() }
@@ -614,6 +602,53 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
     val prefix = if (status.buffering) "正在缓冲 ·" else "已缓冲"
     Text("$prefix ${status.bufferedSeconds} 秒", style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+// Each release starts a fresh timeout, even for two identical messages in succession.
+internal class PlayerGestureHint(val text:String,val position:Alignment=Alignment.Center,val held:Boolean=false)
+
+@androidx.annotation.OptIn(markerClass=[androidx.media3.common.util.UnstableApi::class])
+internal fun GesturePlayerView.bindGestureHints(state:MutableState<PlayerGestureHint?>,onLock:(Float?)->Unit) {
+    feedback={ state.value=PlayerGestureHint(it) }
+    onSpeedHint={ hint, locked ->
+        state.value=if(hint.isEmpty()) null else PlayerGestureHint(hint,Alignment.TopCenter,held=true)
+        onLock(locked)
+    }
+    verticalFeedback={ left,message ->
+        val position=if(left) androidx.compose.ui.AbsoluteAlignment.CenterLeft else androidx.compose.ui.AbsoluteAlignment.CenterRight
+        val current=state.value
+        if(current?.held!=true || current.position!=position || current.text!=message)
+            state.value=PlayerGestureHint(message,position,held=true)
+    }
+    onVerticalEnd={ canceled ->
+        val current=state.value
+        state.value=if(canceled || current==null) null else PlayerGestureHint(current.text,current.position)
+    }
+}
+
+@Composable internal fun BoxScope.GestureHintOverlay(state:MutableState<PlayerGestureHint?>,padding:Modifier) {
+    DisposableEffect(state) { onDispose { state.value=null } }
+    val hint=state.value ?: return
+    // Holding a level at its limit is still an active gesture. Only time out after release.
+    val opacity=if(hint.held) null else remember(hint) { Animatable(1f) }
+    if(opacity!=null) {
+        val accessibility=LocalAccessibilityManager.current
+        LaunchedEffect(hint) {
+            delay(accessibility?.calculateRecommendedTimeoutMillis(1000,containsText=true) ?: 1000)
+            if(android.animation.ValueAnimator.areAnimatorsEnabled()) opacity.animateTo(0f,tween(120))
+            if(state.value===hint) state.value=null
+        }
+    }
+    val inset=when(hint.position) {
+        Alignment.TopCenter -> Modifier.padding(top=60.dp)
+        Alignment.Center -> Modifier.offset(y=(-64).dp)
+        else -> Modifier.padding(horizontal=PageGutter)
+    }
+    val announce=if(hint.text=="倍速已锁定" || hint.text=="已恢复原倍速") Modifier.semantics { liveRegion=LiveRegionMode.Polite } else Modifier
+    Text(hint.text,color=Color.White,style=LocalTextStyle.current.copy(fontFeatureSettings="tnum"),
+        modifier=Modifier.align(hint.position).then(padding).then(inset).then(announce)
+            .graphicsLayer { alpha=opacity?.value ?: 1f }
+            .background(Color.Black.copy(alpha=.72f),MaterialTheme.shapes.large).padding(horizontal=16.dp,vertical=8.dp))
 }
 
 @Composable private fun ScrubIndicator(state:State<ScrubPreview?>,modifier:Modifier) {

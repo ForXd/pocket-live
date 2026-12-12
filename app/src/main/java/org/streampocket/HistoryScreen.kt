@@ -2,12 +2,6 @@
 package org.streampocket
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.draw.clip
@@ -15,12 +9,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material3.*
@@ -30,7 +21,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -66,7 +56,9 @@ import androidx.compose.ui.unit.dp
     val groups=remember(filtered) { HistoryGroups.group(filtered) }
     val sources=remember(history) { history.map { it.playback.video.source }.distinctBy { it.key } }
 
-    var revealed by rememberSaveable { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+    val rows = rememberSwipeRows(listState)
+    LaunchedEffect(query, period, source, kind, searchOpen, filtersOpen, manageOpen) { rows.close() }
     var pendingRemoval by remember { mutableStateOf<HistoryGroup?>(null) }
     var clearing by remember { mutableStateOf(false) }
     val searchScroll=rememberSaveable(saver=HomeSearchScroll.Saver) { HomeSearchScroll() }
@@ -80,7 +72,7 @@ import androidx.compose.ui.unit.dp
             kind.takeUnless { it == HistoryKind.ALL }?.label
         )
     }
-    Column(Modifier.fillMaxSize().nestedScroll(scrollConnection)) {
+    Column(Modifier.listPage().nestedScroll(scrollConnection).dismissSwipeOnBlankTap(rows)) {
     Column(Modifier.fillMaxWidth()) {
         val filterAction: @Composable () -> Unit = {
             Box {
@@ -155,7 +147,7 @@ import androidx.compose.ui.unit.dp
             }
         }
     }
-    LazyColumn(contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=20.dp,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.weight(1f).testTag("historyGroups")) {
+    LazyColumn(state=listState,contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=20.dp,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.weight(1f).testTag("historyGroups")) {
         if(groups.isEmpty()) item { Column { EmptyPanel(if(history.isEmpty()) "还没有观看记录" else "没有匹配记录",if(history.isEmpty()) "播放影片后，可在这里继续观看。" else "试试其他关键词或重置筛选。",R.drawable.ic_history)
             if(history.isNotEmpty()) GlassTextButton(onClick={query="";source=null;period=HistoryPeriod.ALL;kind=HistoryKind.ALL}) { Text("清除搜索与筛选") }
         } }
@@ -168,10 +160,14 @@ import androidx.compose.ui.unit.dp
             val title = VideoGroups.familyTitle(playback.video)
             val live = playback.video.source.kind == SourceKind.LIVE
             val finished = playback.watchedToEnd
-            SwipeHistoryCard(rowPlacement(),id,revealed==id,{revealed=if(it) id else null},{pendingRemoval=group}) {
-                Column(Modifier.fillMaxWidth().clip(ContentCardShape).background(MaterialTheme.colorScheme.surfaceContainerLow).clickable { if(revealed==id) revealed=null else resume(shown) }.testTag("historyGroup:$id").padding(MediaCardInset)) {
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                        if(model!=null) Poster(shown.playback.video,model,Modifier.size(68.dp,88.dp),shape=MaterialTheme.shapes.small,contentScale=ContentScale.Crop)
+            val activate = { rows.activate { resume(shown) } }
+            SwipeHistoryCard(rowPlacement(), id, rows, { rows.close(); pendingRemoval=group }) { reveal ->
+                Column(Modifier.fillMaxWidth().clip(ContentCardShape).background(MaterialTheme.colorScheme.surfaceContainerLow).clickable(onClick=activate).testTag("historyGroup:$id").padding(MediaCardInset)) {
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top) {
+                        if(model!=null) {
+                            Poster(shown.playback.video,model,Modifier.size(68.dp,88.dp),shape=MaterialTheme.shapes.small,contentScale=ContentScale.Crop)
+                            Spacer(Modifier.width(12.dp))
+                        }
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                             Text(title,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             val season=VideoGroups.identity(shown.playback.video).season
@@ -182,9 +178,11 @@ import androidx.compose.ui.unit.dp
                             Text(HistoryGroups.progress(shown),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             WatchProgress(shown.playback)
                         }
-                        GlassIconButton(onClick={resume(shown)},modifier=Modifier.align(Alignment.CenterVertically).testTag("continue:$id")) {
-                            if (finished) Icon(Icons.Default.Refresh, "重新播放")
-                            else Icon(painterResource(R.drawable.ic_play), if (live) "打开直播" else "继续观看")
+                        Box(reveal.trailing(SwipeSlot).align(Alignment.CenterVertically)) {
+                            GlassIconButton(onClick=activate,modifier=Modifier.testTag("continue:$id")) {
+                                if (finished) Icon(Icons.Default.Refresh, "重新播放")
+                                else Icon(painterResource(R.drawable.ic_play), if (live) "打开直播" else "继续观看")
+                            }
                         }
                     }
                 }
@@ -196,7 +194,7 @@ import androidx.compose.ui.unit.dp
     pendingRemoval?.let { group ->
         GlassAlertDialog(onDismissRequest={pendingRemoval=null},title={Text("删除此作品的观看记录？")},
             text={Text("将删除《${VideoGroups.familyTitle(group.latest.playback.video)}》的观看断点。")},
-            confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={remove(group.key);pendingRemoval=null;revealed=null}) { Text("删除") }},
+            confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={remove(group.key);pendingRemoval=null}) { Text("删除") }},
             dismissButton={GlassTextButton(onClick={pendingRemoval=null}) { Text("取消") }})
     }
     if(clearing) GlassAlertDialog(onDismissRequest={clearing=false},title={Text("清空全部观看历史？")},text={Text("将删除全部 ${history.size} 条观看记录及其断点。")},confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={clear();clearing=false}) { Text("清空") }},dismissButton={GlassTextButton(onClick={clearing=false}) { Text("取消") }})
@@ -206,60 +204,13 @@ internal fun androidx.compose.foundation.lazy.LazyItemScope.rowPlacement(): Modi
     if (android.animation.ValueAnimator.areAnimatorsEnabled()) Modifier.animateItem(fadeInSpec=null,fadeOutSpec=null) else Modifier
 
 /** A swipe only reveals the action; deleting always requires an explicit tap. */
-@Composable private fun SwipeHistoryCard(modifier:Modifier,id:String,revealed:Boolean,onReveal:(Boolean)->Unit,onDelete:()->Unit,content:@Composable ()->Unit) {
+@Composable private fun SwipeHistoryCard(modifier:Modifier,id:String,rows:SwipeRows,onDelete:()->Unit,content:@Composable (SwipeReveal)->Unit) {
     val haptic=androidx.compose.ui.platform.LocalHapticFeedback.current
-    SwipeActionCard("swipeHistory:$id",revealed,onReveal,64.dp,"显示删除按钮",modifier=modifier,actions={
-        SwipeTile(onClick={haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress);onDelete()},
-            modifier=Modifier.testTag("deleteHistory:$id"),destructive=true) { Icon(Icons.Default.Delete,"删除") }
-    },content=content)
-}
-
-@Composable internal fun SwipeTile(onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,
-    destructive:Boolean=false,icon:@Composable ()->Unit) {
-    Surface(onClick=onClick,enabled=enabled,modifier=modifier.fillMaxHeight().width(56.dp),
-        shape=ContentCardShape,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant),
-        color=if(destructive) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
-        contentColor=if(destructive) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer) {
-        Box(contentAlignment=Alignment.Center) { icon() }
-    }
-}
-
-@Composable internal fun SwipeActionCard(tag:String,revealed:Boolean,onReveal:(Boolean)->Unit,
-    actionWidth:androidx.compose.ui.unit.Dp,actionLabel:String,shape:Shape=ContentCardShape,modifier:Modifier=Modifier,actions:@Composable RowScope.()->Unit,content:@Composable ()->Unit) {
-    val flingThreshold=with(LocalDensity.current) { 600.dp.toPx() }
-    val width=with(LocalDensity.current) { actionWidth.toPx() }
-    var offset by remember { mutableFloatStateOf(if(revealed) -width else 0f) }
-    var release by remember { mutableIntStateOf(0) }
-    var releaseVelocity by remember { mutableFloatStateOf(0f) }
-    var settling by remember { mutableStateOf(false) }
-    val drag = rememberDraggableState { offset=(offset+it).coerceIn(-width,0f) }
-    LaunchedEffect(revealed,width,release) {
-        val target = if (revealed) -width else 0f
-        val velocity = releaseVelocity
-        releaseVelocity = 0f
-        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            offset = target
-        } else if (offset != target) {
-            settling = true
-            try {
-                // User input takes priority over this mutation, including a new press during settling.
-                drag.drag {
-                    androidx.compose.animation.core.animate(offset,target,initialVelocity=velocity,
-                        animationSpec=androidx.compose.animation.core.spring(stiffness=640f)) { value,_ -> dragBy(value-offset) }
-                }
-            } finally { settling = false }
-        }
-    }
-    Box(modifier.fillMaxWidth().clip(shape).testTag(tag).semantics { customActions=listOf(CustomAccessibilityAction(actionLabel) { onReveal(true);true }) }) {
-        if(offset < -1f) Row(Modifier.matchParentSize(),horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.End),
-            content=actions)
-        Box(Modifier.offset { IntOffset(offset.roundToInt(),0) }.draggable(
-            state=drag,orientation=Orientation.Horizontal,startDragImmediately=settling,
-            onDragStopped={ velocity ->
-                val open=if(kotlin.math.abs(velocity)>flingThreshold) velocity<0 else offset < -width/2
-                releaseVelocity = velocity
-                onReveal(open)
-                release++
-            })) { content() }
-    }
+    SwipeActionCard("swipeHistory:$id",rows.openId==id,{ rows.setOpen(id,it) },SwipeSlot,"显示删除按钮",
+        modifier=modifier,onDragStart={ if(rows.openId!=id) rows.close() },actions={ enabled ->
+            SwipeTile(enabled, onClick={
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                onDelete()
+            },modifier=Modifier.testTag("deleteHistory:$id"),destructive=true) { Icon(Icons.Default.Delete,"删除") }
+        },content=content)
 }

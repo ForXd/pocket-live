@@ -66,6 +66,7 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
     var verticalGesturesEnabled=false
         set(value) { if(field!=value) cancelGestures();field=value }
     internal var verticalFeedback:((Boolean,String)->Unit)?=null
+    internal var onVerticalEnd:(canceled:Boolean)->Unit = {}
     var beginVertical:(Boolean)->Unit = {}
     var adjustVertical:(Float)->String = { "" }
     private var verticalAxis=0 // 0 undecided, 1 vertical, -1 horizontal
@@ -319,9 +320,15 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
         }
         detector.onTouchEvent(event)
         if(event.actionMasked==MotionEvent.ACTION_UP || event.actionMasked==MotionEvent.ACTION_CANCEL) {
+            finishVertical(canceled=event.actionMasked==MotionEvent.ACTION_CANCEL)
             held=false;timer.removeCallbacks(repeatSeek)
         }
         return true
+    }
+    private fun finishVertical(canceled:Boolean) {
+        if(verticalAxis!=1) return
+        verticalAxis=0
+        onVerticalEnd(canceled)
     }
     private fun hitsControl(v:View?,x:Int,y:Int):Boolean {
         if(v==null || !v.isShown) return false
@@ -331,6 +338,7 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
     }
     fun cancelGestures(keepLockedSpeed:Boolean=false) {
         timelineBubble.hide()
+        finishVertical(canceled=true)
         if(!keepLockedSpeed || !speedLocked) finishBoost(previousSpeed)
         endScrub(false)
         held=false;verticalCancelled=true;timer.removeCallbacksAndMessages(null)
@@ -341,7 +349,7 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
     override fun onWindowFocusChanged(hasWindowFocus:Boolean) { if(!hasWindowFocus) cancelGestures(keepLockedSpeed=true);super.onWindowFocusChanged(hasWindowFocus) }
     override fun onDetachedFromWindow() {
         context.getSystemService(AccessibilityManager::class.java).removeTouchExplorationStateChangeListener(touchExplorationChanged)
-        cancelGestures();onSpeedHint={ _,_ -> };verticalFeedback=null;onScrub={};seekRelative={ "" };feedback={};beginVertical={};adjustVertical={ "" };super.onDetachedFromWindow() }
+        cancelGestures();onSpeedHint={ _,_ -> };verticalFeedback=null;onVerticalEnd={};onScrub={};seekRelative={ "" };feedback={};beginVertical={};adjustVertical={ "" };super.onDetachedFromWindow() }
 }
 
 internal fun formatBoost(speed:Float)=speed.toString().removeSuffix(".0")+"×"

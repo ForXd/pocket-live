@@ -70,6 +70,11 @@ import androidx.compose.ui.unit.sp
     }
 }
 
+// Keep single-column controls within reach on tablets and in landscape.
+internal val ListPageMaxWidth = 720.dp
+internal fun Modifier.listPage(): Modifier =
+    fillMaxWidth().wrapContentWidth().widthIn(max = ListPageMaxWidth).fillMaxSize()
+
 internal val MediaCardInset = 12.dp
 internal val ContentCardShape = RoundedCornerShape(22.dp)
 
@@ -89,19 +94,24 @@ internal val ContentCardShape = RoundedCornerShape(22.dp)
     summary: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    reveal: SwipeReveal? = null,
     trailing: @Composable () -> Unit
 ) {
+    val trailingSpace = 32.dp
+    val lines = reveal?.preserveLines(trailingSpace) ?: Modifier
     Surface(onClick=onClick, modifier=modifier.fillMaxWidth(), color=androidx.compose.ui.graphics.Color.Transparent) {
         Row(
             Modifier.fillMaxWidth().heightIn(min=if (summary == null) 56.dp else 72.dp).padding(horizontal=16.dp,vertical=12.dp),
             verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.spacedBy(12.dp)
+            horizontalArrangement=Arrangement.spacedBy(if (reveal == null) 12.dp else 0.dp)
         ) {
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                Text(title,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                if (summary != null) Text(summary,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(title,lines,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (summary != null) Text(summary,lines,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,
+                    overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
-            trailing()
+            if (reveal == null) trailing()
+            else Box(reveal.trailing(trailingSpace)) { trailing() }
         }
     }
 }

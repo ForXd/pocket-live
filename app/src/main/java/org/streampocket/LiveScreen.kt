@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 @Composable internal fun LiveFilters(s:UiState,model:AppModel,group:String,selectGroup:(String)->Unit) {
     val sources=remember(s.saved.subscriptions,s.saved.disabled) { s.saved.enabledSources(SourceKind.LIVE) }
@@ -58,17 +59,19 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-@Composable internal fun LiveScreen(s:UiState,model:AppModel,query:String,group:String,subscriptions:()->Unit,addSource:()->Unit,reset:()->Unit,searchAll:(String)->Unit) {
+@Composable internal fun LiveScreen(s:UiState,model:AppModel,query:String,group:String,subscriptions:()->Unit,addSource:()->Unit,reset:()->Unit,searchAll:(String)->Unit,onTop:()->Unit) {
     val sources=remember(s.saved.subscriptions,s.saved.disabled) { s.saved.enabledSources(SourceKind.LIVE) }
     val list=rememberLazyListState()
+    val scope=rememberCoroutineScope()
+    val showTop by remember { derivedStateOf { list.firstVisibleItemIndex>3 } }
     val channels=remember(s.liveChannels,query,group) { s.liveChannels.filter { (group.isEmpty() || it.typeName==group) && (query.isBlank() || it.title.contains(query,true) || it.typeName.contains(query,true)) } }
     LaunchedEffect(sources.map { it.key }) { model.loadLive() }
     DisposableEffect(model) { onDispose { model.cancelLive() } }
     ScrollToTopOnChange(s.liveSourceKey.orEmpty(),query,group) { list.scrollToItem(0) }
-    Column(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         if(s.liveLoading && s.liveChannels.isEmpty()) {
             PageLoading("正在加载频道…", Modifier.padding(bottom=LocalDockInset.current).testTag("liveLoading"))
-            return@Column
+            return@Box
         }
         LazyColumn(state=list,modifier=Modifier.fillMaxSize().testTag("liveChannels"),contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=20.dp,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             if(sources.isEmpty()) item { EmptyPanel("还没有直播来源","添加或启用 IPTV / M3U 订阅后即可观看。",R.drawable.ic_library);val hasLive=s.saved.subscriptions.any { sub -> sub.sources.any { it.kind==SourceKind.LIVE } }
@@ -92,6 +95,9 @@ import androidx.compose.ui.unit.dp
                 }
                 ContentDivider()
             } }
+        }
+        BackToTop(showTop,Modifier.align(Alignment.BottomEnd)) {
+            scope.launch { list.animateScrollToItem(0);onTop() }
         }
     }
 }

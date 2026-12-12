@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -24,10 +30,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-@Composable fun SeasonChips(videos:List<Video>,selected:Video,choose:(Video)->Unit,search:Boolean=false) {
+@Composable fun SeasonChips(videos:List<Video>,selected:Video,choose:(Video)->Unit,search:Boolean=false,modifier:Modifier=Modifier) {
     val seasons=remember(videos,search) { if(search) VideoGroups.searchSeasons(videos) else VideoGroups.seasons(videos) }
     val seasonCounts = remember(seasons) { seasons.groupingBy { VideoGroups.identity(it.first()).season }.eachCount() }
-    if(seasons.size>1) LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth().testTag("seasonPicker")) {
+    if(seasons.size>1) LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=modifier.fillMaxWidth().testTag("seasonPicker")) {
         items(seasons,key={VideoGroups.workKey(it.first())}) { options ->
             val video=options.first();val identity=VideoGroups.identity(video)
             ContentFilterChip(selected=VideoGroups.sameWork(video,selected),onClick={choose(if(search) video else options.firstOrNull { it.source.key==selected.source.key } ?: video)},
@@ -37,15 +43,43 @@ import androidx.compose.ui.unit.dp
     }
 }
 
+private const val SourceOpenMillis = 190
+private const val SourceCloseMillis = 155
+
+@Composable internal fun SourceChevron(expanded:Boolean, modifier:Modifier=Modifier) {
+    val angle = animateFloatAsState(if (expanded) 180f else 0f,
+        animationSpec=if (android.animation.ValueAnimator.areAnimatorsEnabled())
+            tween(if (expanded) SourceOpenMillis else SourceCloseMillis) else snap(),
+        label="sourceChevron")
+    Icon(Icons.Default.KeyboardArrowDown,if(expanded) "收起来源" else "查看来源",
+        modifier.graphicsLayer { rotationZ=angle.value })
+}
+
+/** Keep the gap and divider inside the reveal. Never animate the new season's rows out with the old one. */
+@Composable internal fun SourceDisclosure(workKey:String, expanded:Boolean, content:@Composable ColumnScope.()->Unit) {
+    val panel: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().padding(top=ActionGap),
+            verticalArrangement=Arrangement.spacedBy(ActionGap),content=content)
+    }
+    if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
+        if (expanded) panel()
+    } else key(workKey) {
+        AnimatedVisibility(visible=expanded,
+            enter=expandVertically(tween(SourceOpenMillis),expandFrom=Alignment.Top)+fadeIn(tween(130)),
+            exit=shrinkVertically(tween(SourceCloseMillis),shrinkTowards=Alignment.Top)+fadeOut(tween(120))
+        ) { panel() }
+    }
+}
+
 /** Shared source rows for search/detail and player; availability never inferred from metadata. */
-@Composable fun SourceChoices(videos:List<Video>,selected:Video?,probes:Map<String,ProbeStatus>,resolutions:Map<String,String>,choose:(Video)->Unit,limit:Int=Int.MAX_VALUE,rowInset:androidx.compose.ui.unit.Dp=12.dp,searchResults:Boolean=false,allowUncheckedDetails:Boolean=false,freshSearchTrials:Set<String> = emptySet(),playbackInfo:(Video)->String?={null},playbackLabel:(Video)->String?={null}) {
+@Composable fun SourceChoices(videos:List<Video>,selected:Video?,probes:Map<String,ProbeStatus>,resolutions:Map<String,String>,choose:(Video)->Unit,limit:Int=Int.MAX_VALUE,rowInset:androidx.compose.ui.unit.Dp=12.dp,searchResults:Boolean=false,allowUncheckedDetails:Boolean=false,freshSearchTrials:Set<String> = emptySet(),interactive:Boolean=true,playbackInfo:(Video)->String?={null},playbackLabel:(Video)->String?={null}) {
     val rows = videos.take(limit)
     val sourceRow: @Composable (Video) -> Unit = { video ->
         val key = video.probeKey()
         val status = probes[key]
         SourceChoiceRow(video, status, resolutions[key]?.takeIf { status==ProbeStatus.READY },
             selected?.probeKey()==key, searchResults, key in freshSearchTrials, allowUncheckedDetails && (status==null || status==ProbeStatus.UNCHECKED),
-            rowInset, playbackLabel(video),playbackInfo(video), choose)
+            rowInset, playbackLabel(video),playbackInfo(video), interactive, choose)
     }
     if(searchResults || rows.size>3) {
         // Keep the same keyed list when a fourth provider arrives during an open search.
@@ -56,7 +90,7 @@ import androidx.compose.ui.unit.dp
 }
 
 @Composable private fun SourceChoiceRow(video:Video,status:ProbeStatus?,resolution:String?,selected:Boolean,
-    searchResults:Boolean,freshSearchTrial:Boolean,uncheckedDetails:Boolean,rowInset:androidx.compose.ui.unit.Dp,playbackLabel:String?,playbackInfo:String?,choose:(Video)->Unit) {
+    searchResults:Boolean,freshSearchTrial:Boolean,uncheckedDetails:Boolean,rowInset:androidx.compose.ui.unit.Dp,playbackLabel:String?,playbackInfo:String?,interactive:Boolean,choose:(Video)->Unit) {
     val enabled = !searchResults || status==ProbeStatus.READY || uncheckedDetails
     val qualityText = when {
         resolution!=null -> "实测 · $resolution"
@@ -66,7 +100,7 @@ import androidx.compose.ui.unit.dp
     }
     val label = if(selected) "当前来源" else playbackLabel ?: video.subtitle.split(" · ")
         .map { it.trim() }.filterNot { qualityText!=null && SearchRules.qualityOnly.matches(it) }.joinToString(" · ")
-    Surface(onClick={choose(video)},enabled=enabled,color=if(selected) glassFill(true) else androidx.compose.ui.graphics.Color.Transparent,
+    Surface(onClick={choose(video)},enabled=enabled && interactive,color=if(selected) glassFill(true) else androidx.compose.ui.graphics.Color.Transparent,
         shape=MaterialTheme.shapes.small,modifier=Modifier.fillMaxWidth().testTag("sourceChoice:${video.source.key}:${video.id}")) {
         Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=rowInset,vertical=8.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -139,14 +173,16 @@ import androidx.compose.ui.unit.dp
 @Composable internal fun CollectionControls(current:Video,state:PlayerUiState,model:AppModel,choose:(Video)->Unit) {
     val options=remember(current,state.relatedVideos) { VideoGroups.options(current,state.relatedVideos) }
     var sourcesOpen by remember(current.probeKey()) { mutableStateOf(false) }
-    Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        SeasonChips(options,current,choose)
+    Column {
+        SeasonChips(options,current,choose,modifier=Modifier.padding(bottom=ActionGap))
         val sources=remember(options,current) { options.filter { VideoGroups.sameWork(it,current) } }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             GlassTextButton(onClick={sourcesOpen=!sourcesOpen},modifier=Modifier.weight(1f,false).testTag("collectionSources")) { Text(if(sourcesOpen) "收起来源" else "${sources.size} 个来源",maxLines=1) }
             GlassTextButton(onClick={model.related(current,true)},enabled=!state.relatedLoading,modifier=Modifier.testTag("findSeasons")) { if(state.relatedLoading) LoadingStatus("查找中…") else Text("查找更多") }
         }
-        if(sourcesOpen) SourceChoices(sources,current,state.probes,state.probeResolutions,choose)
-        state.relatedError?.let { Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+        SourceDisclosure(current.probeKey(),sourcesOpen) {
+            SourceChoices(sources,current,state.probes,state.probeResolutions,choose,interactive=sourcesOpen)
+        }
+        state.relatedError?.let { Text(it,Modifier.padding(top=ActionGap),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }

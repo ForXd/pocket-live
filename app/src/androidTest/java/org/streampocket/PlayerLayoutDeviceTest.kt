@@ -249,6 +249,7 @@ class PlayerLayoutDeviceTest {
                 when(iteration) {
                     0 -> instrument.uiAutomation.executeShellCommand("input keyevent 4").use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes() }
                     1 -> {
+                        waitForPlayerWindowTransition()
                         val decor=ui.activity.window.decorView
                         val xy=IntArray(2)
                         ui.runOnIdle { decor.getLocationOnScreen(xy) }

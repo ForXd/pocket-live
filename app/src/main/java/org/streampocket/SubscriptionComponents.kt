@@ -46,8 +46,8 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
     else -> RectangleShape
 }
 
-@Composable internal fun GroupRow(shape: Shape, showDivider: Boolean, content: @Composable () -> Unit) {
-    Surface(modifier = Modifier.fillMaxWidth(), shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+@Composable internal fun GroupRow(shape: Shape, showDivider: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column {
             content()
             if (showDivider) ContentDivider(Modifier.padding(horizontal = 16.dp))
@@ -67,21 +67,21 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
     onCancel: (String) -> Unit,
     onDelete: (Subscription) -> Unit
 ) {
-    var revealedId by remember { mutableStateOf<String?>(null) }
+    val rows = rememberSwipeRows(listState)
     LazyColumn(
-        modifier = Modifier.fillMaxSize().testTag("subscriptionsList"),
+        modifier = Modifier.listPage().testTag("subscriptionsList").dismissSwipeOnBlankTap(rows),
         state = listState,
         contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 20.dp + LocalDockInset.current)
     ) {
         item(key = "header") {
             PageHeading("订阅", inset = 0.dp) {
-                GlassIconButton(onClick = onAdd) { Icon(Icons.Default.Add, "添加订阅") }
+                GlassIconButton(onClick = { rows.close(); onAdd() }) { Icon(Icons.Default.Add, "添加订阅") }
             }
         }
         item(key = "actions") {
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("我的订阅", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                if (canShare) GlassButton(onClick = onExport) { Text("分享片源") }
+                if (canShare) GlassButton(onClick = { rows.close(); onExport() }) { Text("分享片源") }
             }
         }
         if (state.saved.subscriptions.isEmpty()) item {
@@ -94,23 +94,30 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
             val lastIndex = state.saved.subscriptions.lastIndex
             val shape = groupRowShape(index, lastIndex)
             val importing = sub.id in state.importing
-            SwipeActionCard(
-                "swipeSubscription:${sub.id}", revealedId == sub.id, { revealedId = if (it) sub.id else null },
-                128.dp, if (importing) "显示取消和删除" else "显示更新和删除", shape = shape,
-                modifier = rowPlacement(),
-                actions = {
-                    SwipeTile(onClick = { revealedId = null; if (importing) onCancel(sub.id) else onUpdate(sub) }) {
-                        if (importing) Icon(Icons.Default.Close, "取消更新") else Icon(Icons.Default.Refresh, sub.updateLabel)
+            GroupRow(shape, index < lastIndex, rowPlacement()) {
+                SwipeActionCard(
+                    "swipeSubscription:${sub.id}", rows.openId == sub.id, { rows.setOpen(sub.id, it) },
+                    SwipeSlot * 2 + ActionGap, if (importing) "显示取消和删除" else "显示更新和删除",
+                    onDragStart = { if (rows.openId != sub.id) rows.close() },
+                    actions = { enabled ->
+                        SwipeTile(enabled, grouped = true, onClick = { rows.close(); if (importing) onCancel(sub.id) else onUpdate(sub) }) {
+                            if (importing) Icon(Icons.Default.Close, "取消更新") else Icon(Icons.Default.Refresh, sub.updateLabel)
+                        }
+                        SwipeTile(enabled, grouped = true, modifier = Modifier.padding(end = ActionGap),
+                            onClick = { rows.close(); onDelete(sub) }, destructive = true) {
+                            Icon(Icons.Default.Delete, "删除订阅")
+                        }
                     }
-                    SwipeTile(onClick = { revealedId = null; onDelete(sub) }, destructive = true) {
-                        Icon(Icons.Default.Delete, "删除订阅")
+                ) { reveal ->
+                    val summary = when {
+                        importing -> "正在更新订阅…"
+                        sub.id == addedId -> "刚刚添加 · ${sub.summary(state.saved.disabled)}"
+                        else -> sub.summary(state.saved.disabled)
                     }
-                }
-            ) {
-                GroupRow(shape, index < lastIndex) {
-                    PreferenceRow(sub.name, if (importing) "正在更新订阅…" else if(sub.id==addedId) "刚刚添加 · ${sub.summary(state.saved.disabled)}" else sub.summary(state.saved.disabled),
-                        { onOpen(sub) }, Modifier.testTag("subscription:${sub.id}")) {
-                        if(importing) PocketLoading(compact=true) else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp),
+                    PreferenceRow(sub.name, summary, { rows.activate { onOpen(sub) } },
+                        Modifier.testTag("subscription:${sub.id}"), reveal) {
+                        if (importing) PocketLoading(compact = true)
+                        else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -134,7 +141,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
         sub.sources.sortedBy { when (state.sourceAvailability[it.key]) { true -> 0; null -> 1; false -> 2 } }
     }
     var showActions by remember(sub.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.listPage()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = PageGutter),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             PocketBack(onBack, label = "返回订阅")

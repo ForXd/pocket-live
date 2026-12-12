@@ -8,7 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
@@ -121,13 +122,13 @@ class MotionDeviceTest {
             ui.activity.setContent {
                 Box(Modifier.safeDrawingPadding()) {
                     SwipeActionCard("row",revealed,{revealed=it},128.dp,"显示操作",actions={}) {
-                        Box(Modifier.size(250.dp,80.dp).testTag("movingRow"))
+                        Box(Modifier.fillMaxWidth().height(80.dp).testTag("movingRow"))
                     }
                 }
             }
         }
         val row=ui.onNodeWithTag("row")
-        fun position()=ui.onNodeWithTag("movingRow").getUnclippedBoundsInRoot().left.value
+        fun position()=ui.onNodeWithTag("movingRow").getUnclippedBoundsInRoot().right.value
         val start=position()
         ui.mainClock.autoAdvance=false
         try {

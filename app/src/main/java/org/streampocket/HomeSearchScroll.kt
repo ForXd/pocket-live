@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -12,6 +12,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Stable internal class HomeSearchScroll {
@@ -22,26 +27,52 @@ import kotlin.math.roundToInt
     }
     var hidden by mutableFloatStateOf(0f)
     var height by mutableFloatStateOf(0f)
-    fun reveal() { hidden=0f }
+    private var settling: Job? = null
+
+    fun reveal() {
+        settling?.cancel()
+        hidden = 0f
+    }
     fun scroll(delta:Float):Float {
+        if (delta == 0f) return 0f
+        settling?.cancel()
         val before=hidden
         hidden=(hidden-delta).coerceIn(0f,height)
         return before-hidden
     }
-    suspend fun settle(velocity:Float) {
-        if(hidden<=0f || hidden>=height) return
-        val target=if(velocity< -50 || (velocity<=50 && hidden>height/2)) height else 0f
-        Animatable(hidden).animateTo(target,tween(160)) { hidden=value }
+    fun settle(scope: CoroutineScope, velocity: Float, threshold: Float) {
+        if (hidden <= 0f || hidden >= height) return
+        settling?.cancel()
+        val collapse = when {
+            velocity < -threshold -> true
+            velocity > threshold -> false
+            else -> hidden > height / 2
+        }
+        val target = if (collapse) height else 0f
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            hidden = target
+            return
+        }
+        settling = scope.launch {
+            animate(hidden, target, initialVelocity = -velocity,
+                animationSpec = spring(stiffness = 1200f, visibilityThreshold = .5f)) { value, _ ->
+                hidden = value.coerceIn(0f, height)
+            }
+        }
     }
 }
 
 @Composable internal fun rememberSearchScrollConnection(state:HomeSearchScroll,enabled:Boolean):NestedScrollConnection {
     val canScroll by rememberUpdatedState(enabled)
-    return remember(state) { object:NestedScrollConnection {
+    val scope = rememberCoroutineScope()
+    val threshold = with(LocalDensity.current) { 300.dp.toPx() }
+    return remember(state, threshold) { object:NestedScrollConnection {
         override fun onPreScroll(available:Offset,source:NestedScrollSource):Offset =
             if(canScroll && source==NestedScrollSource.UserInput) Offset(0f,state.scroll(available.y)) else Offset.Zero
-        override suspend fun onPostFling(consumed:Velocity,available:Velocity):Velocity {
-            if(canScroll) state.settle(consumed.y+available.y)
+        // Settle alongside the list fling, without waiting for it to run to completion.
+        override suspend fun onPreFling(available:Velocity):Velocity {
+            if (canScroll && (available.y != 0f || available.x == 0f))
+                state.settle(scope, available.y, threshold)
             return Velocity.Zero
         }
     } }

@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -168,16 +174,21 @@ import androidx.compose.ui.text.style.LineBreak
     }
     val revealTop={ toolbarScroll.reveal();onTop() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val tagWidth=(maxWidth-292.dp).coerceIn(48.dp,84.dp)
     val compactTools=maxWidth < 360.dp || LocalDensity.current.fontScale>1.3f
     val filterPane = !compactTools && maxWidth >= 960.dp && maxHeight >= 500.dp
+    // Keep the same tab centers when the recommendation tools leave the row on page settle.
+    val toolGap=4.dp
+    val toolbarSpace=maxWidth-PageGutter*2-(IconTarget+toolGap)*2
+    val tagWidth=(toolbarSpace-IconTarget*3-toolGap).coerceIn(IconTarget,84.dp)
+    val tabsWidth=(toolbarSpace - if(compactTools || filterPane) 0.dp else tagWidth+toolGap)
+        .coerceIn(IconTarget*3,if(LocalDensity.current.fontScale>1.3f) 236.dp else 198.dp)
     Column(Modifier.fillMaxSize().nestedScroll(connection)) {
         val header:@Composable ()->Unit = {
             Column(Modifier.fillMaxWidth()) {
                 if(showHeader) Row(Modifier.fillMaxWidth().padding(horizontal=PageGutter).testTag("recommendToolbar"),
-                    horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
+                    horizontalArrangement=Arrangement.spacedBy(toolGap),verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
-                        SlidingTabs({ pager.currentPage + pager.currentPageOffsetFraction },3,Modifier.widthIn(max=if(LocalDensity.current.fontScale>1.3f) 236.dp else 198.dp)) {
+                        SlidingTabs({ pager.currentPage + pager.currentPageOffsetFraction },3,Modifier.width(tabsWidth)) {
                             listOf("推荐","分类","直播").forEachIndexed { index,label ->
                                 DiscoveryTab(label,selectedTab==index,if(index==2) Modifier.testTag("liveTab") else Modifier) {
                                     scope.launch { pager.animateScrollToPage(index) }
@@ -220,7 +231,7 @@ import androidx.compose.ui.text.style.LineBreak
         val pageContent:@Composable (Int)->Unit = { page ->
             when(page) {
                 0 -> RecommendationList(s,model,recommendationSort,{recommendationSort=it},revealTop,recommendationFilters,compactTools,filterPane,recommendationDemand,::refreshRecommendations)
-                2 -> LiveScreen(s,model,liveQuery,liveGroup,manageSources,addSource,{liveGroup="";clearLiveSearch()},searchTitle)
+                2 -> LiveScreen(s,model,liveQuery,liveGroup,manageSources,addSource,{liveGroup="";clearLiveSearch()},searchTitle,revealTop)
                 else -> CatalogList(s,model,sources,catalogVideos,catalogState,addSource,manageSources,searchTitle,::openPicker,{catalogSort=DiscoverySort.DEFAULT},revealTop)
             }
         }
@@ -495,8 +506,10 @@ import androidx.compose.ui.text.style.LineBreak
 }
 
 @Composable internal fun BackToTop(visible:Boolean,modifier:Modifier=Modifier,onClick:()->Unit) {
-    androidx.compose.animation.AnimatedVisibility(visible,modifier.padding(bottom=LocalDockInset.current).padding(16.dp)) {
-        GlassIconButton(onClick=onClick,modifier=Modifier.size(48.dp).testTag("backToTop")) {
+    AnimatedVisibility(visible,modifier.padding(bottom=LocalDockInset.current).padding(16.dp),
+        enter=fadeIn(tween(120))+scaleIn(tween(160),initialScale=.9f),
+        exit=fadeOut(tween(100))+scaleOut(tween(110),targetScale=.9f)) {
+        GlassIconButton(onClick=onClick,enabled=visible,modifier=Modifier.size(IconTarget).testTag("backToTop")) {
             Icon(Icons.Default.KeyboardArrowUp,"回到顶部")
         }
     }

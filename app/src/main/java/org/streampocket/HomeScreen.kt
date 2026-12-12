@@ -16,8 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Search
@@ -214,7 +212,7 @@ import androidx.compose.ui.unit.dp
     val video=options.first()
     val anchor = rememberPosterAnchor(video,model)
     ContentCard(modifier.fillMaxWidth().testTag("searchGroup:${VideoGroups.familyKey(video)}"), containerColor=MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(MediaCardInset),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(MediaCardInset)) {
             Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { model.pinSearchOrder(); expand(if(expanded) null else selectedWork) }.testTag("searchVideo:${video.id}"),
                 horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.Top) {
                 Poster(video,model,Modifier.size(68.dp,88.dp).then(anchor.modifier).testTag("searchPoster:${video.id}")
@@ -231,12 +229,14 @@ import androidx.compose.ui.unit.dp
                         running -> "${options.size} 个来源 · 正在试播"
                         else -> "${options.size} 个来源 · 尚有来源未试播"
                     }
-                    Text(summary,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(summary,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
-                Icon(if(expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,if(expanded) "收起来源" else "查看来源",Modifier.align(Alignment.CenterVertically))
+                SourceChevron(expanded,Modifier.align(Alignment.CenterVertically))
             }
-            SeasonChips(group,video,{selectedWork=VideoGroups.workKey(it);expand(null)},search=true)
-            if(expanded) {
+            SeasonChips(group,video,{selectedWork=VideoGroups.workKey(it);expand(null)},search=true,
+                modifier=Modifier.padding(top=ActionGap))
+            SourceDisclosure(selectedWork,expanded) {
                 ContentDivider()
                 // Search can append better-ranked providers or enrich missing metadata while a row is focused.
                 var previousKeys by rememberSaveable(selectedWork) { mutableStateOf(arrayListOf<String>()) }
@@ -248,7 +248,7 @@ import androidx.compose.ui.unit.dp
                 val orderedSources = remember(orderedKeys,byKey) { orderedKeys.map { byKey.getValue(it) } }
                 SourceChoices(orderedSources,state.detail?.video,state.probes,state.probeResolutions,
                     { choice -> if(!model.playVerifiedSource(choice)) anchor.open(choice) { model.open(choice) } },
-                    rowInset=0.dp,searchResults=true,allowUncheckedDetails=probeLimitReached,freshSearchTrials=state.freshSearchTrials,
+                    rowInset=0.dp,searchResults=true,allowUncheckedDetails=probeLimitReached,freshSearchTrials=state.freshSearchTrials,interactive=expanded,
                     playbackInfo={ choice ->
                         val key=choice.probeKey()
                         val record=state.saved.history.find { it.playback.video.probeKey()==key && it.playback.episode.url==state.probeEpisodes[key]?.url }
@@ -262,7 +262,7 @@ import androidx.compose.ui.unit.dp
                 val failed = options.count { state.probes[it.probeKey()]==ProbeStatus.FAILED }
                 // The search may still be waiting for other providers after all visible trials finish.
                 if(failed>0 && !probeLimitReached && (!running || playable+failed==options.size)) {
-                    GlassTextButton(onClick={model.requestSourceProbe(selectedWork,retry=true)}) { Text("重新试播") }
+                    GlassTextButton(onClick={model.requestSourceProbe(selectedWork,retry=true)},enabled=expanded) { Text("重新试播") }
                 }
             }
         }
