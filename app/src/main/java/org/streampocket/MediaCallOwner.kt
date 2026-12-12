@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import okhttp3.*
 import okio.BufferedSource
 import java.io.IOException
@@ -18,8 +20,11 @@ class MediaCallOwner(base: OkHttpClient) : Call.Factory, AutoCloseable {
             override fun callEnd(call: Call) = finish(call)
             override fun callFailed(call: Call, ioe: IOException) = finish(call)
             override fun canceled(call: Call) {
-                finish(call)
-                synchronized(this@MediaCallOwner) { unclaimed.remove(call) }?.close()
+                val body = synchronized(this@MediaCallOwner) {
+                    finish(call)
+                    unclaimed.remove(call)
+                }
+                if (body != null) closeUnclaimed(body)
             }
         })
         .apply { interceptors().add(0, Interceptor { chain -> trackResponse(chain.call(), chain.proceed(chain.request())) }) }
@@ -82,8 +87,16 @@ class MediaCallOwner(base: OkHttpClient) : Call.Factory, AutoCloseable {
         // Interrupt active readers; the data source closes its own stream. Bodies
         // that never reached a reader can now be closed without racing its reads.
         pending.forEach(Call::cancel)
-        bodies.forEach(ResponseBody::close)
+        bodies.forEach(::closeUnclaimed)
     }
 
-    companion object { internal val active = AtomicInteger() }
+    companion object {
+        internal val active = AtomicInteger()
+
+        // OkHttp can drain an unread HTTP/1 response during close, even after cancel().
+        // Detach synchronously, then close off the player thread. The player's scope
+        // and its HTTP dispatcher can both shut down immediately after owner.close().
+        private val cleanup = Dispatchers.IO.limitedParallelism(2).asExecutor()
+        private fun closeUnclaimed(body: ResponseBody) = cleanup.execute { body.close() }
+    }
 }

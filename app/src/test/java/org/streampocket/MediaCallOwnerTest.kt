@@ -5,8 +5,53 @@ import okhttp3.mockwebserver.*
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.concurrent.*
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class MediaCallOwnerTest {
+    @Test fun cancellingUnclaimedBodyNeverDrainsItOnTheCallingThread() {
+        for (cancelOwner in listOf(true, false)) {
+            val closed = CountDownLatch(1)
+            val closes = AtomicInteger()
+            val closingThread = AtomicReference<Thread>()
+            val server = MockWebServer()
+            server.enqueue(MockResponse().setBody("unread"))
+            val base = OkHttpClient.Builder().addInterceptor { chain ->
+                val response = chain.proceed(chain.request())
+                val body = requireNotNull(response.body)
+                response.newBuilder().body(object : ResponseBody() {
+                    override fun contentType() = body.contentType()
+                    override fun contentLength() = body.contentLength()
+                    override fun source() = body.source()
+                    override fun close() {
+                        closingThread.set(Thread.currentThread())
+                        closes.incrementAndGet()
+                        try { body.close() } finally { closed.countDown() }
+                    }
+                }).build()
+            }.build()
+            val owner = MediaCallOwner(base)
+            try {
+                val call = owner.newCall(Request.Builder().url(server.url("/unread")).build())
+                val response = call.execute() // The loader has not taken the stream yet.
+                if (cancelOwner) owner.close() else call.cancel()
+                assertTrue(call.isCanceled())
+                assertEquals(0, MediaCallOwner.active.get())
+                assertThrows(java.io.IOException::class.java) { response.body!!.source() }
+                response.close()
+                owner.close()
+                assertTrue("Abandoned response must be closed", closed.await(3, TimeUnit.SECONDS))
+                assertNotSame("Closing may drain a socket", Thread.currentThread(), closingThread.get())
+                assertEquals(1, closes.get())
+            } finally {
+                owner.close()
+                base.dispatcher.executorService.shutdown()
+                base.connectionPool.evictAll()
+                server.shutdown()
+            }
+        }
+    }
+
     @Test fun completionRacingCloseUsesStableSnapshot() {
         val base=OkHttpClient.Builder().addInterceptor { chain ->
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200)

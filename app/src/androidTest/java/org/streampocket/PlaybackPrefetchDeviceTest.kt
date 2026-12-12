@@ -14,6 +14,27 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @androidx.annotation.OptIn(markerClass=[androidx.media3.common.util.UnstableApi::class])
 class PlaybackPrefetchDeviceTest {
+    @Test fun stoppingOnMainWithUnreadResponseDoesNotDrainTheSocket() {
+        val instrument = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        for (stopSession in listOf(true, false)) {
+            withFixture { base, server, _, owner ->
+                server.enqueue(MockResponse().setBody("unread bytes").setBodyDelay(1, TimeUnit.SECONDS))
+                val call = owner.newCall(okhttp3.Request.Builder().url("$base/unread").build())
+                call.execute().use { response ->
+                    // Simulate a player stop after headers arrive but before Media3 takes the body.
+                    var failure: Throwable? = null
+                    instrument.runOnMainSync {
+                        failure = runCatching { if (stopSession) owner.close() else call.cancel() }.exceptionOrNull()
+                    }
+                    failure?.let { throw it }
+                    assertTrue(call.isCanceled())
+                    assertEquals(0, MediaCallOwner.active.get())
+                    assertThrows(java.io.IOException::class.java) { response.body!!.source() }
+                }
+            }
+        }
+    }
+
     @Test fun nextSegmentLatencyOverlapsCurrentReadWithinBudget() {
         val server=MockWebServer();server.start()
         val base="http://fixture.test:${server.port}"
