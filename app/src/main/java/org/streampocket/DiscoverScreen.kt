@@ -1,32 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.staggeredgrid.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,7 +22,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.LineBreak
 
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable fun DiscoverScreen(s:UiState,model:AppModel,addSource:()->Unit,searchTitle:(String)->Unit,
@@ -183,6 +170,7 @@ import androidx.compose.ui.text.style.TextOverflow
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val tagWidth=(maxWidth-292.dp).coerceIn(48.dp,84.dp)
     val compactTools=maxWidth < 360.dp || LocalDensity.current.fontScale>1.3f
+    val filterPane = !compactTools && maxWidth >= 960.dp && maxHeight >= 500.dp
     Column(Modifier.fillMaxSize().nestedScroll(connection)) {
         val header:@Composable ()->Unit = {
             Column(Modifier.fillMaxWidth()) {
@@ -207,7 +195,7 @@ import androidx.compose.ui.text.style.TextOverflow
                                 Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_sort),null)
                             }
                         } else {
-                            GlassTextButton(onClick={recommendationFilters.value=true},modifier=picker.widthIn(max=tagWidth),
+                            if (!filterPane) GlassTextButton(onClick={recommendationFilters.value=true},modifier=picker.widthIn(max=tagWidth),
                                 contentPadding=PaddingValues(horizontal=4.dp)) {
                                 Text(s.recommendTag,Modifier.weight(1f,fill=false),style=MaterialTheme.typography.labelLarge,
                                     maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -231,7 +219,7 @@ import androidx.compose.ui.text.style.TextOverflow
         if(showHeader) CollapsingHomeSearch(toolbarScroll,statusBars=false,content=header) else header()
         val pageContent:@Composable (Int)->Unit = { page ->
             when(page) {
-                0 -> RecommendationList(s,model,searchTitle,recommendationSort,{recommendationSort=it},revealTop,recommendationFilters,compactTools,recommendationDemand,::refreshRecommendations)
+                0 -> RecommendationList(s,model,recommendationSort,{recommendationSort=it},revealTop,recommendationFilters,compactTools,filterPane,recommendationDemand,::refreshRecommendations)
                 2 -> LiveScreen(s,model,liveQuery,liveGroup,manageSources,addSource,{liveGroup="";clearLiveSearch()},searchTitle)
                 else -> CatalogList(s,model,sources,catalogVideos,catalogState,addSource,manageSources,searchTitle,::openPicker,{catalogSort=DiscoverySort.DEFAULT},revealTop)
             }
@@ -316,7 +304,7 @@ import androidx.compose.ui.text.style.TextOverflow
                     }
                 }
                 if(catalogVideos.isNotEmpty()) item(span=StaggeredGridItemSpan.FullLine) { Text("全部作品",style=MaterialTheme.typography.titleLarge) }
-                items(catalogVideos,key={it.source.key+":"+it.id}) { video ->
+                items(catalogVideos,key={it.source.key+":"+it.id},contentType={"catalogPoster"}) { video ->
                     PosterGridCard(video,model,Modifier.testTag("catalogVideo:${video.id}"),"catalog",probe=s.probes[video.probeKey()],showProbe=s.catalogQuery.isNotBlank()) { model.open(video) }
                 }
 
@@ -351,9 +339,10 @@ import androidx.compose.ui.text.style.TextOverflow
 }
 
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
-@Composable private fun RecommendationList(s:UiState,model:AppModel,searchTitle:(String)->Unit,sort:DiscoverySort,onSort:(DiscoverySort)->Unit,onTop:()->Unit,categoryPicker:MutableState<Boolean>,compactTools:Boolean,
+@Composable private fun RecommendationList(s:UiState,model:AppModel,sort:DiscoverySort,onSort:(DiscoverySort)->Unit,onTop:()->Unit,categoryPicker:MutableState<Boolean>,compactTools:Boolean,filterPane:Boolean,
     recommendationDemand:MutableIntState,refresh:()->Unit) {
     val videos=remember(s.recommendations,sort) { sort.apply(s.recommendations) }
+    val gridVideos = remember(videos) { videos.drop(1) }
     val grid=rememberLazyStaggeredGridState()
     val launchPosters = LocalFirstViewportPosters.current
     if (launchPosters != null) {
@@ -380,82 +369,128 @@ import androidx.compose.ui.text.style.TextOverflow
             }
         }
     }
-    if(categoryPicker.value) HandleOnlySheet(onDismissRequest={categoryPicker.value=false}) {
-        var draftType by rememberSaveable { mutableStateOf(s.recommendType) }
-        var draftTag by rememberSaveable { mutableStateOf(s.recommendTag) }
-        var draftSort by rememberSaveable { mutableStateOf(sort) }
+    val closePicker = { categoryPicker.value=false }
+    val filters: @Composable () -> Unit = {
+        RecommendationFilters(s, model, sort, onSort, compactTools, filterPane, refresh, closePicker)
+    }
+    if (!filterPane && categoryPicker.value) HandleOnlySheet(onDismissRequest=closePicker) {
         SheetSystemBars()
-        Column(Modifier.fillMaxWidth()) {
-            LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false).testTag("recommendCategorySheet"),contentPadding=PaddingValues(horizontal=PageGutter,vertical=12.dp)) {
-                item { Row(verticalAlignment=Alignment.CenterVertically) {
-                    Text("推荐分类",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
-                    if (compactTools) GlassIconButton(onClick={categoryPicker.value=false;refresh()},enabled=!s.recommendLoading) {
-                        Icon(Icons.Default.Refresh,"刷新推荐")
-                    }
-                    PocketClose { categoryPicker.value=false }
-                } }
-                item { Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    listOf("tv" to "剧集","movie" to "电影").forEach { (type,label) -> ContentFilterChip(selected=draftType==type,onClick={if(draftType!=type) { draftType=type;draftTag="热门" }},modifier=Modifier.testTag("recommendType:$type"),label={Text(label)}) }
-                    Spacer(Modifier.weight(1f))
-
-                } }
-                item { Text("排序",Modifier.padding(top=8.dp),style=MaterialTheme.typography.titleSmall) }
-                item { FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    DiscoverySort.entries.filter { it!=DiscoverySort.UPDATED }.forEach { option ->
-                        ContentFilterChip(selected=draftSort==option,onClick={draftSort=option},label={Text(option.label)})
-                    }
-                } }
-                item { Text("题材",Modifier.padding(top=8.dp),style=MaterialTheme.typography.titleSmall) }
-                item { FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Recommendations.tags(draftType).forEach { tag ->
-                        ContentFilterChip(selected=draftTag==tag,onClick={draftTag=tag},reserveSelectionSpace=true,
-                            modifier=Modifier.testTag("recommendCategory:$tag"),label={Text(tag)})
-                    }
-                } }
-            }
-            HorizontalDivider()
-            Row(Modifier.fillMaxWidth().padding(horizontal=PageGutter,vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                GlassTextButton(onClick={draftTag="热门";draftSort=DiscoverySort.DEFAULT}) { Text("重置") }
-                GlassButton(shape=MaterialTheme.shapes.medium,onClick={categoryPicker.value=false;onSort(draftSort);if(draftType!=s.recommendType || draftTag!=s.recommendTag) model.recommend(draftType,draftTag)},modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("applyRecommendCategory")) { Text("应用") }
+        filters()
+    }
+    Row(Modifier.fillMaxSize(), horizontalArrangement=Arrangement.Center) {
+        if (filterPane) {
+            LaunchedEffect(Unit) { closePicker() }
+            Surface(Modifier.widthIn(max=1200.dp).fillMaxWidth(.35f)
+                .padding(start=PageGutter, top=12.dp, bottom=16.dp).testTag("recommendFilterPane"),
+                shape=MaterialTheme.shapes.large, color=MaterialTheme.colorScheme.surfaceContainerLow) {
+                filters()
             }
         }
-    }
-    Column(Modifier.fillMaxSize()) {
-    val firstLoad = s.recommendLoading && videos.isEmpty()
-    if(firstLoad) {
-        PageLoading("正在加载推荐…", Modifier.padding(bottom=LocalDockInset.current).testTag("recommendFirstLoad"))
-        return@Column
-    }
-    PocketRefreshBox(refreshing=s.recommendLoading && !s.recommendAppending,onRefresh={refresh()},modifier=Modifier.weight(1f).testTag("recommendRefresh")) {
-    LazyVerticalStaggeredGrid(columns=StaggeredGridCells.Fixed(2),state=grid,
-        modifier=Modifier.fillMaxSize().testTag("recommendationGrid"),contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=12.dp,bottom=16.dp+LocalDockInset.current),
-        horizontalArrangement=Arrangement.spacedBy(12.dp),verticalItemSpacing=12.dp) {
-        if(!s.recommendLoading && s.recommendError==null && s.recommendations.isEmpty()) item(span=StaggeredGridItemSpan.FullLine) { Text("当前分类暂无推荐，请切换分类。") }
-        videos.firstOrNull()?.let { featured ->
-            item(key=featured.id,span=StaggeredGridItemSpan.FullLine,contentType="featured") {
-                BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
-                    val availableHeight = windowSizeDp().height
-                    val width = if (maxWidth >= 760.dp) minOf(maxWidth, availableHeight * .82f) else maxWidth
-                    Box(Modifier.width(width)) { FeaturedRecommendation(featured,model) { model.openRecommendation(featured) } }
+        Column(Modifier.widthIn(max=760.dp).fillMaxSize()) {
+            val firstLoad = s.recommendLoading && videos.isEmpty()
+            if(firstLoad) {
+                PageLoading("正在加载推荐…", Modifier.padding(bottom=LocalDockInset.current).testTag("recommendFirstLoad"))
+                return@Column
+            }
+            PocketRefreshBox(refreshing=s.recommendLoading && !s.recommendAppending,onRefresh={refresh()},modifier=Modifier.weight(1f).testTag("recommendRefresh")) {
+                // A partially visible retry must not accept taps through the floating navigation bar.
+                val dock = LocalDockInset.current
+                val reserved = if (s.recommendError != null) dock else 0.dp
+                LazyVerticalStaggeredGrid(columns=StaggeredGridCells.Fixed(2),state=grid,
+                    modifier=Modifier.fillMaxSize().padding(bottom=reserved).testTag("recommendationGrid"),
+                    contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=12.dp,bottom=16.dp+dock-reserved),
+                    horizontalArrangement=Arrangement.spacedBy(12.dp),verticalItemSpacing=12.dp) {
+                    if (videos.isEmpty()) item(span=StaggeredGridItemSpan.FullLine) {
+                        val error = s.recommendError
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment=Alignment.CenterHorizontally) {
+                            if (error == null) {
+                                EmptyPanel("暂无推荐", "当前分类暂无推荐，请切换分类。", R.drawable.ic_poster)
+                                if (!filterPane) GlassButton(onClick={ categoryPicker.value=true }) { Text("切换分类") }
+                            } else {
+                                EmptyPanel("推荐加载失败", error, R.drawable.ic_home)
+                                GlassButton(onClick=refresh) { Text("重试推荐") }
+                            }
+                        }
+                    }
+                    videos.firstOrNull()?.let { featured ->
+                        item(key=featured.id,span=StaggeredGridItemSpan.FullLine,contentType="featured") {
+                            FeaturedRecommendation(featured,model) { model.openRecommendation(featured) }
+                        }
+                    }
+                    items(gridVideos,key={it.id},contentType={"recommendation"}) { video ->
+                        PosterGridCard(video,model,Modifier.testTag("recommendation:${video.id}"),"recommend") { model.openRecommendation(video) }
+                    }
+
+                    if(s.recommendLoading && s.recommendAppending) item(span=StaggeredGridItemSpan.FullLine) { LoadingStatus("正在加载更多…",Modifier.fillMaxWidth()) }
+                    if (videos.isNotEmpty() && !s.recommendLoading) item(span=StaggeredGridItemSpan.FullLine) {
+                        val error = s.recommendError
+                        when {
+                            error != null -> Column(Modifier.fillMaxWidth().padding(vertical=8.dp),
+                                horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                Text(error,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                GlassButton(onClick={model.recommend(more=s.recommendAppending)}) { Text("重试推荐") }
+                            }
+                            s.recommendMore -> GlassButton(onClick={model.recommend(more=true)}) { Text("更多推荐") }
+                            else -> Row(Modifier.fillMaxWidth().padding(vertical=16.dp),
+                                horizontalArrangement=Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                                verticalAlignment=Alignment.CenterVertically) {
+                                HorizontalDivider(Modifier.width(24.dp))
+                                Text("共 ${videos.size} 部",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                HorizontalDivider(Modifier.width(24.dp))
+                            }
+                        }
+                    }
                 }
+                val showTop by remember { derivedStateOf { grid.firstVisibleItemIndex>3 } }
+                BackToTop(showTop,Modifier.align(Alignment.BottomEnd)) { scope.launch { grid.animateScrollToItem(0);onTop() } }
             }
-
         }
-        items(videos.drop(1),key={it.id},contentType={"recommendation"}) { video ->
-            PosterGridCard(video,model,Modifier.testTag("recommendation:${video.id}"),"recommend") { model.openRecommendation(video) }
-        }
+    }
+}
 
-        if(s.recommendLoading && s.recommendAppending) item(span=StaggeredGridItemSpan.FullLine) { LoadingStatus("正在加载更多…",Modifier.fillMaxWidth()) }
-        s.recommendError?.let { error -> item(span=StaggeredGridItemSpan.FullLine) {
-            Column { Text("推荐加载失败：$error")
-                GlassTextButton(onClick={model.recommend(more=s.recommendAppending)}) { Text("重试推荐") } }
-        } }
-        if(!s.recommendMore && !s.recommendLoading && videos.isNotEmpty()) item(span=StaggeredGridItemSpan.FullLine) { Text("已显示本次推荐",Modifier.fillMaxWidth().padding(12.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-        if(s.recommendMore && !s.recommendLoading && s.recommendError==null) item(span=StaggeredGridItemSpan.FullLine) { GlassButton(shape=MaterialTheme.shapes.medium,onClick={model.recommend(more=true)}) { Text("更多推荐") } }
-    }
-    val showTop by remember { derivedStateOf { grid.firstVisibleItemIndex>3 } }
-    BackToTop(showTop,Modifier.align(Alignment.BottomEnd)) { scope.launch { grid.animateScrollToItem(0);onTop() } }
-    }
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun RecommendationFilters(
+    s: UiState, model: AppModel, sort: DiscoverySort, onSort: (DiscoverySort) -> Unit,
+    compactTools: Boolean, filterPane: Boolean, refresh: () -> Unit, close: () -> Unit
+) {
+    var draftType by rememberSaveable { mutableStateOf(s.recommendType) }
+    var draftTag by rememberSaveable { mutableStateOf(s.recommendTag) }
+    var draftSort by rememberSaveable { mutableStateOf(sort) }
+    Column(Modifier.fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false).testTag("recommendCategorySheet"),contentPadding=PaddingValues(horizontal=PageGutter,vertical=12.dp)) {
+            item { Row(verticalAlignment=Alignment.CenterVertically) {
+                Text("推荐分类",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                if (compactTools) GlassIconButton(onClick={close();refresh()},enabled=!s.recommendLoading) {
+                    Icon(Icons.Default.Refresh,"刷新推荐")
+                }
+                if (!filterPane) PocketClose(close)
+            } }
+            item { Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                listOf("tv" to "剧集","movie" to "电影").forEach { (type,label) -> ContentFilterChip(selected=draftType==type,onClick={if(draftType!=type) { draftType=type;draftTag="热门" }},modifier=Modifier.testTag("recommendType:$type"),label={Text(label)}) }
+            } }
+            item { Text("排序",Modifier.padding(top=8.dp),style=MaterialTheme.typography.titleSmall) }
+            item { FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                DiscoverySort.entries.filter { it!=DiscoverySort.UPDATED }.forEach { option ->
+                    ContentFilterChip(selected=draftSort==option,onClick={draftSort=option},label={Text(option.label)})
+                }
+            } }
+            item { Text("题材",Modifier.padding(top=8.dp),style=MaterialTheme.typography.titleSmall) }
+            item { FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Recommendations.tags(draftType).forEach { tag ->
+                    ContentFilterChip(selected=draftTag==tag,onClick={draftTag=tag},reserveSelectionSpace=true,
+                        modifier=Modifier.testTag("recommendCategory:$tag"),label={Text(tag)})
+                }
+            } }
+        }
+        ContentDivider()
+        Row(Modifier.fillMaxWidth().padding(horizontal=PageGutter,vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
+            GlassTextButton(onClick={draftTag="热门";draftSort=DiscoverySort.DEFAULT}) { Text("重置") }
+            GlassButton(shape=MaterialTheme.shapes.medium,onClick={
+                close()
+                onSort(draftSort)
+                if(draftType!=s.recommendType || draftTag!=s.recommendTag) model.recommend(draftType,draftTag)
+            },modifier=Modifier.weight(1f).testTag("applyRecommendCategory")) { Text("应用") }
+        }
     }
 }
 
@@ -471,7 +506,8 @@ import androidx.compose.ui.text.style.TextOverflow
 @Composable private fun RowScope.DiscoveryTab(label:String,selected:Boolean,modifier:Modifier=Modifier,onClick:()->Unit) {
     Tab(selected=selected,onClick=onClick,modifier=modifier.weight(1f).heightIn(min=IconTarget),
         selectedContentColor=MaterialTheme.colorScheme.primary,unselectedContentColor=MaterialTheme.colorScheme.onSurfaceVariant) {
-        Text(label,style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+        Text(label,style=if (LocalDensity.current.fontScale > 1.3f) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+            maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
 
@@ -488,8 +524,8 @@ import androidx.compose.ui.text.style.TextOverflow
     if(rating!=null) Surface(modifier=modifier.testTag("${prefix}Rating:${video.id}").semantics { contentDescription="${if(prefix=="recommend") "豆瓣" else "来源"}评分 $rating 分" },
         shape=RoundedCornerShape(50),color=Color(0xdd111113),contentColor=Color.White) {
         Row(Modifier.padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            Icon(Icons.Default.Star,null,Modifier.size(12.dp),tint=Color(0xffffc12b))
-            Text(rating,style=MaterialTheme.typography.labelSmall)
+            Icon(Icons.Default.Star,null,Modifier.size(14.dp),tint=Color(0xffffc12b))
+            Text(rating,style=MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -551,8 +587,12 @@ import androidx.compose.ui.text.style.TextOverflow
         }
         Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
             if(showProbe) MediaProbeIndicator(probe)
-            Text(video.title,modifier=Modifier.testTag("${prefix}Title:${video.id}"),style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.onSurface,maxLines=2,overflow=TextOverflow.Ellipsis)
-            val metadata=listOf(video.typeName,video.subtitle).filter { it.isNotBlank() }.joinToString(" · ")
+            Text(video.title,modifier=Modifier.testTag("${prefix}Title:${video.id}"),
+                style=MaterialTheme.typography.titleMedium.copy(lineBreak=LineBreak.Heading),
+                color=MaterialTheme.colorScheme.onSurface,maxLines=2,overflow=TextOverflow.Ellipsis)
+            val metadata = remember(video.typeName, video.subtitle) {
+                listOf(video.typeName, video.subtitle).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+            }
             if(metadata.isNotBlank()) Text(metadata,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
@@ -565,19 +605,7 @@ import androidx.compose.ui.text.style.TextOverflow
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).then(anchor.modifier)) {
             Poster(video,model,Modifier.matchParentSize().testTag("recommendPoster:${video.id}"),
                 shape=RectangleShape,contentScale=ContentScale.Crop,large=true)
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
-                Color.Transparent,Color.Black.copy(alpha=.12f),Color.Black.copy(alpha=.8f)))))
-            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp),
-                verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    RecommendationRating(video)
-                    Text(video.title,Modifier.testTag("recommendTitle:${video.id}"),style=MaterialTheme.typography.headlineLarge,
-                        color=Color.White,maxLines=2,overflow=TextOverflow.Ellipsis)
-                }
-                Surface(shape=androidx.compose.foundation.shape.CircleShape,color=Color.Black.copy(alpha=.68f),contentColor=Color.White) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,"查看简介",Modifier.size(48.dp).padding(12.dp))
-                }
-            }
+            CoverCaption(video, Modifier.matchParentSize(), featured = true)
         }
     }
 }

@@ -3,8 +3,7 @@ package org.streampocket
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
@@ -12,7 +11,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -146,13 +144,9 @@ private fun detailCoverHeight(height: androidx.compose.ui.unit.Dp) = minOf(heigh
 }
 
 @Composable internal fun TitleCover(video:Video,model:AppModel,height:androidx.compose.ui.unit.Dp,back:()->Unit,label:String="返回") {
-    Box(Modifier.posterDestination()) {
+    Box(Modifier.posterDestination().clipToBounds()) {
         Poster(video,model,Modifier.fillMaxWidth().height(height),contentScale=ContentScale.Crop,large=true)
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color.Transparent,Color.Black.copy(alpha=.82f)))))
-        Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
-            RecommendationRating(video)
-            Text(video.title,style=MaterialTheme.typography.headlineLarge,color=Color.White,maxLines=2,overflow=TextOverflow.Ellipsis)
-        }
+        CoverCaption(video, Modifier.matchParentSize())
         val close=LocalPosterClose.current
         if(close!=null) GlassIconButton(onClick=close,modifier=Modifier.align(Alignment.TopEnd).padding(8.dp),
             colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=Color.Black.copy(alpha=.52f),contentColor=Color.White)) {

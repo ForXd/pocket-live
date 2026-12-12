@@ -271,7 +271,7 @@ class MainActivity : ComponentActivity() {
     }
     val showingRecommendations = showingDiscovery && !inLive && !inCatalog
     val awaitingRecommendations = showingRecommendations && !s.loadFailed && s.recommendPage == 0 && s.recommendError == null
-    ColdLaunch(loading = s.loading || awaitingRecommendations, enabled = coldStart,
+    ColdLaunch(loading = s.loading, enabled = coldStart, waitingForFeed = awaitingRecommendations,
         waitForPosters = showingRecommendations && s.recommendations.isNotEmpty()) {
     // Read navigation state in this composition so the route host observes the visible page.
     val discoveryRoute = when {

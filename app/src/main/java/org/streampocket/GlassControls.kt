@@ -105,19 +105,28 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit
 ) {
-    BoxWithConstraints(modifier) {
-        val cellWidth = maxWidth / count
+    Box(modifier) {
         val target = selectedIndex.toFloat()
         val enabled = android.animation.ValueAnimator.areAnimatorsEnabled()
-        val head = if (enabled) animateFloatAsState(target, spring(stiffness=820f), label="dockLeadingEdge").value else target
-        val tail = if (enabled) animateFloatAsState(target, spring(stiffness=450f), label="dockTrailingEdge").value else target
-        // Bound the stretch even when a tap skips several tabs. Both springs accept a new target in flight.
-        val lag = (cellWidth * (head-tail)).coerceIn((-8).dp,8.dp)
-        val start = cellWidth * (head + .5f) - IconFace/2 - maxOf(0.dp,lag)
-        Box(Modifier.align(androidx.compose.ui.Alignment.TopStart)
-            .offset(x=start,y=2.dp)
-            .size(IconFace + kotlin.math.abs(lag.value).dp, IconFace).testTag("dockSelection")
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .08f), CircleShape))
+        val head = if (enabled) animateFloatAsState(target, spring(stiffness=820f), label="dockLeadingEdge") else null
+        val tail = if (enabled) animateFloatAsState(target, spring(stiffness=450f), label="dockTrailingEdge") else null
+        // The row sizes the dock. Only the highlight's layout observes the two springs.
+        androidx.compose.ui.layout.Layout(modifier = Modifier.matchParentSize(), content = {
+            Spacer(Modifier.testTag("dockSelection")
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .08f), CircleShape))
+        }) { children, constraints ->
+            val cellWidth = constraints.maxWidth.toDp() / count
+            val leading = head?.value ?: target
+            val trailing = tail?.value ?: target
+            val lag = (cellWidth * (leading - trailing)).coerceIn((-8).dp, 8.dp)
+            val start = cellWidth * (leading + .5f) - IconFace / 2 - maxOf(0.dp, lag)
+            val width = (IconFace + kotlin.math.abs(lag.value).dp).roundToPx()
+            val indicator = children.single().measure(androidx.compose.ui.unit.Constraints.fixed(
+                width.coerceAtMost(constraints.maxWidth), IconFace.roundToPx().coerceAtMost(constraints.maxHeight)))
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                indicator.placeRelative(start.roundToPx(), 2.dp.roundToPx())
+            }
+        }
         Row(Modifier.fillMaxWidth().selectableGroup(), content = content)
     }
 }

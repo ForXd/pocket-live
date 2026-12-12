@@ -46,6 +46,19 @@ class PosterStore(private val directory: File) {
     private val imageName = Regex("[a-f0-9]{64}\\.img")
     private val slots=Semaphore(2)
     private val epoch=java.util.concurrent.atomic.AtomicLong()
+    private data class PosterRequest(val key: String, val network: Network, val epoch: Long) {
+        fun memoryKey(large: Boolean) = if (large) "$key:hero" else key
+    }
+    private inner class Loading(url: String, request: PosterRequest) {
+        var readers = 0
+        val sizes = mutableSetOf<Boolean>()
+        val task = workers.async(start = CoroutineStart.LAZY) {
+            slots.withPermit { loadBitmaps(url, request, this@Loading) }
+        }
+    }
+    // Each task belongs to its readers collectively, not to the first card on screen.
+    private val workers = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val loading = mutableMapOf<PosterRequest, Loading>()
     private val memory=object:LruCache<String,Bitmap>(StorageBudget.POSTER_MEMORY) {
         override fun sizeOf(key:String,value:Bitmap)=value.allocationByteCount
     }
@@ -110,26 +123,75 @@ class PosterStore(private val directory: File) {
         memory.get(if(large) "$key:hero" else key)
     }
 
-    suspend fun load(url:String?,network:Network,large:Boolean=false):Bitmap? {
-        val valid=validUrl(url) ?: return null
-        val key=hash(valid);val memoryKey=if(large) "$key:hero" else key;val owner=epoch.get()
-        val pixels=if(large) PosterLimits.HERO_PIXELS else PosterLimits.DECODE_PIXELS
-        return slots.withPermit { withContext(Dispatchers.IO) {
-            memory.get(memoryKey)?.let { return@withContext it }
-            try {
-                val cached=read(key)
-                val bytes=cached ?: download(valid,network).also { ensureActive() }
-                ensureActive()
-                val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
-                BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
-                val sample=PosterLimits.sample(bounds.outWidth,bounds.outHeight,pixels) ?: return@withContext null
-                val bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.size,BitmapFactory.Options().apply { inSampleSize=sample;inPreferredConfig=Bitmap.Config.ARGB_8888 }) ?: return@withContext null
-                ensureActive()
-                if(bitmap.width.toLong()*bitmap.height>pixels) return@withContext null
-                if(owner==epoch.get()) { memory.put(memoryKey,bitmap);if(cached==null) save(key,bytes,owner) }
-                bitmap
-            } catch(e:CancellationException) { throw e } catch(_:Exception) { null }
-        } }
+    suspend fun load(url: String?, network: Network, large: Boolean = false): Bitmap? {
+        currentCoroutineContext().ensureActive()
+        val valid = validUrl(url) ?: return null
+        val request = PosterRequest(hash(valid), network, epoch.get())
+        val pending = synchronized(loading) {
+            memory.get(request.memoryKey(large))?.let { return it }
+            loading.getOrPut(request) { Loading(valid, request) }.also {
+                it.sizes.add(large)
+                it.readers++
+            }
+        }
+        return try {
+            pending.task.await()[large]
+        } finally {
+            val last = synchronized(loading) {
+                val last = --pending.readers == 0
+                if (last || pending.task.isCompleted) loading.remove(request, pending)
+                last
+            }
+            if (last) pending.task.cancel()
+        }
+    }
+
+    private fun decode(bytes: ByteArray, bounds: BitmapFactory.Options, large: Boolean): Bitmap? {
+        val pixels = if (large) PosterLimits.HERO_PIXELS else PosterLimits.DECODE_PIXELS
+        val sample = PosterLimits.sample(bounds.outWidth, bounds.outHeight, pixels) ?: return null
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            ?.takeIf { it.width.toLong() * it.height <= pixels }
+    }
+
+    private suspend fun loadBitmaps(url: String, request: PosterRequest, pending: Loading): Map<Boolean, Bitmap?> {
+        val results = mutableMapOf<Boolean, Bitmap?>()
+        try {
+            val cached = read(request.key)
+            val bytes = cached ?: download(url, request.network)
+            currentCoroutineContext().ensureActive()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var saveNeeded = cached == null
+            // Keep the bytes inside one permit. A second size can join even during decode
+            // or a failed disk write. Close registration atomically with the final size check.
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val large = synchronized(loading) {
+                    val next = pending.sizes.firstOrNull { it !in results }
+                    if (next == null) loading.remove(request, pending)
+                    next
+                } ?: break
+                val bitmap = decode(bytes, bounds, large)
+                results[large] = bitmap
+                currentCoroutineContext().ensureActive()
+                if (bitmap == null) continue
+                synchronized(this) {
+                    if (request.epoch == epoch.get()) memory.put(request.memoryKey(large), bitmap)
+                }
+                if (saveNeeded) {
+                    saveNeeded = false
+                    try {
+                        save(request.key, bytes, request.epoch)
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { /* A missing cache directory can also make StatFs fail. */ }
+                }
+            }
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { return results }
+        return results
     }
     private suspend fun download(url:String,network:Network):ByteArray=suspendCancellableCoroutine { continuation ->
         val call=network.client.newCall(Request.Builder().url(url).header("Accept","image/*").build())
@@ -142,17 +204,11 @@ class PosterStore(private val directory: File) {
                         if(!r.isSuccessful) throw IOException("Image unavailable")
                         val body=r.body ?: throw IOException("Empty image")
                         if(body.contentLength()>PosterLimits.DOWNLOAD) throw IOException("Image too large")
-                        val out=java.io.ByteArrayOutputStream()
-                        body.byteStream().use { input ->
-                            val block = ByteArray(8192)
-                            while (true) {
-                                val n = input.read(block)
-                                if (n < 0) break
-                                if (out.size() + n > PosterLimits.DOWNLOAD) throw IOException("Image too large")
-                                out.write(block, 0, n)
-                            }
-                        }
-                        out.toByteArray()
+                        // Check the decoded length even for chunked or gzipped responses. Keep
+                        // the data in Okio's segments until we know the exact allocation size.
+                        val source = body.source()
+                        if (source.request(PosterLimits.DOWNLOAD + 1L)) throw IOException("Image too large")
+                        source.buffer.readByteArray()
                     }
                     if(continuation.isActive) continuation.resume(bytes)
                 } catch(e:Exception) { if(continuation.isActive) continuation.resumeWithException(e) }

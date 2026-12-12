@@ -1,10 +1,11 @@
 package org.streampocket
 
 internal class SearchPresentation(val rows:List<Video>,query:String,showOthers:Boolean) {
-    private val matches=rows.filter { SearchRules.relevance(it,query)>0 }
+    private val matches = SearchRules.Query(query).let { matcher -> rows.filter { matcher.relevance(it) > 0 } }
     val matchCount=matches.size
     private val candidates=if(showOthers) rows else matches
-    val groups=VideoGroups.searchGroups(candidates)
+    private val index = VideoGroups.SearchIndex(candidates)
+    val groups = index.groups()
     private val genresByMetadata = buildMap<Pair<String, String>, Set<Genre>> {
         for (video in candidates) getOrPut(video.genreText to video.typeName) { Genres.of(video) }
     }
@@ -18,5 +19,5 @@ internal class SearchPresentation(val rows:List<Video>,query:String,showOthers:B
         }
     }
     fun groupsFor(category:Genre)=if(category==Genre.ALL) groups
-        else VideoGroups.searchGroups(candidates.filter { category in genresOf(it) })
+        else index.groups { category in genresOf(it) }
 }

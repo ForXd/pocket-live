@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
-import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Paint
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -21,11 +21,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.exp
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private const val Turn = 6.2831855f
@@ -61,68 +59,9 @@ internal fun waveFrontY(x: Float, reveal: Float, phase: Float = 0f): Float {
     return crestHeight(x, drift, tide) + frontOffset(reveal)
 }
 
-// Sample a smooth Gaussian from a small table when laying out the optical material once.
-private val bellTable = FloatArray(1025) { i -> exp(-.5 * i * i / (256.0 * 256.0)).toFloat() }
-private fun bell(distance: Float, spread: Float): Float {
-    val t = abs(distance) / spread * 256f
-    if (t >= 1024f) return 0f
-    val i = t.toInt()
-    return bellTable[i] + (bellTable[i + 1] - bellTable[i]) * (t - i)
-}
-
 private fun smoothStep(value: Float): Float {
     val t = value.coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
-}
-
-/** Two overlapping faces of the same fold. Only the near shoulder catches a silver reflection. */
-private fun opticalMaterial(): Bitmap {
-    val width = 320
-    val height = 480
-    val argb = IntArray(width * height)
-    for (i in 0 until width) {
-        val x = i.toFloat() / (width - 1)
-        val blend = smoothStep(x)
-        val farEdge = -.32f + .51f * x - .028f * sin(5f * x)
-        val farLight = .35f + .63f * bell(x - .32f, .38f)
-        val farGlint = bell(x - .22f, .20f)
-        val nearWidth = .075f + .16f * smoothStep((x - .16f) / .75f)
-        val nearOffset = .038f + .068f * smoothStep((x - .21f) / .72f)
-        val nearEdge = .005f * sin(8f * x)
-        val nearLight = .73f + .27f * bell(x - .65f, .4f)
-        val shoulder = bell(x - .69f, .28f)
-        val glint = bell(x - .66f, .12f)
-        val glintWidth = .008f + .014f * (1f - bell(x - .66f, .18f))
-        val blueShadow = bell(x - .84f, .31f)
-
-        for (j in 0 until height) {
-            val d = MaterialTop + MaterialSpan * j / (height - 1)
-            val far = d - farEdge
-            val near = d + nearEdge
-            val backFace = farLight * smoothStep((far + .035f) / (.045f + .040f * x)) *
-                bell(far - .025f, .16f + .032f * x)
-            val backReflection = farGlint * smoothStep((far + .012f) / .023f) * bell(far, .038f)
-            val frontFace = nearLight * smoothStep((near + .011f + .014f * (1f - x)) / (.038f + .018f * x)) *
-                bell(near + nearOffset, nearWidth)
-            val grazingLight = shoulder * bell(near + .020f, .050f + .075f * blend)
-            val silver = glint * bell(near - .006f, glintWidth)
-            val shadow = blueShadow * bell(d - .25f, .24f)
-
-            val r = 7f + backFace * (68f - 47f * blend) + frontFace * (92f - 19f * blend) +
-                grazingLight * (48f + 19f * blend) + 54f * silver + 28f * backReflection + 9f * shadow
-            val g = 11f + backFace * (59f + 13f * blend) + frontFace * (86f + 41f * blend) +
-                grazingLight * (46f + 39f * blend) + 64f * silver + 25f * backReflection + 23f * shadow
-            val b = 23f + backFace * (96f - 3f * blend) + frontFace * (141f + 7f * blend) +
-                grazingLight * (67f + 21f * blend) + 61f * silver + 36f * backReflection + 38f * shadow
-            val grain = (((i * 97 + j * 61 + i * j * 17) and 15) - 7.5f) * .11f
-            argb[j * width + i] = android.graphics.Color.rgb(
-                (r + grain).roundToInt().coerceIn(0, 255),
-                (g + grain).roundToInt().coerceIn(0, 255),
-                (b + grain).roundToInt().coerceIn(0, 255),
-            )
-        }
-    }
-    return Bitmap.createBitmap(argb, width, height, Bitmap.Config.ARGB_8888)
 }
 
 @Composable
@@ -135,7 +74,11 @@ internal fun LaunchWave(motion: Boolean, reveal: () -> Float) {
             label = "wavePhase",
         )
     } else null
-    val material = remember { opticalMaterial().apply { prepareToDraw() } }
+    // The mesh moves, but its texture is fixed. See scripts/generate-launch-wave.kts.
+    val resources = LocalContext.current.resources
+    val material = remember(resources) {
+        BitmapFactory.decodeResource(resources, R.drawable.launch_wave).apply { prepareToDraw() }
+    }
     Spacer(Modifier.fillMaxSize().drawWithCache {
         val width = size.width
         val height = size.height

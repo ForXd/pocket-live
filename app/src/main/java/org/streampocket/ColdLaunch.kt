@@ -19,6 +19,10 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import kotlinx.coroutines.delay
+
+// A slow feed or image host must not keep local history, subscriptions or search out of reach.
+private const val NETWORK_GRACE_MS = 1_600L
 
 // Only posters inside the first measured recommendation viewport participate in the handoff.
 internal class FirstViewportPosters {
@@ -35,13 +39,28 @@ private val launchNavigationKeys = setOf(
 )
 
 /** The destination receives input as soon as it is ready, including during the wave reveal. */
-@Composable internal fun ColdLaunch(loading: Boolean, enabled: Boolean = true, waitForPosters: Boolean = false, content: @Composable () -> Unit) {
+@Composable internal fun ColdLaunch(
+    loading: Boolean,
+    enabled: Boolean = true,
+    waitingForFeed: Boolean = false,
+    waitForPosters: Boolean = false,
+    content: @Composable () -> Unit
+) {
     val motion = ValueAnimator.areAnimatorsEnabled()
     // Once the first destination is available, retries and navigation belong to that page.
     var handedOff by rememberSaveable { mutableStateOf(!enabled) }
     val posters = remember { FirstViewportPosters() }
-    val preparingPosters = !handedOff && !loading && waitForPosters && !posters.ready
-    val ready = handedOff || (!loading && !preparingPosters)
+    var graceExpired by remember { mutableStateOf(false) }
+    if (!handedOff && !loading) {
+        // One deadline across both phases. Composing the first grid must not reset it.
+        LaunchedEffect(Unit) {
+            delay(NETWORK_GRACE_MS)
+            graceExpired = true
+        }
+    }
+    val canShowPage = !loading && (graceExpired || !waitingForFeed)
+    val preparingPosters = !handedOff && canShowPage && !graceExpired && waitForPosters && !posters.ready
+    val ready = handedOff || (canShowPage && !preparingPosters)
     var finished by remember { mutableStateOf(handedOff) }
     var reveal by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(ready, motion) {
@@ -66,7 +85,7 @@ private val launchNavigationKeys = setOf(
         }
     }
     Box(Modifier.fillMaxSize()) {
-        if (handedOff || !loading) {
+        if (handedOff || canShowPage) {
             // Lay out the real grid beneath the wave so its own image requests supply the first frame.
             CompositionLocalProvider(LocalFirstViewportPosters provides posters.takeIf { preparingPosters }) {
                 val inputGuard = if (preparingPosters) Modifier

@@ -55,7 +55,7 @@ class UiLayoutDeviceTest {
             else if(request.path=="/poster.png") MockResponse().setHeader("Content-Type","image/jpeg").setBody(okio.Buffer().write(InstrumentationRegistry.getInstrumentation().context.assets.open("editorial-poster.jpg").use { it.readBytes() }))
             else if(request.requestUrl?.encodedPath?.endsWith(".mp4")==true) MockResponse().setHeader("Content-Type","video/mp4").setBody(okio.Buffer().write(media))
             else if(request.path!!.startsWith("/synopsis")) MockResponse().setBody("<span property=\"v:summary\">一次穿越群星的旅程。每个故事，都值得被认真观看。</span>")
-            else if(review && request.path!!.startsWith("/recommend")) MockResponse().setBody("""{"subjects":[{"id":"1","title":"星河漫游","rate":"8.5","cover":"$base/poster.png"},{"id":"2","title":"山海之间","rate":"8.2","cover":"$base/forest.jpg","episodes_info":"更新至第 6 集"},{"id":"3","title":"夜航","cover":"$base/sea.jpg","episodes_info":"悬疑 · 电影"}]}""")
+            else if(review && request.path!!.startsWith("/recommend")) MockResponse().setBody("""{"subjects":[{"id":"1","title":"星河漫游","card_subtitle":"2026 / 中国大陆 / 科幻 冒险 / 导演","rate":"8.5","cover":"$base/poster.png"},{"id":"2","title":"山海之间","rate":"8.2","cover":"$base/forest.jpg","episodes_info":"更新至第 6 集"},{"id":"3","title":"夜航","cover":"$base/sea.jpg","episodes_info":"悬疑 · 电影"}]}""")
             else if(request.path!!.startsWith("/recommend")) MockResponse().setBody("""{"subjects":[{"id":"1","title":"星河漫游","rate":"8.5","cover":"$base/poster.png"},{"id":"2","title":"山海之间","rate":"8.2","cover":"$base/forest.jpg"},{"id":"3","title":"一段跨越山河与四季的漫长旅程：我们的故事还没有结束","rate":"","cover":"$base/sea.jpg"},{"id":"4","title":"雨","rate":"9.1","episodes_info":"更新至第十二集 · 特别篇与幕后故事持续更新","cover":"$base/poster.png"},{"id":"5","title":"风","rate":"","cover":"$base/sea.jpg"}]}""")
             else if(request.requestUrl!!.queryParameter("ids")!=null) MockResponse().setBody("""{"list":[{"vod_content":"一次穿越群星的旅程。每个故事，都值得被认真观看。","vod_play_from":"高清线路","vod_play_url":"第1集${'$'}$base/video.mp4#第2集${'$'}$base/video2.mp4#第3集${'$'}$base/video3.mp4#第4集${'$'}$base/video4.mp4#第5集${'$'}$base/video5.mp4#第6集${'$'}$base/video6.mp4"}]}""")
             else if(review && request.requestUrl?.queryParameter("wd")==null) MockResponse().setBody("""{"list":[{"vod_id":"2","vod_name":"山海之间","type_name":"剧情","vod_pic":"$base/forest.jpg"},{"vod_id":"3","vod_name":"夜航","type_name":"悬疑","vod_pic":"$base/sea.jpg"}]}""")
@@ -163,6 +163,8 @@ class UiLayoutDeviceTest {
                 assertEquals("Title left inset",20f,(title.left-hero.left).value,1f)
                 assertEquals("Title bottom inset",20f,(hero.bottom-title.bottom).value,1f)
                 assertEquals("Rating is aligned above the title",title.left.value,badge.left.value,1f)
+                val facts=ui.onNodeWithTag("coverFacts", useUnmergedTree=true).assertTextContains("2026", substring=true).getUnclippedBoundsInRoot()
+                assertTrue("Caption does not overlap rating or title",facts.left>=badge.right+7.dp && facts.bottom<=title.top)
                 assertTrue("Rating and details affordance stay over artwork",badge.bottom<=title.top && arrow.left>=title.right && arrow.bottom<=hero.bottom)
                 ui.onNodeWithText("为你推荐").assertDoesNotExist()
                 val firstPoster=ui.onNodeWithTag("recommendation:2").getUnclippedBoundsInRoot()
@@ -175,13 +177,29 @@ class UiLayoutDeviceTest {
                     assertTrue("$label: ${layout.size}, ${layout.lineCount} lines, ellipsized=${layout.isLineEllipsized(0)}", layout.lineCount==1 && !layout.isLineEllipsized(0))
                 }
                 val searchTarget=ui.onNodeWithTag("openSearch").assertWidthIsEqualTo(48.dp).getUnclippedBoundsInRoot()
-                val filterTarget=ui.onNodeWithTag("recommendCategoryPicker").assertWidthIsAtLeast(48.dp).getUnclippedBoundsInRoot()
-                assertTrue("Home actions have separate hit areas",filterTarget.right<=searchTarget.left)
-                assertEquals("Home actions share a row",filterTarget.top.value,searchTarget.top.value,1f)
-                ui.onNodeWithText("口袋片源").assertDoesNotExist()
-                noHomeBack()
-                if(InstrumentationRegistry.getArguments().getString("homeOnly")=="true") return
-                ui.onNodeWithTag("recommendCategoryPicker").performClick(); capture("sheet-recommend"); back()
+                val hasPane=ui.onAllNodesWithTag("recommendFilterPane").fetchSemanticsNodes().isNotEmpty()
+                if (hasPane) {
+                    val pane=ui.onNodeWithTag("recommendFilterPane").getUnclippedBoundsInRoot()
+                    assertTrue("Separate pane and poster lanes", pane.right+12.dp<=hero.left)
+                    assertEquals(hero.left.value,firstPoster.left.value,1f)
+                    assertEquals(hero.right.value,ui.onNodeWithTag("recommendation:3").getUnclippedBoundsInRoot().right.value,1f)
+                    ui.onNodeWithTag("recommendType:movie").performClick()
+                    ui.onNodeWithTag("recommendCategorySheet").performScrollToNode(hasTestTag("recommendCategory:经典"))
+                    ui.onNodeWithTag("recommendCategory:经典").performClick()
+                    assertEquals("tv",model.state.value.recommendType)
+                    ui.onNodeWithTag("applyRecommendCategory").performClick()
+                    ui.waitUntil(10000) { !model.state.value.recommendLoading && model.state.value.recommendTag=="经典" }
+                    ui.onNodeWithTag("recommendCategory:经典").assertIsSelected()
+                    if(InstrumentationRegistry.getArguments().getString("homeOnly")=="true") return
+                } else {
+                    val filterTarget=ui.onNodeWithTag("recommendCategoryPicker").assertWidthIsAtLeast(48.dp).getUnclippedBoundsInRoot()
+                    assertTrue("Home actions have separate hit areas",filterTarget.right<=searchTarget.left)
+                    assertEquals("Home actions share a row",filterTarget.top.value,searchTarget.top.value,1f)
+                    ui.onNodeWithText("口袋片源").assertDoesNotExist()
+                    noHomeBack()
+                    if(InstrumentationRegistry.getArguments().getString("homeOnly")=="true") return
+                    ui.onNodeWithTag("recommendCategoryPicker").performClick(); capture("sheet-recommend"); back()
+                }
                 ui.onNodeWithText("分类").performClick()
                 ui.waitUntil(10000) { model.state.value.catalogVideos.size==2 }
                 noHomeBack()

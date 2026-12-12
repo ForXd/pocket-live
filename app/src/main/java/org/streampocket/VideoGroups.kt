@@ -24,8 +24,7 @@ object VideoGroups {
     }
     fun identity(video:Video):Identity {
         val title=normalized(video.title).trim()
-        val matches=seasonPattern.findAll(title).toList()
-        val match=matches.singleOrNull()
+        val match=seasonPattern.findAll(title).singleOrNull()
         val season=match?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.let(::number)
         val base=if(season!=null) title.removeRange(match!!.range).trim() else title
         val year=yearPattern.find(video.subtitle.trim())?.value.orEmpty()
@@ -49,44 +48,72 @@ object VideoGroups {
     }
     fun group(videos:List<Video>):List<List<Video>> = videos.distinctBy { it.probeKey() }.groupBy(::familyKey).values.toList()
     fun seasons(videos:List<Video>):List<List<Video>> = videos.groupBy(::workKey).values.sortedWith(compareBy({ identity(it.first()).season ?: 0 },{ identity(it.first()).year }))
-    /** Missing provider metadata joins only one unambiguous, more complete work.
-     * Known remakes, editions and seasons never collapse into one playback choice. */
-    fun searchSeasons(videos:List<Video>):List<List<Video>> {
-        val identities=java.util.IdentityHashMap<Video,Identity>()
-        fun id(video:Video)=identities.getOrPut(video) { identity(video) }
-        val strict=videos.distinctBy { it.probeKey() }.groupBy {
-            if(it.source.kind==SourceKind.LIVE || it.title.isBlank()) workKey(it) else id(it).work
+    /** Parse each result once. Genre filters must still resolve aliases against the visible
+     * rows because a previously ambiguous remake can become unique after filtering. */
+    internal class SearchIndex(videos: List<Video>) {
+        private class Row(val video: Video) {
+            val probe = video.probeKey()
+            val id = identity(video)
+            val isolated = video.source.kind == SourceKind.LIVE || video.title.isBlank()
+            val work = if (isolated) workKey(video) else id.work
+            val family = if (isolated) work else id.family
         }
-        // Index each richer work under the incomplete identities it could resolve.
-        // An empty target records ambiguity, so conflicting remakes never merge.
-        val compatible=HashMap<Identity,String>()
-        fun offer(partial:Identity,key:String) {
-            compatible[partial]=if(partial in compatible) "" else key
+
+        private val rows = videos.map(::Row)
+
+        fun groups(include: ((Video) -> Boolean)? = null): List<List<Video>> {
+            val visible = if (include == null) rows else rows.filter { include(it.video) }
+            val order = HashMap<String, Int>(visible.size)
+            visible.forEachIndexed { index, row -> order[row.probe] = index }
+            // Each family owns a unique earliest result. Place it once, avoiding repeated
+            // scans of every source in a comparison sort.
+            val ranked = arrayOfNulls<List<Video>>(visible.size)
+            for (family in resolve(visible).groupBy { it.first().family }.values) {
+                val first = family.minOf { season -> season.minOf { order.getValue(it.probe) } }
+                ranked[first] = buildList { family.forEach { season -> season.mapTo(this) { it.video } } }
+            }
+            return ranked.filterNotNull()
         }
-        for((key,rows) in strict) {
-            val video=rows.first()
-            if(video.source.kind!=SourceKind.VOD || video.title.isBlank()) continue
-            val full=id(video)
-            if(full.year.isNotEmpty()) offer(full.copy(year=""),key)
-            if(full.kind!=MediaCategory.OTHER) offer(full.copy(kind=MediaCategory.OTHER),key)
-            if(full.year.isNotEmpty() && full.kind!=MediaCategory.OTHER)
-                offer(full.copy(year="",kind=MediaCategory.OTHER),key)
+
+        fun seasons() = resolve(rows).map { season -> season.map { it.video } }
+
+        private fun resolve(visible: List<Row>): List<List<Row>> {
+            val strict = visible.distinctBy { it.probe }.groupBy { it.work }
+            // An empty target records ambiguity, so conflicting remakes never merge.
+            val compatible = HashMap<Identity, String>()
+            fun offer(partial: Identity, key: String) {
+                compatible[partial] = if (partial in compatible) "" else key
+            }
+            for ((key, sources) in strict) {
+                val row = sources.first()
+                if (row.isolated) continue
+                val full = row.id
+                if (full.year.isNotEmpty()) offer(full.copy(year = ""), key)
+                if (full.kind != MediaCategory.OTHER) offer(full.copy(kind = MediaCategory.OTHER), key)
+                if (full.year.isNotEmpty() && full.kind != MediaCategory.OTHER)
+                    offer(full.copy(year = "", kind = MediaCategory.OTHER), key)
+            }
+            val target = strict.mapNotNull { (key, sources) ->
+                val row = sources.first()
+                val match = compatible[row.id]
+                if (!row.isolated && !match.isNullOrEmpty()) key to match else null
+            }.toMap()
+            val seasonOrder = compareBy<List<Row>>({ it.first().id.season ?: 0 }, { it.first().id.year })
+            if (target.isEmpty()) return strict.values.sortedWith(seasonOrder)
+            fun resolved(key: String): String {
+                var next = key
+                repeat(3) { next = target[next] ?: return next }
+                return next
+            }
+            return strict.entries.groupBy { resolved(it.key) }.map { (key, entries) ->
+                if (entries.size == 1) strict.getValue(key)
+                else strict.getValue(key) + entries.filter { it.key != key }.flatMap { it.value }
+            }.sortedWith(seasonOrder)
         }
-        val target=strict.mapNotNull { (key,rows) ->
-            val video=rows.first()
-            val match=compatible[id(video)]
-            if(video.source.kind==SourceKind.VOD && video.title.isNotBlank() && !match.isNullOrEmpty()) key to match else null
-        }.toMap()
-        fun resolved(key:String):String { var next=key;repeat(3) { next=target[next] ?: return next };return next }
-        return strict.entries.groupBy { resolved(it.key) }.map { (key,entries) ->
-            strict.getValue(key)+entries.filter { it.key!=key }.flatMap { it.value }
-        }.sortedWith(compareBy({ id(it.first()).season ?: 0 },{ id(it.first()).year }))
     }
-    fun searchGroups(videos:List<Video>):List<List<Video>> {
-        val order=videos.mapIndexed { index,video -> video.probeKey() to index }.toMap()
-        return searchSeasons(videos).groupBy { familyKey(it.first()) }.values.map { it.flatten() }
-            .sortedBy { group -> group.minOf { order[it.probeKey()] ?: Int.MAX_VALUE } }
-    }
+
+    fun searchSeasons(videos: List<Video>) = SearchIndex(videos).seasons()
+    fun searchGroups(videos: List<Video>) = SearchIndex(videos).groups()
     fun searchSources(work:String?,videos:List<Video>):List<Video> = if(work==null) emptyList() else
         searchSeasons(videos).firstOrNull { options -> options.any { workKey(it)==work } }.orEmpty()
     fun options(current:Video,videos:List<Video>)=(listOf(current)+videos).distinctBy { it.probeKey() }.filter { familyKey(it)==familyKey(current) }

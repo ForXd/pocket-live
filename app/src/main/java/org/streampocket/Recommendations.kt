@@ -60,11 +60,23 @@ object Recommendations {
             val pic = item.get("pic")?.obj()
             val poster = validUrl(pic?.scalar("large").orEmpty()) ?: validUrl(pic?.scalar("normal").orEmpty())
                 ?: validUrl(item.scalar("cover"))
-            val subtitle = item.scalar("episodes_info").take(80)
+            val subtitle = item.scalar("episodes_info").trim().take(80).ifEmpty {
+                shortCaption(item.scalar("card_subtitle"))
+            }
             Video(source, id, title, subtitle, poster=poster, rating=rating)
         }.distinctBy { it.id }
         if (raw.size() > 0 && videos.isEmpty()) throw UserError("推荐数据格式错误")
         val total = root.scalar("total").toIntOrNull()
         return RecommendationPage(videos, raw.size() >= PAGE_SIZE && page < MAX_PAGES && (total == null || page * PAGE_SIZE < total))
+    }
+
+    // A chart caption usually contains year / region / genres / director / cast.
+    // Keep only the short, supplied facts that fit a poster card.
+    private fun shortCaption(caption: String): String {
+        val fields = caption.take(200).split('/', limit = 4)
+        val year = fields.first().trim()
+        if (year.length != 4 || year.toIntOrNull() !in 1800..2999) return ""
+        val genres = fields.getOrNull(2)?.trim().orEmpty()
+        return if (genres.isEmpty() || genres.length > 24) year else "$year · $genres"
     }
 }

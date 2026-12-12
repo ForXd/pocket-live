@@ -15,8 +15,10 @@ internal fun Saved.enabledSources(kind: SourceKind? = null): List<Source> =
 internal class SearchRepository(private val network: Network) {
     suspend fun search(source: Source, query: String): List<Video> = withContext(Dispatchers.Default) {
         when (source.kind) {
-            SourceKind.LIVE -> CmsParser.playlist(network.text(source.url), source)
-                .filter { SearchRules.relevance(it, query) > 0 }
+            SourceKind.LIVE -> {
+                val matcher = SearchRules.Query(query)
+                CmsParser.playlist(network.text(source.url), source).filter { matcher.relevance(it) > 0 }
+            }
             SourceKind.VOD -> CmsParser.search(
                 network.text(network.api(source, "wd", query), cacheSearch = true), source
             )
@@ -47,7 +49,8 @@ internal class SearchResultMerger {
 }
 
 /** Serial, query-local merge. Existing rows precede new ones on equal scores. */
-internal class QueryRanking(private val query:String) {
+internal class QueryRanking(query:String) {
+    private val matcher = SearchRules.Query(query)
     private val scores=java.util.IdentityHashMap<Video,Int>()
     private var previousOrder:SearchOrder?=null
     private var previous:List<Video>?=null
@@ -55,7 +58,7 @@ internal class QueryRanking(private val query:String) {
     fun merge(rows:List<Video>, current:List<Video>, order:SearchOrder, pinned:Boolean):List<Video> {
         val quality=compareByDescending<Video> { it.quality.pixels }.thenByDescending { it.quality.evidence.ordinal }
         val comparator=if(order==SearchOrder.QUALITY) quality else
-            compareByDescending<Video> { video -> scores.getOrPut(video) { SearchRules.relevance(video,query) } }.then(quality)
+            compareByDescending<Video> { video -> scores.getOrPut(video) { matcher.relevance(video) } }.then(quality)
         val result=when {
             pinned -> rows.take(QualityRules.RESULT_LIMIT)
             previous !== current || previousOrder!=order -> rows.sortedWith(comparator).take(QualityRules.RESULT_LIMIT)

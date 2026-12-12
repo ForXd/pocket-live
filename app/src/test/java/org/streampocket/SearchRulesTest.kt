@@ -24,6 +24,14 @@ class SearchRulesTest {
         assertEquals(0, SearchRules.relevance(video("星河"), "!!!"))
     }
 
+    @Test fun multiTermQueryScoresEachRowIndependentlyAcrossBatches() {
+        val matcher = SearchRules.Query("  ＡＢＣ  !!!  星河  ")
+        val items = listOf(video("abc星河"), video("星河：ABC"), video("ABC"),
+            video("电影").copy(alias = "ABC 星河"), video("ABC 星河 续集"))
+        assertEquals(listOf(4, 1, 0, 1, 3), items.map(matcher::relevance))
+        assertEquals(0, SearchRules.Query("!!!").relevance(items.first()))
+    }
+
     @Test fun metadataKeepsEpisodeInformationWithoutDuplicatingQuality() {
         val item=video("星河", "科幻片").copy(subtitle="2026 · 1080p", quality=QualityRules.sourceLabel("1080p"))
         assertEquals("科幻片 · 2026", SearchRules.metadata(item))

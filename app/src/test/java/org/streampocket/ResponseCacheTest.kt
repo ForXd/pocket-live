@@ -6,9 +6,82 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ResponseCacheTest {
+    private class CountingDirectory(dir: File) : File(dir.path) {
+        var scans = 0
+        override fun listFiles(): Array<File>? {
+            scans++
+            return super.listFiles()
+        }
+    }
+
+    @Test fun lookupsOnlyReadTheirOwnFileAndCleanupScansOnce() = fixture { dir ->
+        val root = CountingDirectory(dir)
+        var time = 1_000L
+        val cache = ResponseCache(root, { time }, memoryLimit = 0, available = { Long.MAX_VALUE })
+        repeat(32) { cache.put(hash("$it"), "payload", cache.generation()) }
+        root.scans = 0
+        repeat(16) {
+            assertEquals("payload", cache.get(hash("$it")))
+            assertNull(cache.get(hash("absent-$it")))
+        }
+        assertEquals(0, root.scans)
+        time += StorageBudget.RESPONSE_TTL
+        assertNull(cache.get(hash("0")))
+        assertFalse(File(root, hash("0") + ".cache").exists())
+        assertEquals(0, cache.usage().entries)
+        assertEquals(1, root.scans)
+    }
+
+    @Test fun directLookupRejectsBrokenHeadersInvalidTextAndClockRollback() = fixture { dir ->
+        val cache = ResponseCache(dir, { 1_000L }, available = { Long.MAX_VALUE })
+        val key = hash("bad")
+        val file = File(dir, "$key.cache")
+        fun invalid(created: Long, expires: Long, data: ByteArray = "ok".toByteArray()) {
+            java.io.DataOutputStream(file.outputStream()).use {
+                it.writeLong(created)
+                it.writeLong(expires)
+                it.write(data)
+            }
+            assertNull(cache.get(key))
+            assertFalse(file.exists())
+        }
+        invalid(1_001, 2_000)
+        invalid(1, 60_002)
+        invalid(1, 1_000)
+        invalid(1, 2_000, byteArrayOf(-1))
+        file.writeText("short")
+        assertNull(cache.get(key))
+        assertFalse(file.exists())
+    }
     private fun fixture(test: (File)->Unit) {
         val root=Files.createTempDirectory("pocket-cache-").toFile()
         try { test(root) } finally { root.deleteRecursively() }
+    }
+    @Test fun firstWriteCreatesDirectoryAndLowSpaceCannotReviveOlderResult() = fixture { root ->
+        val dir = File(root, "responses")
+        var free = Long.MAX_VALUE
+        val cache = ResponseCache(dir, available = { check(dir.isDirectory); free })
+        val key = hash("film")
+        cache.put(key, "older", cache.generation())
+        cache.trimMemory()
+        assertEquals("older", cache.get(key))
+        free = 0
+        cache.put(key, "newer", cache.generation())
+        assertEquals("newer", cache.get(key))
+        cache.trimMemory()
+        assertNull(cache.get(key))
+    }
+    @Test fun lowDiskWriteCanReclaimAnExpiredEntry() = fixture { dir ->
+        var time = 1_000L
+        val cache = ResponseCache(dir, { time }, available = {
+            StorageBudget.FREE_RESERVE + 24 - dir.listFiles()!!.sumOf { it.length() }
+        })
+        cache.put(hash("older"), "12345678", cache.generation(), ttl = 10)
+        time += 10
+        cache.put(hash("newer"), "12345678", cache.generation())
+        cache.trimMemory()
+        assertEquals("12345678", cache.get(hash("newer")))
+        assertEquals(1, cache.usage().entries)
     }
     @Test fun ttlLruAndRestartStayBounded()=fixture { dir ->
         var time=1000L

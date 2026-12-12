@@ -42,46 +42,76 @@ class ResponseCache(private val directory: File, private val now: () -> Long = S
     private fun bytes() = memory.values.sumOf { it.weight }
     private fun files() = directory.listFiles()?.filter { it.isFile }.orEmpty()
     private fun delete(file: File) { if(file.exists() && !file.delete()) throw IOException("Cache cleanup failed") }
-    private fun live(file: File): Boolean = try {
-        if(!file.name.matches(Regex("[a-f0-9]{64}\\.cache")) || file.length() !in 16..(JsonData.LIMIT+16L)) false
-        else DataInputStream(file.inputStream()).use { input ->
-            val created=input.readLong(); val expiry=input.readLong(); val time=now()
-            created <= time && time < expiry && expiry-created in 1..StorageBudget.RESPONSE_TTL
-        }
-    } catch(_:IOException) { false }
-    @Synchronized fun maintain() {
+    private val keyPattern = Regex("[a-f0-9]{64}")
+    private val filePattern = Regex("[a-f0-9]{64}\\.cache")
+    private val fileSizes = 16L..(JsonData.LIMIT + 16L)
+    private data class DiskEntry(val file: File, val size: Long, val modified: Long)
+
+    private fun valid(created: Long, expires: Long, time: Long) =
+        created <= time && time < expires && expires - created in 1..StorageBudget.RESPONSE_TTL
+
+    // Only maintenance and writes need a global view. Use the same snapshot for TTL, LRU and usage.
+    private fun sweep(incoming: Long = 0): CacheUsage {
         directory.mkdirs()
-        files().filterNot(::live).forEach(::delete) // also removes crash-left temporary files
-        val time=now(); memory.entries.removeAll { time < it.value.created || time >= it.value.expires }
-        trimDisk(0,0)
-    }
-    private fun trimDisk(incoming: Long, incomingEntries: Int) {
-        val entries=files().sortedBy { it.lastModified() }.toMutableList()
-        var total=entries.sumOf { it.length() }
-        while(total+incoming > diskLimit || entries.size+incomingEntries > 64) {
-            val oldest=entries.removeFirstOrNull() ?: break
-            total-=oldest.length(); delete(oldest)
+        val time = now()
+        memory.entries.removeAll { !valid(it.value.created, it.value.expires, time) }
+        val entries = files().mapNotNull { file ->
+            val size = file.length()
+            val live = size in fileSizes && filePattern.matches(file.name) && try {
+                DataInputStream(file.inputStream()).use { valid(it.readLong(), it.readLong(), time) }
+            } catch (_: IOException) { false }
+            if (live) DiskEntry(file, size, file.lastModified()) else {
+                delete(file) // Includes abandoned staging files.
+                null
+            }
         }
+        var count = entries.size
+        var total = entries.sumOf { it.size }
+        val limit = if (incoming > 0) 63 else 64
+        if (count > limit || total + incoming > diskLimit) {
+            for (oldest in entries.sortedBy { it.modified }) {
+                delete(oldest.file)
+                count--
+                total -= oldest.size
+                if (count <= limit && total + incoming <= diskLimit) break
+            }
+        }
+        return CacheUsage(bytes(), total, count)
     }
+
+    @Synchronized fun maintain() { sweep() }
+
     @Synchronized fun get(key: String): String? {
-        require(key.matches(Regex("[a-f0-9]{64}")))
+        require(keyPattern.matches(key))
+        val file = File(directory, "$key.cache")
+        val time = now()
         memory[key]?.let {
-            val time=now()
-            if(time>=it.created && time<it.expires) { File(directory,"$key.cache").setLastModified(time); return it.value }
+            if (valid(it.created, it.expires, time)) {
+                file.setLastModified(time)
+                return it.value
+            }
             memory.remove(key)
         }
-        maintain()
-        val file=File(directory,"$key.cache")
-        if(!file.exists()) return null
-        return try {
+        if (!file.isFile) return null
+        val size = file.length()
+        val entry = if (size !in fileSizes) null else try {
             DataInputStream(file.inputStream()).use { input ->
-                val created=input.readLong(); val expires=input.readLong()
-                val data=ByteArray((file.length()-16).toInt()); input.readFully(data)
-                val value=Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-                    .decode(java.nio.ByteBuffer.wrap(data)).toString()
-                putMemory(key,Entry(value,created,expires)); file.setLastModified(now()); value
+                val created = input.readLong()
+                val expires = input.readLong()
+                if (!valid(created, expires, time)) return@use null
+                val data = ByteArray((size - 16).toInt())
+                input.readFully(data)
+                val value = Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(data)).toString()
+                Entry(value, created, expires)
             }
-        } catch(_:IOException) { delete(file); null }
+        } catch (_: IOException) { null }
+        if (entry == null) {
+            delete(file)
+            return null
+        }
+        putMemory(key, entry)
+        file.setLastModified(time)
+        return entry.value
     }
     private fun putMemory(key: String, value: Entry) {
         memory.remove(key)
@@ -90,16 +120,21 @@ class ResponseCache(private val directory: File, private val now: () -> Long = S
         while(bytes() > memoryLimit || memory.size > 16) memory.remove(memory.keys.first())
     }
     @Synchronized fun put(key: String, value: String, owner: Long, ttl: Long = StorageBudget.RESPONSE_TTL) {
-        require(key.matches(Regex("[a-f0-9]{64}")))
+        require(keyPattern.matches(key))
         if(owner != generation.get() || ttl <= 0) return // Clear pressed while this network request was in flight.
-        maintain()
         val data=value.toByteArray(Charsets.UTF_8)
         if(data.size > JsonData.LIMIT || data.size+16L > diskLimit) return
         val time=now(); val entry=Entry(value,time,time+ttl.coerceAtMost(StorageBudget.RESPONSE_TTL))
-        putMemory(key,entry)
-        if(available() < StorageBudget.FREE_RESERVE + data.size+16L) return // cache is optional
+        putMemory(key, entry)
+        if (!directory.isDirectory && !directory.mkdirs()) return
         val final=File(directory,"$key.cache"); val temp=File(directory,"$key.tmp")
-        delete(final); trimDisk(data.size+16L,1) // budget includes in-progress file; no unbounded staging
+        delete(final)
+        val required = StorageBudget.FREE_RESERVE + data.size + 16L
+        if (available() < required) {
+            sweep() // Recover space from expired entries before falling back to memory only.
+            if (available() < required) return
+        }
+        sweep(data.size + 16L) // Reserve staging space before writing.
         try {
             FileOutputStream(temp).use { stream ->
                 val output=DataOutputStream(stream)
@@ -114,5 +149,5 @@ class ResponseCache(private val directory: File, private val now: () -> Long = S
         invalidate(); memory.clear(); files().forEach(::delete)
     }
     @Synchronized fun trimMemory() { memory.clear() }
-    @Synchronized fun usage(): CacheUsage { maintain(); return CacheUsage(bytes(),files().sumOf { it.length() },files().size) }
+    @Synchronized fun usage(): CacheUsage = sweep()
 }

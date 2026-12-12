@@ -124,7 +124,10 @@ class HomeBrowseDeviceTest {
         assertEquals(failures,requests.count { it=="/recommend?page=2" })
         failMore.set(false)
         grid.performScrollToNode(hasText("重试推荐"))
-        ui.onNodeWithText("重试推荐").performClick()
+        val retry = ui.onNodeWithText("重试推荐").assertIsDisplayed()
+        val dock = ui.onNodeWithTag("mainNavigation").fetchSemanticsNode().boundsInRoot
+        assertTrue("Retry must be above the dock", retry.fetchSemanticsNode().boundsInRoot.bottom <= dock.top)
+        retry.performClick()
         ui.waitUntil(10000) { model.state.value.recommendations.size==40 && !model.state.value.recommendLoading }
         assertNull(model.state.value.recommendError)
     }

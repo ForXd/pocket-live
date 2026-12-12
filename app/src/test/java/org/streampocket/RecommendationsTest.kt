@@ -4,6 +4,16 @@ import org.junit.Test
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 class RecommendationsTest {
+    @Test fun posterCaptionsPreferEpisodesThenShortChartFacts() {
+        val page = Recommendations.parse("""{"items":[
+            {"id":"1","title":"春潮","card_subtitle":"2026 / 中国大陆 / 剧情 悬疑 / 导演 / 演员"},
+            {"id":"2","title":"山海","episodes_info":"  更新至第 6 集  ","card_subtitle":"2026 / 日本 / 剧情"},
+            {"id":"3","title":"北方","card_subtitle":"2025 / 美国"},
+            {"id":"4","title":"星空","card_subtitle":"未知 / 法国 / 演员"}
+        ]}""", 1)
+        assertEquals(listOf("2026 · 剧情 悬疑", "更新至第 6 集", "2025", ""), page.videos.map { it.subtitle })
+    }
+
     @Test fun urlEncodesTypeTagAndOffset() {
         val url=Recommendations.url("movie","豆瓣高分",2).toHttpUrl()
         assertEquals("/rexxar/api/v2/subject/recent_hot/movie",url.encodedPath)

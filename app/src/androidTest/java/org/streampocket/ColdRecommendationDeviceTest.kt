@@ -71,6 +71,30 @@ class ColdRecommendationDeviceTest {
         assertEquals(1, server.requestCount)
     }
 
+    @Test fun slowFeedLeavesNavigationUsableAndCompletesWithoutRestart() {
+        ui.waitUntil(5_000) { ui.onAllNodesWithTag("coldLaunch").fetchSemanticsNodes().isEmpty() }
+        ui.onNodeWithTag("recommendFirstLoad").assertIsDisplayed()
+        ui.onNodeWithTag("nav:2").performClick()
+        ui.onNodeWithTag("recommendFirstLoad").assertDoesNotExist()
+        server.enqueue(MockResponse().setBody(success))
+        ui.waitUntil(5_000) { model.state.value.recommendations.isNotEmpty() }
+        ui.onNodeWithTag("nav:0").performClick()
+        awaitHome()
+        ui.onNodeWithTag("recommendation:qa-film").assertIsDisplayed()
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun slowCoverContinuesInsideTheVisibleGrid() {
+        holdFeaturedPoster()
+        awaitHome()
+        ui.onNodeWithTag("recommendation:qa-film").assertIsDisplayed()
+        server.enqueue(MockResponse().setResponseCode(404))
+        ui.waitUntil(5_000) {
+            ui.onAllNodesWithContentDescription("暂无封面", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(2, server.requestCount)
+    }
+
     @Test fun coldLaunchCoversTheFirstPosterUntilItDecodes() {
         holdFeaturedPoster()
         val png = Buffer()

@@ -49,6 +49,24 @@ class VideoGroupsTest {
         assertEquals(1,VideoGroups.searchGroups(seasons).size)
         assertEquals(listOf(2,1),VideoGroups.searchSeasons(seasons).map { it.size })
     }
+    @Test fun filteringResolvesOnlyVisibleRemakesAndRestoresAmbiguity() {
+        val unknown = video("海岸").copy(id = "missing", genreText = "爱情,剧情")
+        val older = unknown.copy(id = "older", subtitle = "1997", typeName = "电影", genreText = "爱情")
+        val newer = older.copy(id = "newer", subtitle = "2026", genreText = "剧情")
+        val results = SearchPresentation(listOf(unknown, newer, older), "海岸", false)
+        assertEquals(listOf(listOf(older, unknown)), results.groupsFor(Genre.ROMANCE))
+        assertEquals(listOf(listOf(newer, unknown)), results.groupsFor(Genre.DRAMA))
+        assertEquals(listOf(listOf(unknown), listOf(newer), listOf(older)), results.groupsFor(Genre.ALL))
+        assertTrue(results.groupsFor(Genre.MYSTERY).isEmpty())
+    }
+    @Test fun earliestSourceRanksAFamilyWhileSeasonsStayOrderedAndLiveChannelsSeparate() {
+        val second = video("海岸 第二季", "2026")
+        val first = video("海岸 第一季", "2024")
+        val movie = video("海岸", "2000")
+        val live = second.copy(source = source.copy(kind = SourceKind.LIVE))
+        val rows = listOf(second, movie, live, first, first.copy(title = "重复来源"))
+        assertEquals(listOf(listOf(first, second), listOf(movie), listOf(live)), VideoGroups.searchGroups(rows))
+    }
     @Test fun historiesAcrossSeasonsShareCardButNeverShareEpisodeProgress() {
         val a=History(Playback(video("风骚律师 第1季"),Episode("第1集","https://a/1"),1000,duration=10000),1)
         val b=History(Playback(video("风骚律师 第2季"),Episode("第1集","https://a/2"),9000,duration=10000),2)

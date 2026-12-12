@@ -335,7 +335,6 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
         }, failed={ message(safeError(it)) })
     init { viewModelScope.launch {
         try {
-            withContext(Dispatchers.IO) { try { responseCache.maintain() } catch(_: java.io.IOException) { /* Disposable cache must not block user data. */ } }
             val saved = store.read(); sourceHealth.load();sourceHealth.retain(saved.enabledSources().map { it.key }.toSet()); _state.update { it.copy(loading = false, saved = saved,sourceAvailability=sourceHealth.snapshot()) }
             refreshStorage()
         }
