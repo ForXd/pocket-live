@@ -32,10 +32,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 
 /** A decorative cue inside the row's existing tap target. */
-@Composable internal fun LibraryGlyph(icon: Int, secondary: Boolean = false) {
+@Composable internal fun LibraryGlyph(icon: Int, warm: Boolean = false) {
     val colors = MaterialTheme.colorScheme
-    val base = if (secondary) colors.secondaryContainer else colors.primaryContainer
-    val tint = if (secondary) colors.secondary else colors.primary
+    val tint = if (warm) cinemaColors.apricot else cinemaColors.ice
+    val base = lerp(colors.surfaceContainerLow, tint, .14f)
     Box(Modifier.size(36.dp).background(Brush.linearGradient(
         listOf(base, lerp(base, colors.surfaceContainerLow, .42f))), MaterialTheme.shapes.medium),
         contentAlignment = Alignment.Center) {

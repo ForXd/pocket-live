@@ -217,6 +217,32 @@ class UiLayoutDeviceTest {
                 assertEquals("Grid follows resume at the normal row gap",12f,(firstPoster.top-resume.bottom).value,1f)
                 capture("design-home")
                 assertGoldStar("recommendStar:2")
+                if (InstrumentationRegistry.getArguments().getString("artworkLight") == "true") {
+                    // Sample bare margins, not the poster. Tapping must relight the same 16:9 slot.
+                    fun sampleEdges(): List<androidx.compose.ui.graphics.Color> {
+                        val grid = ui.onNodeWithTag("recommendationGrid").captureToImage().toPixelMap()
+                        val row = grid.width / 5
+                        return listOf(grid[2, row], grid[grid.width - 3, row])
+                    }
+                    val train = sampleEdges()
+                    assertTrue("Blue and amber should flank the first poster",
+                        train[0].blue > train[0].red && train[1].red > train[1].blue)
+                    for (id in listOf("2", "3", "1")) {
+                        ui.onNodeWithTag("nextSpotlight").performTouchInput { click() }
+                        val tag = "recommendPoster:$id"
+                        val target = hasTestTag(tag) and hasAnyAncestor(hasTestTag("recommendation:$id"))
+                        ui.onNodeWithTag("nextSpotlight").assert(hasStateDescription("第 $id 部，共 3 部"))
+                        capture("design-light-$id")
+                        assertEquals(hero, ui.onNode(target, useUnmergedTree = true).getUnclippedBoundsInRoot())
+                        val edges = sampleEdges()
+                        when (id) {
+                            "2" -> assertTrue("Forest should pick up muted green", edges[0].green > edges[0].blue)
+                            "3" -> assertTrue("Sea should have a blue right margin", edges[1].blue > edges[1].red)
+                            else -> assertEquals("Loop should restore the initial colours", train, edges)
+                        }
+                    }
+                    return
+                }
                 for(label in listOf("推荐","分类","直播")) {
                     val results=mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
                     ui.onNodeWithText(label,useUnmergedTree=true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(results) }

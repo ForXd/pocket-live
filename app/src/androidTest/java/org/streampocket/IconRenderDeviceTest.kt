@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
 import androidx.core.graphics.createBitmap
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -27,6 +29,37 @@ class IconRenderDeviceTest {
         R.drawable.ic_brightness, R.drawable.ic_volume, R.drawable.ic_mute, R.drawable.ic_locked,
         R.drawable.ic_fullscreen_enter, R.drawable.ic_pip
     )
+
+    @Test fun launcherAndThemedMaskKeepTheSamePocketAndPlayCutout() {
+        val launcher = context.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
+        val mono = checkNotNull(context.getDrawable(R.drawable.pocket_mono))
+        for (side in listOf(16, 20, 24, 64)) {
+            // Android displays the middle 72dp of each 108dp adaptive layer.
+            fun layer(drawable: Drawable) = createBitmap(side, side).also {
+                val inset = side / 4
+                drawable.setBounds(-inset, -inset, side + inset, side + inset)
+                drawable.draw(Canvas(it))
+            }
+            val foreground = layer(launcher.foreground)
+            val mask = layer(mono)
+            var mismatch = 0
+            var cool = 0
+            var warm = 0
+            for (y in 0 until side) for (x in 0 until side) {
+                val pixel = foreground.getPixel(x, y)
+                val filled = Color.alpha(pixel) >= 128
+                if (filled != (Color.alpha(mask.getPixel(x, y)) >= 128)) mismatch++
+                if (filled && Color.blue(pixel) - Color.red(pixel) > 32) cool++
+                if (filled && Color.red(pixel) - Color.blue(pixel) > 32) warm++
+            }
+            assertTrue("Adaptive mask deviates by $mismatch pixels at $side", mismatch <= side / 2)
+            assertTrue("Empty play aperture at $side", Color.alpha(mask.getPixel(side / 2, side / 2)) < 64)
+            assertTrue("Solid pocket at $side", Color.alpha(mask.getPixel(side / 4, side / 2)) > 192)
+            if (side == 64) assertTrue("Both launcher accents must be visible", cool > 12 && warm > 12)
+            foreground.recycle()
+            mask.recycle()
+        }
+    }
 
     @Test fun glyphsRenderAtSmallSizesWithClearEdges() {
         val sheet = createBitmap(960, 1020)

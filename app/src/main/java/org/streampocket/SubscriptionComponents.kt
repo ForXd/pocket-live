@@ -188,7 +188,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                             val kind = sub.sources.firstOrNull()?.kind
                             when {
                                 sub.sources.any { it.kind != kind } -> LibraryGlyph(R.drawable.ic_library)
-                                kind == SourceKind.LIVE -> LibraryGlyph(R.drawable.ic_live, secondary = true)
+                                kind == SourceKind.LIVE -> LibraryGlyph(R.drawable.ic_live, warm = true)
                                 else -> LibraryGlyph(R.drawable.ic_vod)
                             }
                         }) {

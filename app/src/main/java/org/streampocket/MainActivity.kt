@@ -382,9 +382,13 @@ class MainActivity : ComponentActivity() {
         model.closeDetail()
     }
     val showDock = !wide && !imeVisible && (inline || (s.detail==null && !s.detailLoading))
-    CompositionLocalProvider(LocalPosterExpansion provides expansion) {
+    val artworkGlow = remember { mutableStateOf<ArtworkGlow?>(null) }
+    CompositionLocalProvider(LocalPosterExpansion provides expansion, LocalArtworkGlow provides artworkGlow) {
     Box(if(inline) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
+    if (showingRecommendations) ArtworkLight(artworkGlow, Modifier.matchParentSize())
     Scaffold(modifier=Modifier.fillMaxSize().nestedScroll(searchConnection),
+        containerColor=if (showingRecommendations) Color.Transparent else MaterialTheme.colorScheme.background,
+        contentColor=MaterialTheme.colorScheme.onBackground,
         topBar = {
             if(searchHeaderVisible || (tab==0 && wide && searchMode)) {
                 fun browseQuery(value:String) {

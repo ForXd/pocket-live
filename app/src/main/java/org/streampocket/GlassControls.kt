@@ -203,7 +203,7 @@ private fun Modifier.actionLight(interactions: MutableInteractionSource, fill: C
         // The two edges share a target. Their separation drives the light, including on reversals.
         androidx.compose.ui.layout.Layout(modifier = Modifier.matchParentSize(), content = {
             Spacer(Modifier.testTag("dockSelection")
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .15f), CircleShape)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (LocalPocketDark.current) .14f else .09f), CircleShape)
                 .drawBehind {
                     val separation = abs((head?.value ?: target) - (tail?.value ?: target))
                     drawSelectionLight(light, (separation * 4f).coerceAtMost(.66f),
@@ -298,7 +298,7 @@ private val dockIconArrival = keyframes<Float> {
         val cell = maxWidth/count
         val enabled = android.animation.ValueAnimator.areAnimatorsEnabled()
         val light = selectionLight()
-        val ink = MaterialTheme.colorScheme.onSurface
+        val ink = Brush.horizontalGradient(cinemaColors.tabIndicator)
         Box(Modifier.matchParentSize()) {
             Box(Modifier.align(androidx.compose.ui.Alignment.BottomStart)
                 .offset { androidx.compose.ui.unit.IntOffset((cell*(pagePosition()+.25f)).roundToPx(),0) }
@@ -322,8 +322,8 @@ private val dockIconArrival = keyframes<Float> {
 /** Static tinted surfaces stay inexpensive over the video and during list scrolling. */
 @Composable internal fun Modifier.smokeGlass(shape: Shape, outlined: Boolean = true): Modifier {
     val dark = LocalPocketDark.current
-    val top = if (dark) Color(0xF536363B) else Color(0xF7FFFFFF)
-    val bottom = if (dark) Color(0xFB17171B) else Color(0xF4ededf2)
+    val top = if (dark) Color(0xff242930) else Color.White
+    val bottom = if (dark) Color(0xff13161b) else Color(0xffe7eaf0)
     val tint = androidx.compose.runtime.remember(top, bottom) { Brush.linearGradient(listOf(top, bottom)) }
     val surface = clip(shape).background(tint, shape)
     return if (outlined) surface.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha=.34f), shape) else surface

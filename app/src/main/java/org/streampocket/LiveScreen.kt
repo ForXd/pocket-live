@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
                     {picker=true},Modifier.testTag("liveSourcePicker"))
             }
             GlassIconButton(onClick={model.loadLive(refresh=true)}, accent=true, enabled=!s.liveLoading,
+                colors=refreshButtonColors(),
                 modifier=Modifier.testTag("liveRefresh").semantics {
                     contentDescription = "刷新频道"
                     if (s.liveLoading) stateDescription = "正在加载频道"

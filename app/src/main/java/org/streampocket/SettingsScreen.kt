@@ -160,7 +160,7 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
                     SettingsEntry(destination.title,summary,{navigate(destination)},tag) {
                         when (destination) {
                             SettingsPage.NETWORK -> LibraryGlyph(R.drawable.ic_network)
-                            SettingsPage.STORAGE -> LibraryGlyph(R.drawable.ic_storage, secondary = true)
+                            SettingsPage.STORAGE -> LibraryGlyph(R.drawable.ic_storage, warm = true)
                             SettingsPage.RULES -> LibraryGlyph(R.drawable.ic_rules)
                         }
                     }

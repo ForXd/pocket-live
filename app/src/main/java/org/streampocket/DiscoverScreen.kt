@@ -215,14 +215,15 @@ import androidx.compose.ui.text.style.LineBreak
                                     maxLines=1,overflow=TextOverflow.Ellipsis)
                                 Icon(painterResource(R.drawable.ic_chevron_down),null,Modifier.size(16.dp))
                             }
-                            GlassIconButton(onClick=::refreshRecommendations,accent=true,enabled=!s.recommendLoading) {
+                            GlassIconButton(onClick=::refreshRecommendations,accent=true,enabled=!s.recommendLoading,
+                                colors=refreshButtonColors(cinemaColors.refreshFace)) {
                                 Icon(painterResource(R.drawable.ic_refresh),"刷新推荐")
                             }
                         }
                     }
                     GlassIconButton(onClick=onOpenSearch,accent=true,modifier=Modifier.testTag("openSearch"),
-                        colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.primaryContainer,
-                            contentColor=MaterialTheme.colorScheme.primary)) {
+                        colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=cinemaColors.searchFace,
+                            contentColor=cinemaColors.apricot)) {
                         Icon(painterResource(R.drawable.ic_search),"搜索")
                     }
                 }
@@ -491,7 +492,8 @@ import androidx.compose.ui.text.style.LineBreak
         LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false).testTag("recommendCategorySheet"),contentPadding=PaddingValues(horizontal=PageGutter,vertical=12.dp)) {
             item { Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("推荐分类",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
-                if (compactTools) GlassIconButton(onClick={close();refresh()},enabled=!s.recommendLoading) {
+                if (compactTools) GlassIconButton(onClick={close();refresh()},enabled=!s.recommendLoading,
+                    colors=refreshButtonColors()) {
                     Icon(painterResource(R.drawable.ic_refresh),"刷新推荐")
                 }
                 if (!filterPane) PocketClose(close)
@@ -555,7 +557,7 @@ import androidx.compose.ui.text.style.LineBreak
 @Composable internal fun RecommendationRating(video:Video,modifier:Modifier=Modifier,prefix:String="recommend") {
     val rating=video.rating?.toString()
     if(rating!=null) Surface(modifier=modifier.testTag("${prefix}Rating:${video.id}").semantics { contentDescription="${if(video.source == Recommendations.source) "豆瓣" else "来源"}评分 $rating 分" },
-        shape=RoundedCornerShape(50),color=Color(0xe611121c),contentColor=Color.White) {
+        shape=RoundedCornerShape(50),color=Color(0xd9050a0f),contentColor=Color.White) {
         Row(Modifier.padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             Icon(painterResource(R.drawable.ic_rating),null,Modifier.size(15.dp).testTag("${prefix}Star:${video.id}"),tint=RatingGold)
             Text(rating,style=MaterialTheme.typography.labelMedium, fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
@@ -635,7 +637,12 @@ import androidx.compose.ui.text.style.LineBreak
 @Composable private fun FeaturedRecommendation(video:Video,model:AppModel,index:Int,count:Int,next:()->Unit) {
     val anchor = rememberPosterAnchor(video, model, large=true)
     val artwork = anchor.artwork
-    val tone = rememberArtworkTone(artwork.bitmap ?: artwork.thumbnail)
+    val tones = rememberArtworkTones(artwork.bitmap ?: artwork.thumbnail)
+    val glow = LocalArtworkGlow.current
+    DisposableEffect(glow, tones?.glow) {
+        glow?.value = tones?.glow
+        onDispose { glow?.value = null }
+    }
     // The first render, a scroll back to the card, and background refreshes stay still.
     var swap by remember { mutableIntStateOf(0) }
     var outgoing by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
@@ -664,7 +671,7 @@ import androidx.compose.ui.text.style.LineBreak
                     translationX = -size.width * .022f * reveal.value
                 }, contentScale = ContentScale.Crop)
             }
-            CoverCaption(video, Modifier.matchParentSize(), featured = true, hasControls = count > 1, tone = tone,
+            CoverCaption(video, Modifier.matchParentSize(), featured = true, hasControls = count > 1, tone = tones?.caption?.let { Color(it) },
                 captionModifier = Modifier.graphicsLayer {
                     alpha = ((reveal.value - .22f) / .78f).coerceIn(0f,1f)
                     translationY = 11.dp.toPx() * (1f - alpha)

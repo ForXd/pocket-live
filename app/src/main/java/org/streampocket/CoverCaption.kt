@@ -3,6 +3,7 @@ package org.streampocket
 
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.shape.CircleShape
@@ -23,7 +24,7 @@ import androidx.compose.ui.unit.dp
 // Follow the measured caption instead of shading a fixed percentage of every cover.
 // Short titles leave the artwork clear, including on tall detail covers.
 private fun Modifier.captionShade(tone: Color?) = drawWithCache {
-    val ink = lerp(Color(0xff060609), tone ?: Color(0xff16161a), .12f)
+    val ink = lerp(Color(0xff050a0f), tone ?: Color(0xff16161a), .12f)
     val fade = 64.dp.toPx()
     val shade = Brush.verticalGradient(
         0f to Color.Transparent, .55f to ink.copy(alpha=.29f), 1f to ink.copy(alpha=.6f),
@@ -72,9 +73,10 @@ internal fun CoverCaption(video: Video, modifier: Modifier, featured: Boolean = 
             }
             if (featured) {
                 Box(Modifier.size(IconFace)
-                    .background(Brush.linearGradient(listOf(Color(0xfff7fbff), Color(0xffe4e6ee), Color(0xffd4d4e3))), CircleShape)) {
+                    .background(Brush.linearGradient(listOf(Color(0x64ffffff), Color(0x34d7e8ff))), CircleShape)
+                    .border(.75.dp, Color.White.copy(alpha = .27f), CircleShape)) {
                     Icon(painterResource(R.drawable.ic_chevron_right), "查看简介", Modifier.fillMaxSize().padding(6.dp),
-                        tint = NightColors.onPrimary)
+                        tint = Color.White)
                 }
             }
         }

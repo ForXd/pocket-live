@@ -110,7 +110,9 @@ private enum class HistoryView(val label: String) {
             }
         }
         if(!searchOpen) PageHeading("历史") {
-            GlassIconButton(accent=true,onClick={ searchScroll.reveal();focusOnOpen=true;searchOpen=true }) { Icon(painterResource(R.drawable.ic_search),"搜索历史") }
+            GlassIconButton(accent=true,onClick={ searchScroll.reveal();focusOnOpen=true;searchOpen=true }) {
+                Icon(painterResource(R.drawable.ic_search),"搜索历史", tint = cinemaColors.apricot)
+            }
             filterAction()
             if (history.isNotEmpty()) GlassIconButton(onClick={manageOpen=true}) { Icon(painterResource(R.drawable.ic_more), "管理观看历史") }
         }
@@ -206,7 +208,7 @@ private enum class HistoryView(val label: String) {
                                 Box(art.background(Brush.linearGradient(listOf(colors.secondaryContainer, colors.primaryContainer)),
                                     MaterialTheme.shapes.small),
                                     contentAlignment = Alignment.Center) {
-                                    Icon(painterResource(R.drawable.ic_live), null, Modifier.size(28.dp), tint = colors.secondary)
+                                    Icon(painterResource(R.drawable.ic_live), null, Modifier.size(28.dp), tint = cinemaColors.apricot)
                                 }
                             } else Poster(playback.video, model, art, shape = MaterialTheme.shapes.small, contentScale = ContentScale.Crop)
                             Spacer(Modifier.width(12.dp))

@@ -8,17 +8,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 // Only accessed on the UI thread. Do not extend the lifetime of a bitmap evicted by PosterStore.
 private val sampledTones = java.util.WeakHashMap<Bitmap, SampledTone>()
-private class SampledTone(val generation: Int, val color: Color?)
+private class SampledTone(val generation: Int, val tones: ArtworkTones?)
+internal data class ArtworkTones(val caption: Int?, val glow: ArtworkGlow?)
+internal data class ArtworkGlow(val left: FilmHue, val right: FilmHue)
+// Declaration order places cooler hues on the left when pairing two colours.
+internal enum class FilmHue { BLUE, PINE, INDIGO, PLUM, CLAY, AMBER }
 
 /** Use the image already displayed by the hero. Never decode, scale or copy a poster here. */
 @Composable
-internal fun rememberArtworkTone(bitmap: Bitmap?): Color? {
+internal fun rememberArtworkTones(bitmap: Bitmap?): ArtworkTones? {
     if (bitmap == null || bitmap.isRecycled) return null
     val generation = bitmap.generationId
     var sample by remember(bitmap, generation) {
@@ -28,7 +31,7 @@ internal fun rememberArtworkTone(bitmap: Bitmap?): Color? {
         val tone = withContext(Dispatchers.Default) {
             try {
                 if (bitmap.isRecycled || bitmap.config == Bitmap.Config.HARDWARE) null
-                else artworkToneArgb(bitmap.width, bitmap.height, bitmap::getPixel)?.let { Color(it) }
+                else sampleArtwork(bitmap.width, bitmap.height, bitmap::getPixel)
             } catch (_: IllegalStateException) {
                 // A caller may recycle a bitmap between the guard and a pixel read.
                 null
@@ -40,7 +43,7 @@ internal fun rememberArtworkTone(bitmap: Bitmap?): Color? {
             sample = ready
         }
     }
-    return sample?.color
+    return sample?.tones
 }
 
 /** Integrate nearby hues without averaging opposing colours into grey. */
@@ -78,13 +81,41 @@ internal fun interface ArtworkPixels {
     operator fun get(x: Int, y: Int): Int
 }
 
+// The backdrop can use muted greens and low-light blues that are too subtle for the caption.
+// Map hues to controlled day/night inks instead of placing raw poster colours under text.
+private fun filmHue(hue: Int): FilmHue = when (hue) {
+    in 17..65 -> FilmHue.AMBER
+    in 66..193 -> FilmHue.PINE
+    in 194..225 -> FilmHue.BLUE
+    in 226..269 -> FilmHue.INDIGO
+    in 270..344 -> FilmHue.PLUM
+    else -> FilmHue.CLAY
+}
+
+private fun backdrop(counts: IntArray, total: Int): ArtworkGlow? {
+    // Neither an isolated logo nor a few specular highlights should light the screen.
+    val hues = FilmHue.entries.filter { counts[it.ordinal] * 10 >= total }
+        .sortedByDescending { counts[it.ordinal] }
+    val first = hues.firstOrNull() ?: return null
+    val second = hues.getOrNull(1)
+    if (second == null) return when (first) {
+        FilmHue.BLUE, FilmHue.INDIGO -> ArtworkGlow(FilmHue.INDIGO, FilmHue.BLUE)
+        FilmHue.PINE -> ArtworkGlow(FilmHue.PINE, FilmHue.BLUE)
+        FilmHue.PLUM -> ArtworkGlow(FilmHue.INDIGO, FilmHue.PLUM)
+        FilmHue.CLAY, FilmHue.AMBER -> ArtworkGlow(FilmHue.CLAY, FilmHue.AMBER)
+    }
+    // Keep cool light at the left even if the two leading colours exchange ranks on a thumbnail.
+    return if (first < second) ArtworkGlow(first, second) else ArtworkGlow(second, first)
+}
+
 /** Sample at most 24 × 14 pixel centres in the visible 16:9 centre crop. */
-internal fun artworkToneArgb(width: Int, height: Int, pixels: ArtworkPixels): Int? {
-    if (width <= 0 || height <= 0) return null
+internal fun sampleArtwork(width: Int, height: Int, pixels: ArtworkPixels): ArtworkTones {
+    if (width <= 0 || height <= 0) return ArtworkTones(null, null)
     val cropWidth = minOf(width.toLong(), height * 16L / 9).toInt()
     val cropHeight = minOf(height.toLong(), width * 9L / 16).toInt().coerceAtLeast(1)
     val columns = minOf(cropWidth, 24)
     val rows = minOf(cropHeight, 14)
+    val counts = IntArray(FilmHue.entries.size)
     val bands = Array(18) { HueBand() }
     for (row in 0 until rows) {
         val y = (height - cropHeight) / 2 + ((2L * row + 1) * cropHeight / (2 * rows)).toInt()
@@ -97,12 +128,14 @@ internal fun artworkToneArgb(width: Int, height: Int, pixels: ArtworkPixels): In
             val b = pixel and 255
             val high = maxOf(r, g, b)
             val chroma = high - minOf(r, g, b)
-            if (high < 62 || chroma < 28 || chroma * 6 < high) continue
+            if (high < 31 || chroma < 13) continue
             val hue = when (high) {
                 r -> (360 + (g - b) * 60 / chroma) % 360
                 g -> 120 + (b - r) * 60 / chroma
                 else -> 240 + (r - g) * 60 / chroma
             }
+            if (hue !in 66..193 || chroma * 4 <= high * 3) counts[filmHue(hue).ordinal]++
+            if (high < 62 || chroma < 28 || chroma * 6 < high) continue
             if (hue in 52..192) continue // Exclude yellow-green through teal, including neon accents.
             // Split a sample across adjacent 20° bands, including the red wraparound.
             val band = hue / 20
@@ -114,5 +147,6 @@ internal fun artworkToneArgb(width: Int, height: Int, pixels: ArtworkPixels): In
     }
     // A tiny logo or isolated bright speck should not tint an otherwise neutral poster.
     val minimum = (columns * rows + 31) / 32
-    return bands.filter { it.count >= minimum }.maxByOrNull { it.weight }?.argb()
+    val caption = bands.filter { it.count >= minimum }.maxByOrNull { it.weight }?.argb()
+    return ArtworkTones(caption, backdrop(counts, columns * rows))
 }

@@ -191,7 +191,7 @@ internal val ContentCardShape = RoundedCornerShape(22.dp)
                             scaleX = 1f + lift * .12f
                             scaleY = scaleX
                             rotationZ = -12f * lift
-                        }, tint = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }, tint = if (focused) cinemaColors.apricot else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Box(Modifier.weight(1f).padding(vertical=12.dp)) {
                         if(value.isEmpty()) Text(placeholder,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)

@@ -5,6 +5,42 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ArtworkToneTest {
+    private fun artworkToneArgb(width: Int, height: Int, pixels: ArtworkPixels) =
+        sampleArtwork(width, height, pixels).caption
+
+    @Test fun ambientLightUsesStableCoolAndWarmSidesFromOnePass() {
+        for (split in listOf(90, 220)) {
+            var reads = 0
+            val tones = sampleArtwork(320, 180) { x, _ ->
+                reads++
+                if (x < split) 0xff34506c.toInt() else 0xff714a31.toInt()
+            }
+            assertEquals(24 * 14, reads)
+            assertEquals(ArtworkGlow(FilmHue.BLUE, FilmHue.AMBER), tones.glow)
+            assertNotNull(tones.caption)
+        }
+    }
+
+    @Test fun mutedGreensCanLightTheStageWithoutChangingCaptionFilters() {
+        val forest = sampleArtwork(320, 180) { x, _ ->
+            if (x < 240) 0xff657975.toInt() else 0xff35231f.toInt()
+        }
+        assertNull(forest.caption)
+        assertEquals(ArtworkGlow(FilmHue.PINE, FilmHue.CLAY), forest.glow)
+        val night = sampleArtwork(320, 180) { x, _ ->
+            if (x < 20) 0xffff8833.toInt() else 0xff1d2e41.toInt()
+        }
+        assertEquals(ArtworkGlow(FilmHue.INDIGO, FilmHue.BLUE), night.glow)
+    }
+
+    @Test fun ignoreTransparentNeutralNeonAndIsolatedBackdropColours() {
+        for (argb in listOf(0x60ef3322L, 0xff17100aL, 0xffbabbbdL, 0xff00ff22L)) {
+            assertNull(sampleArtwork(320, 180) { _, _ -> argb.toInt() }.glow)
+        }
+        assertNull(sampleArtwork(320, 180) { x, _ -> if (x < 25) 0xffe35227.toInt() else -1 }.glow)
+        assertNull(sampleArtwork(0, 0) { _, _ -> error("no image") }.glow)
+    }
+
     private fun solid(argb: Long) = artworkToneArgb(320, 180) { _, _ -> argb.toInt() }
 
     @Test fun transparentDarkNeutralAndGreenArtworkHasNoAccent() {
