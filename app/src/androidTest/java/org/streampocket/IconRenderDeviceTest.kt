@@ -28,7 +28,7 @@ class IconRenderDeviceTest {
         R.drawable.ic_episodes, R.drawable.ic_locate, R.drawable.ic_switch_source, R.drawable.ic_speed,
         R.drawable.ic_brightness, R.drawable.ic_volume, R.drawable.ic_mute, R.drawable.ic_locked,
         R.drawable.ic_fullscreen_enter, R.drawable.ic_pip, R.drawable.ic_download, R.drawable.ic_appearance,
-        R.drawable.ic_alert
+        R.drawable.ic_alert, R.drawable.ic_palette, R.drawable.ic_moon, R.drawable.ic_resume, R.drawable.ic_search_history
     )
 
     @Test fun launcherAndThemedMaskKeepTheSamePocketAndPlayCutout() {
@@ -44,19 +44,19 @@ class IconRenderDeviceTest {
             val foreground = layer(launcher.foreground)
             val mask = layer(mono)
             var mismatch = 0
-            var cool = 0
-            var warm = 0
+            var blue = 0
+            var offHue = 0
             for (y in 0 until side) for (x in 0 until side) {
                 val pixel = foreground.getPixel(x, y)
                 val filled = Color.alpha(pixel) >= 128
                 if (filled != (Color.alpha(mask.getPixel(x, y)) >= 128)) mismatch++
-                if (filled && Color.blue(pixel) - Color.red(pixel) > 32) cool++
-                if (filled && Color.red(pixel) - Color.blue(pixel) > 32) warm++
+                if (filled && Color.blue(pixel) - Color.red(pixel) > 32 && Color.blue(pixel) >= Color.green(pixel)) blue++
+                if (filled && maxOf(Color.red(pixel), Color.green(pixel)) - Color.blue(pixel) > 16) offHue++
             }
             assertTrue("Adaptive mask deviates by $mismatch pixels at $side", mismatch <= side / 2)
             assertTrue("Empty play aperture at $side", Color.alpha(mask.getPixel(side / 2, side / 2)) < 64)
             assertTrue("Solid pocket at $side", Color.alpha(mask.getPixel(side / 4, side / 2)) > 192)
-            if (side == 64) assertTrue("Both launcher accents must be visible", cool > 12 && warm > 12)
+            if (side == 64) assertTrue("Launcher should stay blue and pearl", blue > 48 && offHue == 0)
             foreground.recycle()
             mask.recycle()
         }
@@ -98,7 +98,7 @@ class IconRenderDeviceTest {
         draw(R.drawable.ic_transport_rewind, Rect(595, 862, 740, 1007))
         draw(R.drawable.ic_transport_advance, Rect(748, 862, 893, 1007))
         draw(R.drawable.ic_transport_play, Rect(606, 1001, 728, 1123))
-        draw(R.drawable.ic_transport_pause, Rect(759, 1001, 1001, 1123))
+        draw(R.drawable.ic_transport_pause, Rect(759, 1001, 881, 1123))
         File(context.getExternalFilesDir(null), "pocket-icons.png").outputStream().use {
             assertTrue(sheet.compress(Bitmap.CompressFormat.PNG, 100, it))
         }

@@ -178,6 +178,7 @@ class PlayerLayoutDeviceTest {
                 }
                 val center = pv.findViewById<android.widget.ImageButton>(androidx.media3.ui.R.id.exo_play_pause)
                 assertTrue("Play/pause touch target", center.height >= minimum && center.width >= minimum)
+                assertNotNull("Transport follows the selected palette", center.colorFilter)
                 val symbol = center.drawable.constantState!!.newDrawable()
                 val plate = android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888)
                 symbol.setBounds(0, 0, 48, 48)

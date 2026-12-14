@@ -51,12 +51,7 @@ private val destinations = listOf(
 
 @Composable
 private fun Destination.Glyph(selected: Boolean) {
-    val tint = when {
-        !selected -> LocalContentColor.current
-        id == 0 || id == 1 -> cinemaColors.ice
-        else -> cinemaColors.apricot
-    }
-    Icon(painterResource(if (selected) solid else outline), null, Modifier.size(24.dp), tint = tint)
+    Icon(painterResource(if (selected) solid else outline), null, Modifier.size(24.dp))
 }
 
 @Composable
@@ -138,7 +133,8 @@ class MainActivity : ComponentActivity() {
     val historyState=rememberSaveableStateHolder()
     var updatesOpen by rememberSaveable { mutableStateOf(false) }
     var settingsPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
-    var appearanceOpen by rememberSaveable { mutableStateOf(false) }
+    // Scope pending edits to the route, independently of the lazy list and bottom tabs.
+    val accentDraft = if (settingsPage == SettingsPage.ACCENT) rememberAccentDraft() else null
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val historySearch=rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -364,7 +360,6 @@ class MainActivity : ComponentActivity() {
             Text("JSON 文件上限 2 MiB",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    if(appearanceOpen) AppearanceDialog { appearanceOpen=false }
     if(updatesOpen) UpdateDialog(s,model) { updatesOpen=false }
     CardBackHandler(!inline && (s.detail != null || s.detailLoading || searchOpen || tab!=0)) {
         when {
@@ -494,11 +489,11 @@ class MainActivity : ComponentActivity() {
                             manageSources=::openSubscriptions,clearLiveSearch={liveQuery=""},onOpenSearch=::openSearch,showHeader=!searchOpen,trialVisible=!inline)
                     }
                 }
-                3 -> SettingsScreen(s,model,settingsPage,{if(it==null) backFromSettings() else settingsPage=it},{appearanceOpen=true},{
+                3 -> SettingsScreen(s,model,settingsPage,{if(it==null) backFromSettings() else settingsPage=it},{
                     updatesOpen = true
                     if (!model.updater.state.value.busy) model.checkUpdates(force = true)
                 },
-                    { source -> ruleSource=source;ruleText=s.saved.adRules[source.key].orEmpty().joinToString("\n") })
+                    { source -> ruleSource=source;ruleText=s.saved.adRules[source.key].orEmpty().joinToString("\n") }, accentDraft)
                 1 -> if (activeSubscription == null) {
                     SubscriptionList(s, subscriptionListState, onOpen = { subscriptionId = it.id },
                         onAdd = ::openAddSubscription, addedId = newSubscription, onExport = { exportOpen = true }, canShare = model.verifiedSources().isNotEmpty(),

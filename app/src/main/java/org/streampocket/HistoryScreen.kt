@@ -99,7 +99,7 @@ private enum class HistoryView(val label: String) {
                     stateDescription = if (appliedFilters.isEmpty()) "未筛选" else appliedFilters.joinToString("、")
                 }) {
                     Icon(painterResource(R.drawable.ic_sort),"筛选历史",
-                        if (appliedFilters.isEmpty()) Modifier else Modifier.offset(x=(-3).dp,y=3.dp), tint = cinemaColors.ice)
+                        if (appliedFilters.isEmpty()) Modifier else Modifier.offset(x=(-3).dp,y=3.dp), tint = accentIcon)
                 }
                 if (appliedFilters.isNotEmpty()) {
                     Badge(modifier=Modifier.align(Alignment.TopEnd).offset(x=3.dp,y=(-3).dp).clearAndSetSemantics {},
@@ -111,10 +111,10 @@ private enum class HistoryView(val label: String) {
         }
         if(!searchOpen) PageHeading("历史") {
             GlassIconButton(accent=true,onClick={ searchScroll.reveal();focusOnOpen=true;searchOpen=true }) {
-                Icon(painterResource(R.drawable.ic_search),"搜索历史", tint = cinemaColors.apricot)
+                Icon(painterResource(R.drawable.ic_search),"搜索历史", tint = accentIcon)
             }
             filterAction()
-            if (history.isNotEmpty()) GlassIconButton(onClick={manageOpen=true}) { Icon(painterResource(R.drawable.ic_more), "管理观看历史") }
+            if (history.isNotEmpty()) GlassIconButton(onClick={manageOpen=true}, colors=accentButtonColors()) { Icon(painterResource(R.drawable.ic_more), "管理观看历史") }
         }
         if(manageOpen) GlassMenu(true, {manageOpen=false}, "管理观看历史") {
             DropdownMenuItem(text={Text("清空全部观看历史",color=MaterialTheme.colorScheme.error)},onClick={manageOpen=false;clearing=true})
@@ -205,10 +205,8 @@ private enum class HistoryView(val label: String) {
                         if(model!=null) {
                             val art = Modifier.size(68.dp, 88.dp)
                             if (live && playback.video.poster.isNullOrBlank()) {
-                                Box(art.background(Brush.linearGradient(listOf(colors.secondaryContainer, colors.primaryContainer)),
-                                    MaterialTheme.shapes.small),
-                                    contentAlignment = Alignment.Center) {
-                                    Icon(painterResource(R.drawable.ic_live), null, Modifier.size(28.dp), tint = cinemaColors.apricot)
+                                Box(art, contentAlignment = Alignment.Center) {
+                                    Icon(painterResource(R.drawable.ic_live), null, Modifier.size(28.dp), tint = accentIcon)
                                 }
                             } else Poster(playback.video, model, art, shape = MaterialTheme.shapes.small, contentScale = ContentScale.Crop)
                             Spacer(Modifier.width(12.dp))
@@ -230,10 +228,7 @@ private enum class HistoryView(val label: String) {
                         }
                         Box(Modifier.swipeTrailing(reveal, SwipeSlot).align(Alignment.CenterVertically)) {
                             GlassIconButton(onClick=activate,modifier=Modifier.testTag("continue:$id"),
-                                colors=IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor=if(highlight) colors.primary else colors.surfaceContainerHighest,
-                                    contentColor=if(highlight) colors.onPrimary else colors.onSurface
-                                )) {
+                                colors=accentButtonColors()) {
                                 if (finished) Icon(painterResource(R.drawable.ic_replay), "重新播放")
                                 else Icon(painterResource(R.drawable.ic_play), if (live) "打开直播" else "继续观看")
                             }

@@ -31,7 +31,7 @@ fun smoothStep(value: Float): Float {
 
 fun rgb(r: Int, g: Int, b: Int) = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
 
-/** Bake the cool and warm reflections into the mesh. Android only has to displace the vertices. */
+/** Bake the blue reflections and pearl highlights into the mesh. Android only has to displace the vertices. */
 fun opticalMaterial(): IntArray {
     val argb = IntArray(width * height)
     for (i in 0 until width) {
@@ -47,7 +47,7 @@ fun opticalMaterial(): IntArray {
         val shoulder = bell(x - .69f, .28f)
         val glint = bell(x - .66f, .12f)
         val glintWidth = .008f + .014f * (1f - bell(x - .66f, .18f))
-        val warmth = smoothStep((x - .38f) / .54f)
+        val silvering = smoothStep((x - .38f) / .54f)
         val rim = bell(x - .30f, .17f) + .74f * bell(x - .84f, .13f)
 
         for (j in 0 until height) {
@@ -65,9 +65,10 @@ fun opticalMaterial(): IntArray {
             val reflection = 65f * backFace + 90f * frontFace + 67f * grazingLight
             val pearl = 53f * silver + 37f * backReflection + 70f * edge
 
-            val r = 9f + reflection * (.37f + .83f * warmth) + pearl * (.70f + .30f * warmth)
-            val g = 15f + reflection * (.83f - .18f * warmth) + pearl
-            val b = 24f + reflection * (1.30f - 1.03f * warmth) + pearl * (1f - .23f * warmth)
+            // The unlit area matches launch_stage. The far rim reflects more white light.
+            val r = 15f + reflection * (.33f + .24f * silvering) + pearl * .90f
+            val g = 16f + reflection * (.57f + .13f * silvering) + pearl * .97f
+            val b = 19f + reflection * (1.21f - .12f * silvering) + pearl
             val grain = (((i * 97 + j * 61 + i * j * 17) and 15) - 7.5f) * .11f
             argb[j * width + i] = rgb(
                 (r + grain).roundToInt().coerceIn(0, 255),

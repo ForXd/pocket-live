@@ -105,8 +105,8 @@ internal fun LaunchWave(motion: Boolean, reveal: () -> Float) {
         )
         mark.setBounds(0, 0, markSize, markSize)
         val edgeLight = Brush.horizontalGradient(
-            0f to Color.Transparent, .23f to Color(0xff82c7ff), .58f to Color.White,
-            .85f to Color(0xffffbd78), 1f to Color.Transparent,
+            0f to Color.Transparent, .23f to Color(0xff719aff), .58f to Color.White,
+            .85f to Color(0xffb1c6ff), 1f to Color.Transparent,
         )
         val lip = Stroke(width = maxOf(1f, size.minDimension * .003f))
         onDrawBehind {

@@ -2,14 +2,6 @@
 package org.streampocket
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.background
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,28 +30,7 @@ import androidx.compose.ui.unit.sp
 }
 @Composable fun EmptyPanel(title:String,body:String,icon:Int) {
     Column(Modifier.fillMaxWidth().padding(horizontal=PageGutter,vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        val colors = MaterialTheme.colorScheme
-        val accent = cinemaColors
-        // A small stack of film cards. The two background cards need no layouts or image assets.
-        Box(Modifier.size(96.dp, 64.dp).drawWithCache {
-            val leaf = Size(41.dp.toPx(), 49.dp.toPx())
-            val radius = CornerRadius(11.dp.toPx())
-            onDrawBehind {
-                for (side in -1..1 step 2) {
-                    val pivot = center + Offset(side * 17.dp.toPx(), 2.dp.toPx())
-                    rotate(14f * side, pivot) {
-                        val ink = if (side < 0) accent.ice else accent.apricot
-                        drawRoundRect(lerp(colors.surfaceContainerHigh, ink, .38f), pivot - Offset(leaf.width / 2, leaf.height / 2), leaf, radius)
-                    }
-                }
-            }
-        }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(50.dp, 57.dp).background(
-                Brush.linearGradient(listOf(colors.onSurface, colors.secondary)), MaterialTheme.shapes.large),
-                contentAlignment = Alignment.Center) {
-                Icon(painterResource(icon), null, Modifier.size(26.dp), tint = colors.surface)
-            }
-        }
+        Icon(painterResource(icon), null, Modifier.size(44.dp), tint = accentIcon)
         Text(title,style=MaterialTheme.typography.titleMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
         Text(body,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
     }
@@ -82,13 +53,18 @@ import androidx.compose.ui.unit.sp
     }
 }
 
-@Composable fun SettingSwitch(title:String,description:String,checked:Boolean,onCheckedChange:(Boolean)->Unit) {
+@Composable fun SettingSwitch(title: String, description: String, checked: Boolean,
+    icon: Int? = null, action: (@Composable () -> Unit)? = null, onCheckedChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(checked,role=Role.Switch,onValueChange=onCheckedChange).padding(vertical=8.dp).heightIn(min=56.dp),
         horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically) {
+        val large = !showPreferenceIcon
+        if (icon != null && !large) LibraryGlyph(icon)
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-            Text(title,style=MaterialTheme.typography.bodyLarge)
+            Text(title,style=if (icon != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
             Text(description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if (large) action?.invoke()
         }
+        if (!large) action?.invoke()
         PocketSwitch(checked)
     }
 }
@@ -111,6 +87,24 @@ internal val ContentCardShape = RoundedCornerShape(22.dp)
         Card(onClick=onClick,modifier=modifier.pressFeedback(interactions),interactionSource=interactions,shape=ContentCardShape,elevation=elevation,colors=colors,content=content)
     }
 }
+internal val PreferenceIconSize = 26.dp
+private val PreferenceGap = 16.dp
+internal val showPreferenceIcon: Boolean
+    @Composable get() = androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
+
+// Dividers follow the text column, including when enlarged type hides decorative icons.
+internal val preferenceIndent
+    @Composable get() = if (showPreferenceIcon) PreferenceIconSize + PreferenceGap else 0.dp
+
+@Composable internal fun LibraryGlyph(icon: Int) {
+    Icon(painterResource(icon), null, Modifier.size(PreferenceIconSize), tint = accentIcon)
+}
+
+@Composable internal fun PreferenceChevron() {
+    Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp),
+        tint = MaterialTheme.colorScheme.outline)
+}
+
 /** Settings destinations and subscription disclosure rows share one full-width touch target. */
 @Composable internal fun PreferenceRow(
     title: String,
@@ -127,12 +121,12 @@ internal val ContentCardShape = RoundedCornerShape(22.dp)
         Row(
             Modifier.fillMaxWidth().heightIn(min=if (summary == null) 56.dp else 72.dp).padding(horizontal=16.dp,vertical=12.dp),
             verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.spacedBy(if (reveal == null) 12.dp else 0.dp)
+            horizontalArrangement=Arrangement.spacedBy(if (reveal == null) PreferenceGap else 0.dp)
         ) {
             // Decide from font scale, never from the shrinking width during a swipe.
-            if (leading != null && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f) {
+            if (leading != null && showPreferenceIcon) {
                 leading()
-                if (reveal != null) Spacer(Modifier.width(12.dp))
+                if (reveal != null) Spacer(Modifier.width(PreferenceGap))
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 Text(title,lines,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -194,7 +188,7 @@ internal val ContentCardShape = RoundedCornerShape(22.dp)
                             scaleX = 1f + lift * .12f
                             scaleY = scaleX
                             rotationZ = -12f * lift
-                        }, tint = if (focused) cinemaColors.apricot else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }, tint = if (focused) accentIcon else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Box(Modifier.weight(1f).padding(vertical=12.dp)) {
                         if(value.isEmpty()) Text(placeholder,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)

@@ -12,17 +12,13 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -61,27 +57,6 @@ private enum class SourceView(val label: String) {
     }
 }
 
-/** The two arcs describe the same deduplicated source counts as the adjacent text. */
-@Composable private fun SourceMix(total: Int, live: Int) {
-    val colors = MaterialTheme.colorScheme
-    val accent = cinemaColors
-    Box(Modifier.size(44.dp).drawBehind {
-        val stroke = 3.dp.toPx()
-        val origin = Offset(stroke / 2, stroke / 2)
-        val bounds = Size(size.width - stroke, size.height - stroke)
-        val vodArc = if (total == 0) 0f else 360f * (total - live) / total
-        val outline = Stroke(stroke)
-        if (total == 0) drawCircle(colors.outlineVariant, bounds.width / 2, style = outline)
-        else {
-            if (total > live) drawArc(accent.ice, -90f, vodArc, false, origin, bounds, style = outline)
-            if (live > 0) drawArc(accent.apricot, vodArc - 90f, 360f - vodArc, false, origin, bounds, style = outline)
-        }
-    }, contentAlignment = Alignment.Center) {
-        Icon(painterResource(R.drawable.ic_library_solid), null, Modifier.size(22.dp),
-            tint = if (total == 0) colors.onSurfaceVariant else colors.onSurface)
-    }
-}
-
 private val groupStartShape = ContentCardShape.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp))
 private val groupEndShape = ContentCardShape.copy(topStart = CornerSize(0.dp), topEnd = CornerSize(0.dp))
 
@@ -92,11 +67,12 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
     else -> RectangleShape
 }
 
-@Composable internal fun GroupRow(shape: Shape, showDivider: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+@Composable internal fun GroupRow(shape: Shape, showDivider: Boolean, modifier: Modifier = Modifier,
+    dividerInset: Dp = 0.dp, content: @Composable () -> Unit) {
     Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column {
             content()
-            if (showDivider) ContentDivider(Modifier.padding(horizontal = 16.dp))
+            if (showDivider) ContentDivider(Modifier.padding(start = 16.dp + dividerInset, end = 16.dp))
         }
     }
 }
@@ -124,32 +100,20 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
         item(key = "header") {
             PageHeading("订阅", inset = 0.dp) {
                 GlassIconButton(onClick = { rows.close(); onAdd() },
-                    accent = true, colors = IconButtonDefaults.filledIconButtonColors()) { Icon(painterResource(R.drawable.ic_add), "添加订阅") }
+                    accent = true, colors = accentButtonColors()) { Icon(painterResource(R.drawable.ic_add), "添加订阅") }
             }
         }
         if (state.saved.subscriptions.isNotEmpty()) item(key = "actions") {
             FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(ActionGap)) {
-                Row(Modifier.padding(end = ActionGap), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val colors = MaterialTheme.colorScheme
-                    val accent = cinemaColors
+                Column(Modifier.padding(end = ActionGap), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val total = activeSources.size
-                    if (LocalDensity.current.fontScale <= 1.3f) SourceMix(total, liveCount)
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("已启用 $total 个源", style = MaterialTheme.typography.titleLarge)
-                        Text(buildAnnotatedString {
-                            if (total == 0) append("点开订阅即可启用来源")
-                            else {
-                                withStyle(SpanStyle(color = accent.ice)) { append("点播 ${total - liveCount}") }
-                                append("  ·  ")
-                                withStyle(SpanStyle(color = accent.apricot)) { append("直播 $liveCount") }
-                            }
-                        }, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    }
+                    Text("已启用 $total 个源", style = MaterialTheme.typography.titleLarge)
+                    Text(if (total == 0) "点开订阅即可启用来源" else "点播 ${total - liveCount}  ·  直播 $liveCount",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (canShare) GlassButton(onClick = { rows.close(); onExport() }) {
-                    Icon(painterResource(R.drawable.ic_share), null, Modifier.size(18.dp), tint = cinemaColors.ice)
+                    Icon(painterResource(R.drawable.ic_share), null, Modifier.size(18.dp), tint = accentIcon)
                     Spacer(Modifier.width(ActionGap))
                     Text("分享片源")
                 }
@@ -158,21 +122,21 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
         if (state.saved.subscriptions.isEmpty()) item {
             Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.fillMaxWidth()) {
                 EmptyPanel("还没有订阅", "添加订阅后，在首页搜索或浏览内容。", R.drawable.ic_library)
-                GlassButton(onClick=onAdd, colors=ButtonDefaults.buttonColors()) { Text("添加订阅") }
+                GlassButton(onClick=onAdd, colors=accentActionColors()) { Text("添加订阅") }
             }
         }
         itemsIndexed(state.saved.subscriptions, key = { _, sub -> "subscription:${sub.id}" }) { index, sub ->
             val lastIndex = state.saved.subscriptions.lastIndex
             val shape = groupRowShape(index, lastIndex)
             val importing = sub.id in state.importing
-            GroupRow(shape, index < lastIndex, Modifier.rowPlacement(this)) {
+            GroupRow(shape, index < lastIndex, Modifier.rowPlacement(this), dividerInset = preferenceIndent) {
                 SwipeActionCard(
                     "swipeSubscription:${sub.id}", rows.openId == sub.id, { rows.setOpen(sub.id, it) },
                     SwipeSlot * 2 + ActionGap, if (importing) "显示取消和删除" else "显示更新和删除",
                     onDragStart = { if (rows.openId != sub.id) rows.close() },
                     actions = { enabled ->
                         SwipeTile(enabled, grouped = true, onClick = { rows.close(); if (importing) onCancel(sub.id) else onUpdate(sub) }) {
-                            if (importing) Icon(painterResource(R.drawable.ic_close), "取消更新") else Icon(painterResource(R.drawable.ic_refresh), sub.updateLabel, tint = cinemaColors.ice)
+                            if (importing) Icon(painterResource(R.drawable.ic_close), "取消更新") else Icon(painterResource(R.drawable.ic_refresh), sub.updateLabel, tint = accentIcon)
                         }
                         SwipeTile(enabled, grouped = true, modifier = Modifier.padding(end = ActionGap),
                             onClick = { rows.close(); onDelete(sub) }, destructive = true) {
@@ -190,13 +154,12 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                             val kind = sub.sources.firstOrNull()?.kind
                             when {
                                 sub.sources.any { it.kind != kind } -> LibraryGlyph(R.drawable.ic_library)
-                                kind == SourceKind.LIVE -> LibraryGlyph(R.drawable.ic_live, warm = true)
+                                kind == SourceKind.LIVE -> LibraryGlyph(R.drawable.ic_live)
                                 else -> LibraryGlyph(R.drawable.ic_vod)
                             }
                         }) {
                         if (importing) PocketLoading(compact = true)
-                        else Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else PreferenceChevron()
                     }
                 }
             }

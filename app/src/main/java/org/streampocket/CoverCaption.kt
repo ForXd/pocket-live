@@ -73,7 +73,7 @@ internal fun CoverCaption(video: Video, modifier: Modifier, featured: Boolean = 
             }
             if (featured) {
                 Box(Modifier.size(IconFace)
-                    .background(Brush.linearGradient(listOf(Color(0x64ffffff), Color(0x34d7e8ff))), CircleShape)
+                    .background(Brush.linearGradient(listOf(Color(0x64ffffff), Color(0x34ffffff))), CircleShape)
                     .border(.75.dp, Color.White.copy(alpha = .27f), CircleShape)) {
                     Icon(painterResource(R.drawable.ic_chevron_right), "查看简介", Modifier.fillMaxSize().padding(6.dp),
                         tint = Color.White)

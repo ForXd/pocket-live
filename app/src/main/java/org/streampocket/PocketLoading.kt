@@ -21,7 +21,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -32,7 +31,7 @@ import androidx.compose.ui.unit.dp
 
 /** In-page waits use 28dp; feedback inside a row or control uses 18dp. */
 @Composable internal fun PocketLoading(modifier: Modifier = Modifier, compact: Boolean = false,
-    color: Color = cinemaColors.ice, progress: (() -> Float)? = null) {
+    color: Color = accentIcon, progress: (() -> Float)? = null) {
     val size = if (compact) 18.dp else 28.dp
     val stroke = if (compact) 2.dp else 3.dp
     when {
@@ -73,11 +72,11 @@ import androidx.compose.ui.unit.dp
 /** Only the paint interpolates. Accessibility and the numeric readout use the latest sample. */
 @Composable internal fun TransferProgress(modifier: Modifier = Modifier, progress: Float? = null) {
     val track = modifier.fillMaxWidth().height(3.dp)
-    val colors = cinemaColors
+    val ink = accentIcon
     val rail = MaterialTheme.colorScheme.onSurface.copy(alpha = .14f)
     val motion = ValueAnimator.areAnimatorsEnabled()
     if (progress == null) {
-        if (motion) LinearProgressIndicator(track, color = colors.ice, trackColor = rail)
+        if (motion) LinearProgressIndicator(track, color = ink, trackColor = rail)
         else Spacer(track.progressSemantics().drawWithCache {
             val radius = CornerRadius(size.height / 2)
             onDrawBehind { drawRoundRect(rail, cornerRadius = radius) }
@@ -90,13 +89,12 @@ import androidx.compose.ui.unit.dp
     val glint = MaterialTheme.colorScheme.surface
     Spacer(track.progressSemantics(target).drawWithCache {
         val radius = CornerRadius(size.height / 2)
-        val light = Brush.horizontalGradient(colors.tabIndicator)
         onDrawBehind {
             drawRoundRect(rail, cornerRadius = radius)
             // A fresh search or retry can reset progress. Never show the last job's head start.
             val end = size.width * minOf(target, fill?.value ?: target)
             if (end > 0f) {
-                inset(0f, 0f, size.width - end, 0f) { drawRoundRect(light, cornerRadius = radius) }
+                inset(0f, 0f, size.width - end, 0f) { drawRoundRect(ink, cornerRadius = radius) }
                 // The highlight is driven by the remaining distance to the actual sample.
                 // Once the network stops, there is no cosmetic animation left running.
                 val remaining = size.width * target - end

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.contentDescription
@@ -15,10 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.platform.testTag
@@ -49,7 +43,7 @@ import kotlinx.coroutines.launch
                     {picker=true},Modifier.testTag("liveSourcePicker"))
             }
             GlassIconButton(onClick={model.loadLive(refresh=true)}, accent=true, enabled=!s.liveLoading,
-                colors=refreshButtonColors(),
+                colors=accentButtonColors(),
                 modifier=Modifier.testTag("liveRefresh").semantics {
                     contentDescription = "刷新频道"
                     if (s.liveLoading) stateDescription = "正在加载频道"
@@ -118,10 +112,7 @@ import kotlinx.coroutines.launch
                         Text(channel.typeName.ifBlank { channel.source.name }, style=MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Box(Modifier.size(IconFace).background(colors.surfaceContainer, CircleShape),
-                        contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.ic_play), null, Modifier.size(20.dp), tint = colors.primary)
-                    }
+                    Icon(painterResource(R.drawable.ic_play), null, Modifier.size(24.dp), tint = accentIcon)
                 }
             } }
         }
@@ -131,29 +122,16 @@ import kotlinx.coroutines.launch
     }
 }
 
-/** Static broadcast rings are clipped to the tile. They never run animations or compete with a stream for bandwidth. */
+/** Tabular figures keep the channel column stable without a separate badge. */
 @Composable internal fun ChannelBadge(number: Int?) {
-    val colors = MaterialTheme.colorScheme
-    val alternate = number != null && number % 2 == 0
-    val accent = cinemaColors.apricot
-    Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-        .clip(MaterialTheme.shapes.medium)
-        .drawWithCache {
-            val origin = Offset(if (alternate) size.width else 0f, size.height)
-            val ring = Stroke(width = 1.5.dp.toPx())
-            val edge = accent.copy(alpha = .21f)
-            onDrawBehind {
-                drawRect(colors.surfaceContainerHigh)
-                drawCircle(edge, 12.dp.toPx(), origin, style = ring)
-                drawCircle(edge, 18.dp.toPx(), origin, style = ring)
-            }
-        }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.sizeIn(minWidth = 40.dp, minHeight = 48.dp).padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center) {
         if (number != null) {
             val label = number.toString().padStart(2, '0')
             // Keep the number in the row's spoken text alongside the title and group.
-            Text(label, Modifier.clearAndSetSemantics { text = AnnotatedString("频道序号 $number") }, color = colors.onSurface,
+            Text(label, Modifier.clearAndSetSemantics { text = AnnotatedString("频道序号 $number") }, color = MaterialTheme.colorScheme.tertiary,
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold))
-        } else Icon(painterResource(R.drawable.ic_live), null, Modifier.size(24.dp), tint = accent)
+        } else Icon(painterResource(R.drawable.ic_live), null, Modifier.size(24.dp), tint = accentIcon)
     }
 }
 

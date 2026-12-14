@@ -22,16 +22,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -135,7 +134,7 @@ internal fun UpdateSheet(
             Column(details, verticalArrangement = Arrangement.spacedBy(gap)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (!large) UpdateGlyph(status, 48)
+                    if (!large) UpdateGlyph(status, 40.dp)
                     Column(Modifier.weight(1f)) {
                         Text("应用更新", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                         Text("Pocket Live · ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall,
@@ -160,12 +159,11 @@ internal fun UpdateSheet(
         release.notes.lineSequence().map { it.trim().removePrefix("- ").removePrefix("* ") }
             .filter { it.isNotBlank() }.toList()
     }
-    val accent = cinemaColors
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("新版 ${release.version} · ${transferSize(release.bytes)}", style = MaterialTheme.typography.titleMedium)
         lines.forEach { line ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (lines.size > 1) Spacer(Modifier.padding(top = 9.dp).size(4.dp).background(accent.ice, CircleShape))
+                if (lines.size > 1) Spacer(Modifier.padding(top = 9.dp).size(4.dp).background(MaterialTheme.colorScheme.outline, CircleShape))
                 Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -207,7 +205,7 @@ internal fun UpdateSheet(
                 }
             },
             enabled = !launching && (!checking || ready || release == null),
-            colors = if (busy || release == null) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.buttonColors(),
+            colors = if (busy || release == null) ButtonDefaults.filledTonalButtonColors() else accentActionColors(),
             modifier = modifier
         ) {
             if (launching) PocketLoading(compact = true, color = MaterialTheme.colorScheme.onSurface)
@@ -252,7 +250,7 @@ internal fun UpdateSheet(
                 style = MaterialTheme.typography.titleSmall,
                 color = if (error != null) tones.error else tones.onSurface)
             if (downloading && connected) Text("${transfer.percent}%", Modifier.semantics { hideFromAccessibility() },
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), color = cinemaColors.ice)
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), color = tones.tertiary)
         }
         if (transfer.busy || transfer.phase == UpdatePhase.READY && error == null) {
             TransferProgress(Modifier.height(6.dp).testTag("updateProgress").semantics {
@@ -274,8 +272,8 @@ internal fun UpdateSheet(
     }
 }
 
-/** The Settings tile becomes a ring while a transfer is active. Only an unknown wait spins. */
-@Composable internal fun UpdateGlyph(status: UpdateStatus, size: Int = 36) {
+/** Only an active transfer adds a ring around the symbol. An unknown wait spins. */
+@Composable internal fun UpdateGlyph(status: UpdateStatus, size: Dp = PreferenceIconSize) {
     val transfer = status.download
     val ready = transfer.phase == UpdatePhase.READY
     val pending = status.checking || transfer.phase == UpdatePhase.VERIFYING ||
@@ -288,12 +286,9 @@ internal fun UpdateSheet(
         status.release == null && status.checked -> R.drawable.ic_check
         else -> R.drawable.ic_download
     }
-    val palette = cinemaColors
-    val tint = when (icon) {
-        R.drawable.ic_alert -> MaterialTheme.colorScheme.error
-        R.drawable.ic_check, R.drawable.ic_rules -> palette.apricot
-        else -> palette.ice
-    }
+    val tint = if (icon == R.drawable.ic_alert) MaterialTheme.colorScheme.error else accentIcon
+    val showRing = pending || transfer.busy
+    val glyphSize = if (showRing) size * .60f else size.coerceAtMost(32.dp)
     val motion = ValueAnimator.areAnimatorsEnabled()
     val progress = if (transfer.busy && !pending && motion)
         animateFloatAsState(transfer.fraction, tween(180, easing = LinearOutSlowInEasing), label = "downloadRing") else null
@@ -301,19 +296,15 @@ internal fun UpdateSheet(
         tween(230, delayMillis = 40, easing = LinearOutSlowInEasing), label = "updateCheck") else null
     val spin = if (pending && motion) rememberInfiniteTransition(label = "updateWait")
         .animateFloat(0f, 360f, infiniteRepeatable(tween(1250, easing = LinearEasing)), label = "updateAngle") else null
-    val tile = Modifier.size(size.dp)
-    val face = if (size == 36 && !pending && !transfer.busy) tile.libraryGlyphBackground(tint)
-        else tile.background(lerp(MaterialTheme.colorScheme.surfaceContainerLow, tint, .13f), CircleShape)
-    Box(face.drawWithCache {
+    Box(Modifier.size(size).drawWithCache {
         val ring = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
         val radius = this.size.minDimension / 2 - ring.width / 2
         val origin = Offset(ring.width / 2, ring.width / 2)
         val bounds = androidx.compose.ui.geometry.Size(radius * 2, radius * 2)
-        val light = Brush.linearGradient(palette.tabIndicator)
         onDrawBehind {
-            if (pending || transfer.busy) {
+            if (showRing) {
                 drawCircle(tint.copy(alpha = .15f), radius, style = ring)
-                drawArc(light, (spin?.value ?: 0f) - 90f,
+                drawArc(tint, (spin?.value ?: 0f) - 90f,
                     if (pending) 100f else 360f * minOf(transfer.fraction, progress?.value ?: transfer.fraction),
                     false, origin, bounds, style = ring)
             }
@@ -324,7 +315,7 @@ internal fun UpdateSheet(
                 Modifier.drawWithContent {
                     clipRect(right = this.size.width * check.value) { this@drawWithContent.drawContent() }
                 } else Modifier
-            Icon(painterResource(drawable), null, Modifier.size(if (size > 36) 24.dp else 20.dp).then(mark), tint = tint)
+            Icon(painterResource(drawable), null, Modifier.size(glyphSize).then(mark), tint = tint)
         }
         if (motion) AnimatedContent(icon, transitionSpec = {
             (fadeIn(tween(160)) + scaleIn(tween(240), initialScale = .72f)) togetherWith

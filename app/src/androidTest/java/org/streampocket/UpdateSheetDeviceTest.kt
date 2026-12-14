@@ -26,10 +26,10 @@ class UpdateSheetDeviceTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val notes = """
         - 下载时查看进度、文件大小和速度，收起后可以在设置中继续查看。
-        - 冷启动时，口袋标志和蓝杏色波纹一起过渡到首页。
+        - 冷启动时，口袋标志和蓝色波纹一起过渡到首页。
         - 订阅、历史与设置图标适配日夜主题。
     """.trimIndent()
-    private val release = AppRelease("0.81.0", "", "", notes, 3_200_000, "a".repeat(64))
+    private val release = AppRelease("0.82.0", "", "", notes, 3_200_000, "a".repeat(64))
     private val args = InstrumentationRegistry.getArguments()
 
     @Test fun progressPaintEasesToEachSampleAndResetsWithoutOvershooting() {
@@ -83,7 +83,7 @@ class UpdateSheetDeviceTest {
             ui.activity.setContent {
                 PocketTheme(if (args.getString("appearance") == "light") ThemeMode.LIGHT else ThemeMode.DARK) {
                     Surface(Modifier.fillMaxSize().systemBarsPadding()) {
-                        SettingsScreen(state.value, model, null, {}, {}, {}, {})
+                        SettingsScreen(state.value, model, null, {}, {}, {})
                     }
                     UpdateSheet(UpdateStatus(state.value, transfer.value), false, { checks++ },
                         { downloads++ }, { cancels++ }, { installs++ }, { hides++ })

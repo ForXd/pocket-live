@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun SpotlightButton(modifier: Modifier, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
     val source = remember { MutableInteractionSource() }
+    val accent = LocalAccent.current.pair.night
     val focus by source.collectIsFocusedAsState()
     var touchX by remember { mutableFloatStateOf(.5f) }
     var down by remember { mutableStateOf(false) }
@@ -69,28 +70,23 @@ internal fun SpotlightButton(modifier: Modifier, onClick: () -> Unit, content: @
             val bounce = if (t < .35f) t / .35f else (1f - t) / .65f
             scaleX = 1f - .065f * pressure.value + .027f * bounce * bounce
             scaleY = scaleX
-        }.background(if (focus) Color(0xe0454545) else Color(0xbc091018), CircleShape)
+        }.background(if (focus) Color(0xe0454545) else Color(0xbc0f1013), CircleShape)
         .drawWithCache {
             val r = minOf(29.dp.toPx(), size.width * .47f)
             val h = size.height
             val w = size.width
             val bottom = h - 1.dp.toPx()
-            val ice = Color(0xff7cc5ff)
-            val lilac = Color(0xffbacbff)
-            val pearl = Color(0xfffff4d8)
-            val amber = Color(0xffffb26f)
+            val pearl = lerp(accent, Color.White, .85f)
             fun bloom(tint: Color) = Brush.radialGradient(
                 0f to lerp(tint, Color.White, .55f), .17f to tint.copy(alpha = .81f),
                 .53f to tint.copy(alpha = .32f), .79f to tint.copy(alpha = .09f),
                 1f to tint.copy(alpha = 0f), center = Offset.Zero, radius = r
             )
             val core = bloom(pearl)
-            val coolEdge = bloom(ice)
-            val coolTrail = bloom(lilac)
-            val warmEdge = bloom(amber)
+            val edge = bloom(accent)
             val line = Brush.horizontalGradient(
-                .04f to ice.copy(alpha = 0f), .19f to ice, .34f to lilac, .50f to Color(0xffebffff),
-                .65f to pearl, .82f to amber, .96f to amber.copy(alpha = 0f)
+                .04f to accent.copy(alpha = 0f), .19f to accent, .50f to pearl,
+                .81f to accent, .96f to accent.copy(alpha = 0f)
             )
             val arc = Path().apply {
                 moveTo(.033f * w, .70f * h)
@@ -100,7 +96,7 @@ internal fun SpotlightButton(modifier: Modifier, onClick: () -> Unit, content: @
             }
             val rim = Stroke(width = 1.15.dp.toPx())
             val ray = Brush.horizontalGradient(
-                listOf(pearl.copy(alpha = 0f), Color(0xfff1ffff), pearl.copy(alpha = 0f)),
+                listOf(pearl.copy(alpha = 0f), Color(0xfff7f8ff), pearl.copy(alpha = 0f)),
                 startX = -r * .61f, endX = r * .61f
             )
             onDrawBehind {
@@ -123,13 +119,12 @@ internal fun SpotlightButton(modifier: Modifier, onClick: () -> Unit, content: @
                     val end = w * if (side == 0) .08f else .92f
                     val distance = (end - x) * travel
                     translate(x + distance, y - 4.dp.toPx() * travel * travel) {
-                        val edge = if (side == 0) coolEdge else warmEdge
                         scale(.91f, .39f, Offset.Zero) { drawCircle(edge, r, Offset.Zero, alpha = wave * .83f) }
                         scale(.62f, .105f, Offset.Zero) { drawCircle(edge, r, Offset.Zero, alpha = wave) }
                     }
                     translate(x + distance * .52f, y) {
                         scale(.78f, .34f, Offset.Zero) {
-                            drawCircle(if (side == 0) coolTrail else core, r, Offset.Zero, alpha = wave * .76f)
+                            drawCircle(core, r, Offset.Zero, alpha = wave * .76f)
                         }
                     }
                 }

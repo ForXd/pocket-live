@@ -10,7 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -23,30 +23,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"), STORAGE("存储与缓存"), RULES("来源广告规则") }
+internal enum class SettingsPage(val title:String) { ACCENT("自定义主题色"), NETWORK("播放与网络"), STORAGE("存储与缓存"), RULES("来源广告规则") }
 
-@Composable internal fun SettingsScreen(s:UiState,model:AppModel,page:SettingsPage?,navigate:(SettingsPage?)->Unit,appearance:()->Unit,updates:()->Unit,sourceRules:(Source)->Unit) {
+@Composable internal fun SettingsScreen(s:UiState,model:AppModel,page:SettingsPage?,navigate:(SettingsPage?)->Unit,updates:()->Unit,sourceRules:(Source)->Unit,accentDraft:AccentDraft?=null) {
     val context = LocalContext.current
 
     val sources = remember(page, s.saved.subscriptions) {
@@ -68,8 +60,13 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
         SettingsPage.RULES -> 0.dp
         else -> 12.dp
     }
-    LazyColumn(Modifier.widthIn(max=ListPageMaxWidth).fillMaxSize().testTag("settingsList"),
-        contentPadding=PaddingValues(start=PageGutter,end=PageGutter,bottom=20.dp+LocalDockInset.current),
+    // Keep every editor action above the floating dock when scrolled into view by focus.
+    val dock = LocalDockInset.current
+    val reserve = if (page == SettingsPage.ACCENT || !showPreferenceIcon) dock else 0.dp
+    // Clip at draw time. A second graphics layer can retain the last page on large-type devices.
+    LazyColumn(Modifier.widthIn(max=ListPageMaxWidth).fillMaxSize().padding(bottom=reserve)
+        .drawWithContent { clipRect { this@drawWithContent.drawContent() } }.testTag("settingsList"),
+        contentPadding=PaddingValues(start=PageGutter,end=PageGutter,bottom=20.dp+dock-reserve),
         verticalArrangement=Arrangement.spacedBy(sectionSpacing)) {
         if(page!=null) {
             item {
@@ -78,9 +75,12 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
                 if (page==SettingsPage.RULES) Spacer(Modifier.height(12.dp))
             }
             when(page) {
+                SettingsPage.ACCENT -> item {
+                    AccentEditor(checkNotNull(accentDraft)) { navigate(null) }
+                }
                 SettingsPage.NETWORK -> item {
                     SettingsPanel {
-                        SettingSwitch("允许未加密 HTTP","可能被监听或篡改，仅用于可信源",s.saved.allowHttp,model::allowHttp)
+                        SettingSwitch("允许未加密 HTTP","可能被监听或篡改，仅用于可信源",s.saved.allowHttp,onCheckedChange=model::allowHttp)
                     }
                 }
                 SettingsPage.STORAGE -> item {
@@ -92,7 +92,7 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
                                 style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.primary)
                             StorageMeter("封面缓存", usage.posterBytes, StorageBudget.POSTERS)
-                            StorageMeter("响应缓存", usage.responseBytes, StorageBudget.DISK_RESPONSES, cinemaColors.apricot)
+                            StorageMeter("响应缓存", usage.responseBytes, StorageBudget.DISK_RESPONSES)
                             val angle by animateFloatAsState(if (showUsage) 180f else 0f, tween(190), label = "usageArrow")
                             GlassTextButton(onClick = { showUsage = !showUsage }) {
                                 Text(if (showUsage) "收起用量明细" else "查看用量明细")
@@ -105,7 +105,7 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
                                 Column(verticalArrangement = Arrangement.spacedBy(ActionGap)) {
                                     Text("响应记录  ${usage.entries} / 64 条", style = MaterialTheme.typography.bodyMedium)
                                     Text("用户数据  ${Formatter.formatShortFileSize(context, usage.userDataBytes)}", style = MaterialTheme.typography.bodyMedium)
-                                    StorageMeter("响应内存", usage.memoryBytes, StorageBudget.MEMORY_RESPONSES, cinemaColors.apricot)
+                                    StorageMeter("响应内存", usage.memoryBytes, StorageBudget.MEMORY_RESPONSES)
                                 }
                             }
                         }
@@ -118,7 +118,7 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
                     }
                 }
                 SettingsPage.RULES -> {
-                    item { SettingsPanel { SettingSwitch("自动 HLS 广告过滤","仅过滤匹配明确广告路径的片段",s.saved.adFilter,model::filterAds) } }
+                    item { SettingsPanel { SettingSwitch("自动 HLS 广告过滤","仅过滤匹配明确广告路径的片段",s.saved.adFilter,onCheckedChange=model::filterAds) } }
                     if(sources.isEmpty()) item { Text("在订阅页添加点播来源后，可在这里配置规则。",Modifier.padding(horizontal=16.dp,vertical=12.dp)) }
                     else item {
                         Text("按来源配置精确路径规则", Modifier.padding(horizontal=16.dp,vertical=12.dp),
@@ -136,44 +136,48 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
             return@LazyColumn
         }
         item { PageHeading("设置",inset=0.dp) }
-        item { ContentCard(Modifier.fillMaxWidth()) {
-            SettingsEntry("外观设置",null,appearance,"settingsAppearance") { LibraryGlyph(R.drawable.ic_appearance, warm = true) }
-            ThemeChoices()
-            ContentDivider(Modifier.padding(horizontal=16.dp))
-            UpdateEntry(s, model.updater, updates) } }
-        item { Text("偏好与数据", Modifier.semantics { heading() }, style=MaterialTheme.typography.titleMedium) }
+        item(key = "appearance") {
+            ContentCard(Modifier.fillMaxWidth().testTag("settingsAppearance")) {
+                ThemeChoices()
+                ContentDivider(Modifier.padding(horizontal = 16.dp))
+                AccentChoices { navigate(SettingsPage.ACCENT) }
+            }
+        }
         item(key="searchHistory") {
             ContentCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(horizontal=16.dp)) {
-                    SettingSwitch("首页续播", "在推荐页显示最近未看完的作品", s.saved.showContinueWatching, model::setContinueWatching)
-                    ContentDivider()
-                    SettingSwitch("搜索历史","在本机保留最近 12 个搜索词，关闭时清空记录",s.saved.searchHistoryEnabled) { enabled ->
-                        if(!enabled && s.saved.recentSearches.isNotEmpty()) { disableHistory=true;clearTerms=true }
+                    SettingSwitch("首页续播", "在推荐页显示最近未看完的作品", s.saved.showContinueWatching, icon = R.drawable.ic_resume, onCheckedChange = model::setContinueWatching)
+                    ContentDivider(Modifier.padding(start = preferenceIndent))
+                    SettingSwitch("搜索历史", "本机保留 12 条，关闭即清空", s.saved.searchHistoryEnabled,
+                        icon = R.drawable.ic_search_history, action = {
+                            if (s.saved.recentSearches.isNotEmpty()) {
+                                GlassTextButton(onClick = { disableHistory = false; clearTerms = true },
+                                    modifier = Modifier.semantics { contentDescription = "清空搜索历史" },
+                                    contentPadding = PaddingValues(0.dp),
+                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.tertiary)
+                                ) { Text("清空") }
+                            }
+                        }) { enabled ->
+                        if (!enabled && s.saved.recentSearches.isNotEmpty()) { disableHistory = true; clearTerms = true }
                         else model.setSearchHistory(enabled)
                     }
-                    if(s.saved.recentSearches.isNotEmpty()) GlassTextButton(onClick={disableHistory=false;clearTerms=true},colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text("清空搜索历史") }
                 }
             }
         }
         item(key="destinations") {
             ContentCard(Modifier.fillMaxWidth()) {
-                SettingsPage.entries.forEachIndexed { index, destination ->
-                    if (index > 0) ContentDivider(Modifier.padding(horizontal=16.dp))
-                    val (summary,tag)=when(destination) {
-                        SettingsPage.NETWORK -> (if(s.saved.allowHttp) "已允许未加密 HTTP" else "仅允许 HTTPS") to "settingsNetwork"
-                        SettingsPage.STORAGE -> (s.storageUsage?.let {
-                            "缓存占用 ${Formatter.formatShortFileSize(context, it.responseBytes + it.posterBytes)}"
-                        } ?: "查看用量与清理缓存") to "settingsStorage"
-                        SettingsPage.RULES -> (if(s.saved.adFilter) "已开启 HLS 广告过滤" else "已关闭 HLS 广告过滤") to "settingsSourceRules"
-                    }
-                    SettingsEntry(destination.title,summary,{navigate(destination)},tag) {
-                        when (destination) {
-                            SettingsPage.NETWORK -> LibraryGlyph(R.drawable.ic_network)
-                            SettingsPage.STORAGE -> LibraryGlyph(R.drawable.ic_storage, warm = true)
-                            SettingsPage.RULES -> LibraryGlyph(R.drawable.ic_rules)
-                        }
-                    }
+                UpdateEntry(s, model.updater, updates)
+                @Composable fun destination(page: SettingsPage, summary: String, tag: String, icon: Int) {
+                    ContentDivider(Modifier.padding(start = 16.dp + preferenceIndent, end = 16.dp))
+                    SettingsEntry(page.title, summary, { navigate(page) }, tag) { LibraryGlyph(icon) }
                 }
+                destination(SettingsPage.NETWORK, if (s.saved.allowHttp) "已允许未加密 HTTP" else "仅允许 HTTPS",
+                    "settingsNetwork", R.drawable.ic_network)
+                destination(SettingsPage.STORAGE, s.storageUsage?.let {
+                    "缓存占用 ${Formatter.formatShortFileSize(context, it.responseBytes + it.posterBytes)}"
+                } ?: "查看用量与清理缓存", "settingsStorage", R.drawable.ic_storage)
+                destination(SettingsPage.RULES, if (s.saved.adFilter) "已开启 HLS 广告过滤" else "已关闭 HLS 广告过滤",
+                    "settingsSourceRules", R.drawable.ic_rules)
             }
         }
     }
@@ -181,7 +185,7 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
     }
 }
 
-@Composable private fun StorageMeter(name: String, bytes: Long, limit: Long, tint: Color = cinemaColors.ice) {
+@Composable private fun StorageMeter(name: String, bytes: Long, limit: Long) {
     val context = LocalContext.current
     val usage by animateFloatAsState((bytes.toFloat() / limit).coerceIn(0f, 1f), tween(220), label = "storageUsage")
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -192,100 +196,35 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
         }
         LinearProgressIndicator(
             progress = { usage }, modifier = Modifier.fillMaxWidth().height(6.dp),
-            color = tint, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            color = accentIcon, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             gapSize = 0.dp, drawStopIndicator = {}
         )
     }
 }
 
 @Composable private fun ThemeChoices() {
-    val selected = rememberThemeMode()
+    val selected = LocalThemeMode.current
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.medium
-    Row(Modifier.selectableGroup().fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+    Row(Modifier.selectableGroup().fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
         ThemeMode.entries.forEach { mode ->
             val active = mode == selected
             val interactions = remember { MutableInteractionSource() }
+            val ink = if (active) colors.tertiary else colors.onSurfaceVariant
+            val underline = animateFloatAsState(if (active) 1f else 0f, tween(160), label = "themeSelection")
             Column(
-                Modifier.weight(1f).testTag("themeChoice:$mode").clip(shape)
+                Modifier.weight(1f).testTag("themeChoice:$mode").clip(MaterialTheme.shapes.medium)
                     .selectable(active, interactionSource = interactions, indication = LocalIndication.current,
                         role = Role.RadioButton, onClick = { ThemePreference.write(context, mode) })
-                    .semantics { contentDescription = mode.title },
+                    .semantics { contentDescription = mode.title }
+                    .heightIn(min = 48.dp).padding(top = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Spacer(Modifier.fillMaxWidth().height(48.dp).pressFeedback(interactions).clip(shape)
-                    .border(if (active) 2.dp else 1.dp, if (active) colors.primary else colors.outlineVariant, shape)
-                    .themeLandscape(mode))
-                Text(when (mode) {
-                    ThemeMode.SYSTEM -> "自动"
-                    ThemeMode.LIGHT -> "日间"
-                    ThemeMode.DARK -> "夜间"
-                }, style = MaterialTheme.typography.labelLarge, color = if (active) colors.primary else colors.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-/** One mountain silhouette across the three swatches. Automatic mode shows both skies. */
-private fun Modifier.themeLandscape(mode: ThemeMode) = drawWithCache {
-    val w = size.width
-    val h = size.height
-    val far = Path().apply {
-        moveTo(0f, .62f * h)
-        lineTo(.19f * w, .44f * h)
-        lineTo(.35f * w, .58f * h)
-        lineTo(.55f * w, .36f * h)
-        lineTo(.82f * w, .64f * h)
-        lineTo(w, .46f * h)
-        lineTo(w, h)
-        lineTo(0f, h)
-        close()
-    }
-    val near = Path().apply {
-        moveTo(0f, .52f * h)
-        cubicTo(.22f * w, .63f * h, .29f * w, .89f * h, .48f * w, .78f * h)
-        cubicTo(.74f * w, .59f * h, .8f * w, .56f * h, w, .74f * h)
-        lineTo(w, h)
-        lineTo(0f, h)
-        close()
-    }
-    val nightBounds = Path().apply {
-        moveTo(if (mode == ThemeMode.SYSTEM) w * .60f else 0f, 0f)
-        lineTo(w, 0f)
-        lineTo(w, h)
-        lineTo(if (mode == ThemeMode.SYSTEM) w * .40f else 0f, h)
-        close()
-    }
-    val sun = Offset(.31f * w, .35f * h)
-    val moon = Offset(.73f * w, .30f * h)
-    val crescent = Path.combine(PathOperation.Difference,
-        Path().apply { addOval(Rect(moon, .135f * h)) },
-        Path().apply { addOval(Rect(moon + Offset(.06f * h, -.05f * h), .12f * h)) })
-    val daySky = Brush.verticalGradient(listOf(DayColors.secondaryContainer, DayColors.background, DayColors.tertiaryContainer),
-        endY = h * .6f)
-    val nightSky = Brush.verticalGradient(listOf(NightColors.background, NightColors.primaryContainer, NightColors.secondary),
-        endY = h * .85f)
-    val moonlight = Brush.radialGradient(listOf(NightColors.primary.copy(alpha = .54f), NightColors.primary.copy(alpha = 0f)),
-        center = moon, radius = (.55f * h).coerceAtLeast(1f))
-    onDrawBehind {
-        if (mode != ThemeMode.DARK) {
-            drawRect(daySky)
-            drawCircle(NightColors.tertiary, radius = h * .15f, center = sun)
-            drawPath(far, lerp(DayColors.primaryContainer, DayColors.secondary, .35f))
-            drawPath(near, lerp(DayColors.secondary, DayColors.primary, .62f))
-        }
-        if (mode != ThemeMode.LIGHT) {
-            clipPath(nightBounds) {
-                drawRect(nightSky)
-                drawRect(moonlight)
-                drawPath(crescent, NightColors.onSurface)
-                drawCircle(NightColors.onSurface, .7.dp.toPx(), Offset(.15f * w, .24f * h))
-                drawCircle(NightColors.onSurface, .5.dp.toPx(), Offset(.42f * w, .14f * h))
-                drawCircle(NightColors.onSurface, .7.dp.toPx(), Offset(.91f * w, .34f * h))
-                drawPath(far, NightColors.secondaryContainer)
-                drawPath(near, NightColors.background)
+                Icon(painterResource(mode.icon), null, Modifier.size(23.dp).pressFeedback(interactions), tint = ink)
+                Text(mode.label, style = MaterialTheme.typography.labelLarge, color = ink)
+                Spacer(Modifier.size(20.dp, 3.dp).graphicsLayer { scaleX = underline.value }
+                    .background(colors.tertiary, androidx.compose.foundation.shape.CircleShape))
             }
         }
     }
@@ -303,7 +242,7 @@ private fun Modifier.themeLandscape(mode: ThemeMode) = drawWithCache {
         contentDescription = title
         if (summary != null) stateDescription = summary
     }, leading = leading) {
-        Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        PreferenceChevron()
     }
 }
 

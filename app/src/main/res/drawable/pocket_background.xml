@@ -3,9 +3,9 @@
     <path android:fillType="evenOdd" android:pathData="M0,0H108V108H0Z">
         <aapt:attr name="android:fillColor">
             <gradient android:startX="32" android:startY="18" android:endX="76" android:endY="89">
-                <item android:offset="0" android:color="#285777" />
-                <item android:offset=".55" android:color="#081829" />
-                <item android:offset="1" android:color="#543324" />
+                <item android:offset="0" android:color="#2B468F" />
+                <item android:offset=".55" android:color="#131E42" />
+                <item android:offset="1" android:color="#12172B" />
             </gradient>
         </aapt:attr>
     </path>

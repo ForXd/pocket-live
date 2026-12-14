@@ -207,7 +207,7 @@ import androidx.compose.ui.text.style.LineBreak
                         }
                         if (compactTools) {
                             GlassIconButton(onClick={recommendationFilters.value=true},modifier=picker) {
-                                Icon(painterResource(R.drawable.ic_sort),null,tint=cinemaColors.ice)
+                                Icon(painterResource(R.drawable.ic_sort),null,tint=accentIcon)
                             }
                         } else {
                             if (!filterPane) GlassTextButton(onClick={recommendationFilters.value=true},modifier=picker.widthIn(max=tagWidth),
@@ -217,14 +217,13 @@ import androidx.compose.ui.text.style.LineBreak
                                 Icon(painterResource(R.drawable.ic_chevron_down),null,Modifier.size(16.dp))
                             }
                             GlassIconButton(onClick=::refreshRecommendations,accent=true,enabled=!s.recommendLoading,
-                                colors=refreshButtonColors(cinemaColors.refreshFace)) {
+                                colors=accentButtonColors()) {
                                 Icon(painterResource(R.drawable.ic_refresh),"刷新推荐")
                             }
                         }
                     }
                     GlassIconButton(onClick=onOpenSearch,accent=true,modifier=Modifier.testTag("openSearch"),
-                        colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=cinemaColors.searchFace,
-                            contentColor=cinemaColors.apricot)) {
+                        colors=accentButtonColors()) {
                         Icon(painterResource(R.drawable.ic_search),"搜索")
                     }
                 }
@@ -494,7 +493,7 @@ import androidx.compose.ui.text.style.LineBreak
             item { Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("推荐分类",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
                 if (compactTools) GlassIconButton(onClick={close();refresh()},enabled=!s.recommendLoading,
-                    colors=refreshButtonColors()) {
+                    colors=accentButtonColors()) {
                     Icon(painterResource(R.drawable.ic_refresh),"刷新推荐")
                 }
                 if (!filterPane) PocketClose(close)
@@ -573,7 +572,7 @@ import androidx.compose.ui.text.style.LineBreak
     }
     val menu: @Composable () -> Unit = {
         Box {
-            if(compact) GlassIconButton(onClick={expanded=true},modifier=Modifier.size(48.dp).testTag("discoverySort")) { Icon(painterResource(R.drawable.ic_sort),"排序：${selected.label}",tint=cinemaColors.ice) }
+            if(compact) GlassIconButton(onClick={expanded=true},modifier=Modifier.size(48.dp).testTag("discoverySort")) { Icon(painterResource(R.drawable.ic_sort),"排序：${selected.label}",tint=accentIcon) }
             else GlassTextButton(onClick={expanded=true},modifier=Modifier.heightIn(min=48.dp).testTag("discoverySort")) { Text("排序：${selected.label}");Icon(painterResource(R.drawable.ic_chevron_down),null) }
             GlassMenu(title="排序",expanded=expanded,onDismissRequest={expanded=false}) {
                 DiscoverySort.entries.forEach { option ->

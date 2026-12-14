@@ -39,7 +39,7 @@ internal fun episodeProgress(video:Video,history:List<History>):Map<String,Playb
     LinearProgressIndicator(
         progress = { fraction }, modifier = modifier.fillMaxWidth().height(3.dp)
             .semantics { stateDescription = watchDescription(fraction) },
-        color = cinemaColors.progress,
+        color = accentIcon,
         trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha=.12f),
         gapSize = 0.dp, drawStopIndicator = {}
     )
@@ -58,7 +58,7 @@ internal fun episodeProgress(video:Video,history:List<History>):Map<String,Playb
     val colors = MaterialTheme.colorScheme
     Surface(onClick=onClick,shadowElevation=0.dp,shape=MaterialTheme.shapes.medium,
         color=if (selected) colors.primaryContainer else colors.surfaceContainerLow,
-        border=BorderStroke(1.dp, if(selected) colors.primary else colors.outlineVariant.copy(alpha=.45f)),
+        border=BorderStroke(1.dp, if(selected) colors.tertiary else colors.outlineVariant.copy(alpha=.45f)),
         contentColor=if (selected) colors.onPrimaryContainer else colors.onSurface,
         modifier=modifier.semantics { this.selected=selected; if(label!=null) stateDescription=label }) {
         val secondary = label ?: if (selected) "当前集" else null
@@ -69,14 +69,14 @@ internal fun episodeProgress(video:Video,history:List<History>):Map<String,Playb
                 val start = 10.dp.toPx()
                 val y = size.height - 4.dp.toPx()
                 val stop = start + (size.width - 2 * start).coerceAtLeast(0f) * fraction
-                drawLine(colors.onSurfaceVariant, androidx.compose.ui.geometry.Offset(start, y),
+                drawLine(colors.tertiary, androidx.compose.ui.geometry.Offset(start, y),
                     androidx.compose.ui.geometry.Offset(stop, y), 2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
             }
         }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
             Text(episode.name,style=MaterialTheme.typography.labelLarge,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (info != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (selected) Icon(painterResource(R.drawable.ic_play), null, Modifier.size(13.dp))
+                if (selected) Icon(painterResource(R.drawable.ic_play), null, Modifier.size(13.dp), tint = colors.tertiary)
                 Text(info, modifier=Modifier.semantics { quality?.let { stateDescription=it.label } },
                     style=MaterialTheme.typography.labelSmall,color=if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
                     maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)

@@ -91,7 +91,7 @@ class LibraryActionsDeviceTest {
                 ui.activity.setContent {
                     PocketTheme {
                         Surface(Modifier.safeDrawingPadding()) {
-                            SettingsScreen(model.state.collectAsState().value, model, null, {}, {}, {}, {})
+                            SettingsScreen(model.state.collectAsState().value, model, null, {}, {}, {})
                         }
                     }
                 }

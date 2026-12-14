@@ -77,6 +77,8 @@ class SearchUiDeviceTest {
             ui.onNodeWithTag("nav:0").performClick()
             ui.onNodeWithTag("openSearch").performClick()
             ui.onNodeWithTag("searchInput").performTextReplacement("星河")
+            // Commit the text edit and settle the trailing controls before freezing animation time.
+            ui.onNodeWithContentDescription("开始搜索").assertIsEnabled()
             ui.mainClock.autoAdvance=false
             ui.onNodeWithContentDescription("开始搜索").performClick()
             ui.mainClock.advanceTimeBy(300)
@@ -128,6 +130,11 @@ class SearchUiDeviceTest {
             ui.waitUntil(10000) { !model.state.value.searching && model.state.value.results.size==4 }
             ui.onNodeWithTag("nav:3").performClick()
             ui.onNodeWithTag("settingsList").performScrollToNode(hasText("搜索历史"))
+            ui.onNodeWithContentDescription("清空搜索历史").performTouchInput { click() }
+            ui.onNodeWithText("清空搜索历史？").assertIsDisplayed()
+            ui.onNodeWithText("取消").performClick()
+            assertTrue(model.state.value.saved.searchHistoryEnabled)
+            assertEquals(listOf("星河"), model.state.value.saved.recentSearches)
             ui.onNodeWithText("搜索历史").performClick()
             ui.onNodeWithText("关闭并清空搜索历史？").assertIsDisplayed()
             ui.onNodeWithText("将删除 1 个最近搜索词。").assertIsDisplayed()

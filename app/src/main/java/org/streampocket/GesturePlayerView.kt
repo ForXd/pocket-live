@@ -246,6 +246,21 @@ class GesturePlayerView @JvmOverloads constructor(context:Context, attrs:android
         contentDescription="视频，单击显示控制，左右双击跳转10秒，长按连续跳转"
     }
 
+    private var transportAccent: Int? = null
+
+    /** Both Media3 drawables have an opaque light face and dark symbol. Multiplication
+     * keeps their contrast and alpha when the player swaps play for pause. */
+    internal fun setTransportAccent(argb: Int) {
+        if (transportAccent == argb) return
+        transportAccent = argb
+        findViewById<android.widget.ImageButton>(androidx.media3.ui.R.id.exo_play_pause)
+            ?.setColorFilter(argb, android.graphics.PorterDuff.Mode.MULTIPLY)
+        findViewById<androidx.media3.ui.DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress)?.apply {
+            setPlayedColor(argb)
+            setScrubberColor(argb)
+        }
+    }
+
     private fun styleSeekButton(id: Int, artwork: Int) {
         val button = findViewById<TextView>(id) ?: return
         button.apply {

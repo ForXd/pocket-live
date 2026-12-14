@@ -91,16 +91,16 @@ class DockPressDeviceTest {
         val idle = button.captureToImage().toPixelMap()
         fun lights(): Pair<Int, Int> {
             val frame = button.captureToImage().toPixelMap()
-            var ice = 0
-            var amber = 0
+            var left = 0
+            var right = 0
             for (y in frame.height * 2 / 3 until frame.height) for (x in 0 until frame.width) {
                 val pixel = frame[x, y]
                 val start = idle[x, y]
                 val blueShift = (pixel.blue - pixel.red) - (start.blue - start.red)
-                if (x < frame.width / 2 && blueShift > .10f) ice++
-                if (x >= frame.width / 2 && blueShift < -.10f) amber++
+                if (x < frame.width / 2 && blueShift > .10f) left++
+                if (x >= frame.width / 2 && blueShift > .10f) right++
             }
-            return ice to amber
+            return left to right
         }
         ui.mainClock.autoAdvance = false
         try {
@@ -113,10 +113,10 @@ class DockPressDeviceTest {
             button.performTouchInput { click() }
             ui.mainClock.advanceTimeBy(128)
             assertEquals(1, switches)
-            val (ice, amber) = lights()
+            val (left, right) = lights()
             if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                assertTrue("Cool and warm light on opposite sides: $ice / $amber", ice > 0 && amber > 0)
-            } else assertEquals(0 to 0, ice to amber)
+                assertTrue("Blue light on both sides: $left / $right", left > 0 && right > 0)
+            } else assertEquals(0 to 0, left to right)
             ui.mainClock.advanceTimeBy(370)
             assertEquals(0 to 0, lights())
         } finally {

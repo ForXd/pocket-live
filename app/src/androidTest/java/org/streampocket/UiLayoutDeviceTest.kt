@@ -222,7 +222,10 @@ class UiLayoutDeviceTest {
                     fun sampleEdges(): List<androidx.compose.ui.graphics.Color> {
                         val grid = ui.onNodeWithTag("recommendationGrid").captureToImage().toPixelMap()
                         val row = grid.width / 5
-                        return listOf(grid[2, row], grid[grid.width - 3, row])
+                        return listOf(grid[2, row], grid[grid.width - 3, row]).onEach { c ->
+                            val spread = maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue)
+                            assertTrue("The cast should stay subtle at the edge: $c", spread < .12f)
+                        }
                     }
                     val train = sampleEdges()
                     assertTrue("Blue and amber should flank the first poster",
@@ -236,7 +239,7 @@ class UiLayoutDeviceTest {
                         assertEquals(hero, ui.onNode(target, useUnmergedTree = true).getUnclippedBoundsInRoot())
                         val edges = sampleEdges()
                         when (id) {
-                            "2" -> assertTrue("Forest should pick up muted green", edges[0].green > edges[0].blue)
+                            "2" -> assertTrue("Forest should cast a slate shadow", edges[0].blue > edges[0].green && edges[0].blue > edges[0].red)
                             "3" -> assertTrue("Sea should have a blue right margin", edges[1].blue > edges[1].red)
                             else -> assertEquals("Loop should restore the initial colours", train, edges)
                         }
@@ -584,9 +587,11 @@ class UiLayoutDeviceTest {
                     ui.onNodeWithContentDescription("返回设置").performClick()
                 }
                 ui.onNodeWithTag("settingsList").performScrollToNode(hasTestTag("settingsAppearance"))
-                ui.onNodeWithTag("settingsAppearance").performClick()
-                capture("sheet-appearance")
+                ui.onNodeWithTag("customAccent").performClick()
+                ui.onNodeWithTag("colorPlane").assertIsDisplayed()
+                capture("design-theme-color")
                 instrument.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                ui.onNodeWithTag("settingsList").performScrollToNode(hasTestTag("settingsUpdates"))
                 ui.onNodeWithTag("settingsUpdates").performClick()
                 capture("sheet-update")
                 instrument.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)

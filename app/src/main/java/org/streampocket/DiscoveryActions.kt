@@ -39,20 +39,20 @@ internal fun Saved.homeResume(): History? {
 @Composable
 internal fun ContinueWatching(history: History, model: AppModel) {
     val playback = history.playback
-    val colors = cinemaColors
+    val colors = MaterialTheme.colorScheme
     val largeText = LocalDensity.current.fontScale > 1.3f
     ContentCard(Modifier.fillMaxWidth().testTag("homeResume"), onClick = { model.resume(history) }) {
-        Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(colors.resume))
+        Row(Modifier.fillMaxWidth()
             .padding(start = 10.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Poster(playback.video, model, Modifier.size(48.dp, 62.dp), shape = MaterialTheme.shapes.medium)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(playback.video.title, color = colors.play, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                Text(playback.video.title, color = colors.onSurface, style = MaterialTheme.typography.titleMedium, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
                 val details = listOf(playback.episode.name, HistoryGroups.progress(history)).filter { it.isNotBlank() }
                 val lines = if (largeText) details else listOf(details.joinToString(" · "))
                 lines.forEach { line ->
-                    Text(line, style = MaterialTheme.typography.bodySmall, color = colors.resumeMuted,
+                    Text(line, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                         maxLines = if (largeText) 1 else 2, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -60,11 +60,11 @@ internal fun ContinueWatching(history: History, model: AppModel) {
                 Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
                     watchFraction(playback)?.let { fraction ->
                         CircularProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxSize(),
-                            color = colors.progress, trackColor = colors.play.copy(alpha = .17f), strokeWidth = 2.dp)
+                            color = accentIcon, trackColor = colors.onSurface.copy(alpha = .17f), strokeWidth = 2.dp)
                     }
-                    Icon(painterResource(R.drawable.ic_play), if (largeText) "继续观看" else null, Modifier.size(20.dp), tint = colors.play)
+                    Icon(painterResource(R.drawable.ic_play), if (largeText) "继续观看" else null, Modifier.size(20.dp), tint = accentIcon)
                 }
-                if (!largeText) Text("继续观看", style = MaterialTheme.typography.labelMedium, color = colors.play)
+                if (!largeText) Text("继续观看", style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
             }
         }
     }
@@ -96,7 +96,7 @@ internal fun SpotlightControls(index: Int, count: Int, next: () -> Unit) {
         SpotlightButton(onClick = next, modifier = Modifier.testTag("nextSpotlight").semantics {
             stateDescription = "第 ${index + 1} 部，共 $count 部"
         }) {
-            Icon(painterResource(R.drawable.ic_shuffle), if (narrow) "换一部" else null, Modifier.size(16.dp), tint = NightCinema.ice)
+            Icon(painterResource(R.drawable.ic_shuffle), if (narrow) "换一部" else null, Modifier.size(16.dp), tint = Color.White)
             if (!narrow) Text("换一部", style = MaterialTheme.typography.labelMedium, color = Color.White)
         }
     }

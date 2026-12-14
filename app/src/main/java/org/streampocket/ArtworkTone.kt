@@ -81,7 +81,7 @@ internal fun interface ArtworkPixels {
     operator fun get(x: Int, y: Int): Int
 }
 
-// The backdrop can use muted greens and low-light blues that are too subtle for the caption.
+// Recognise forest artwork separately, so the backdrop can map it to slate instead of green.
 // Map hues to controlled day/night inks instead of placing raw poster colours under text.
 private fun filmHue(hue: Int): FilmHue = when (hue) {
     in 17..65 -> FilmHue.AMBER

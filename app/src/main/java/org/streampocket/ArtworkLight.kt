@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.layout
@@ -32,7 +33,8 @@ internal val LocalArtworkGlow = staticCompositionLocalOf<MutableState<ArtworkGlo
 private fun FilmHue.ink(dark: Boolean) = when (this) {
     FilmHue.BLUE -> if (dark) Color(0xff295372) else Color(0xffb4d3e7)
     FilmHue.AMBER -> if (dark) Color(0xff73472b) else Color(0xfff6d5af)
-    FilmHue.PINE -> if (dark) Color(0xff1e504c) else Color(0xffbedcd1)
+    // Forest artwork casts a neutral slate shadow, keeping green out of the controls.
+    FilmHue.PINE -> if (dark) Color(0xff444d63) else Color(0xffcbd1dd)
     FilmHue.CLAY -> if (dark) Color(0xff62372d) else Color(0xffeccdc2)
     FilmHue.INDIGO -> if (dark) Color(0xff393562) else Color(0xffd1c9ec)
     FilmHue.PLUM -> if (dark) Color(0xff633855) else Color(0xffeac8de)
@@ -44,8 +46,10 @@ internal fun ArtworkLight(glow: State<ArtworkGlow?>, modifier: Modifier) {
     val dark = LocalPocketDark.current
     val base = MaterialTheme.colorScheme.background
     val duration = if (ValueAnimator.areAnimatorsEnabled()) 390 else 0
-    val left = animateColorAsState(colors?.left?.ink(dark) ?: base, tween(duration), label = "heroLeft")
-    val right = animateColorAsState(colors?.right?.ink(dark) ?: base, tween(duration), label = "heroRight")
+    // Keep poster colour at the edges faint enough for the toolbar to read as one surface.
+    fun reflection(hue: FilmHue?) = if (hue == null) base else lerp(base, hue.ink(dark), .28f)
+    val left = animateColorAsState(reflection(colors?.left), tween(duration), label = "heroLeft")
+    val right = animateColorAsState(reflection(colors?.right), tween(duration), label = "heroRight")
     Spacer(modifier
         .drawWithCache {
             val top = lightHeight(size)

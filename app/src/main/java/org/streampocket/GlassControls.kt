@@ -82,7 +82,7 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
 }
 @Composable internal fun GlassIconButton(onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,
     shape:Shape=CircleShape,
-    colors:IconButtonColors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow,contentColor=MaterialTheme.colorScheme.onSurface),
+    colors:IconButtonColors=IconButtonDefaults.iconButtonColors(contentColor=MaterialTheme.colorScheme.onSurface),
     border:BorderStroke?=null,accent:Boolean=false,content:@Composable ()->Unit) {
     val target = if (border == null) modifier else modifier.border(border, shape)
     val fill = if(enabled) colors.containerColor else colors.disabledContainerColor
@@ -93,7 +93,7 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
         val face = if (enabled && accent && android.animation.ValueAnimator.areAnimatorsEnabled())
             Modifier.actionLight(interactions, fill, shape) else Modifier.pressFeedback(interactions).background(fill, shape)
         Box(Modifier.size(IconFace).then(face),contentAlignment=androidx.compose.ui.Alignment.Center) {
-            Box(Modifier.size(20.dp),propagateMinConstraints=true) { content() }
+            Box(Modifier.size(if (fill == Color.Transparent) 23.dp else 20.dp),propagateMinConstraints=true) { content() }
         }
     }
 }
@@ -128,14 +128,12 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
 
 // Scale a cached unit gradient to each indicator as it stretches.
 @Composable private fun selectionLight(): Brush {
-    val dark = LocalPocketDark.current
-    return remember(dark) {
-        val violet = Color(0xffb5a5ff)
+    val tint = accentIcon
+    return remember(tint) {
         Brush.radialGradient(
-            0f to if (dark) Color(0xbde7efff) else Color(0xb08ebaff),
-            .3f to Color(0x709dc7ff),
-            .58f to violet.copy(alpha = .21f),
-            1f to violet.copy(alpha = 0f),
+            0f to tint.copy(alpha = .64f),
+            .52f to tint.copy(alpha = .20f),
+            1f to tint.copy(alpha = 0f),
             center = Offset.Zero, radius = 1f
         )
     }
@@ -200,12 +198,16 @@ private fun Modifier.actionLight(interactions: MutableInteractionSource, fill: C
         val head = if (enabled) animateFloatAsState(target, spring(stiffness=1000f), label="dockLeadingEdge") else null
         val tail = if (enabled) animateFloatAsState(target, spring(stiffness=630f), label="dockTrailingEdge") else null
         val light = selectionLight()
+        val mark = accentIcon
         // The two edges share a target. Their separation drives the light, including on reversals.
         androidx.compose.ui.layout.Layout(modifier = Modifier.matchParentSize(), content = {
             Spacer(Modifier.testTag("dockSelection")
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (LocalPocketDark.current) .14f else .09f), CircleShape)
                 .drawBehind {
                     val separation = abs((head?.value ?: target) - (tail?.value ?: target))
+                    // The solid glyph and label carry the settled state. The line only guides the eye in transit.
+                    val height = 2.dp.toPx()
+                    drawRoundRect(mark, Offset(center.x - 7.dp.toPx(), size.height - height),
+                        Size(14.dp.toPx(), height), CornerRadius(height / 2), alpha = (separation * 9f).coerceAtMost(1f))
                     drawSelectionLight(light, (separation * 4f).coerceAtMost(.66f),
                         size.width / 2 + 10.dp.toPx(), size.height / 2 + 6.dp.toPx())
                 })
@@ -253,7 +255,7 @@ private val dockIconArrival = keyframes<Float> {
         .semantics { contentDescription=label }.graphicsLayer { alpha = opacity.value }
         .padding(top=2.dp,bottom=3.dp),
         horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally) {
-        val tint=if(selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+        val tint=if(selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
         androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides tint) {
             Box(Modifier.size(IconFace).graphicsLayer {
                 val scale = if (selected && enabled) iconScale.value else 1f
@@ -263,23 +265,23 @@ private val dockIconArrival = keyframes<Float> {
             },contentAlignment=androidx.compose.ui.Alignment.Center) {
                 icon()
             }
-            Text(label,style=MaterialTheme.typography.labelSmall,maxLines=1,
+            Text(label,style=MaterialTheme.typography.labelMedium,maxLines=1,
                 textDecoration=if(focused) TextDecoration.Underline else null,
                 modifier=Modifier.clearAndSetSemantics {})
         }
     }
 }
 
-/** One selected surface includes both icon and label, with a single accessible tab target. */
+/** A single accessible tab target for both icon and label. */
 @Composable internal fun PocketNavigationItem(selected:Boolean,label:String,onClick:()->Unit,
     modifier:Modifier=Modifier,icon:@Composable ()->Unit) {
-    val tint=if(selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    val fill = androidx.compose.animation.animateColorAsState(if(selected) glassFill(true) else Color.Transparent,
-        animationSpec=androidx.compose.animation.core.tween(160),label="navigationSelection").value
+    val tint by androidx.compose.animation.animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec=tween(160), label="navigationSelection")
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
     androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides tint) {
         Column(modifier.heightIn(min=64.dp)
-            .clip(shape).background(fill)
+            .clip(shape)
             .selectable(selected=selected,role=androidx.compose.ui.semantics.Role.Tab,onClick=onClick,
                 interactionSource=androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                 indication=androidx.compose.foundation.LocalIndication.current)
@@ -298,7 +300,7 @@ private val dockIconArrival = keyframes<Float> {
         val cell = maxWidth/count
         val enabled = android.animation.ValueAnimator.areAnimatorsEnabled()
         val light = selectionLight()
-        val ink = Brush.horizontalGradient(cinemaColors.tabIndicator)
+        val ink = accentIcon
         Box(Modifier.matchParentSize()) {
             Box(Modifier.align(androidx.compose.ui.Alignment.BottomStart)
                 .offset { androidx.compose.ui.unit.IntOffset((cell*(pagePosition()+.25f)).roundToPx(),0) }
@@ -322,8 +324,8 @@ private val dockIconArrival = keyframes<Float> {
 /** Static tinted surfaces stay inexpensive over the video and during list scrolling. */
 @Composable internal fun Modifier.smokeGlass(shape: Shape, outlined: Boolean = true): Modifier {
     val dark = LocalPocketDark.current
-    val top = if (dark) Color(0xff242930) else Color.White
-    val bottom = if (dark) Color(0xff13161b) else Color(0xffe7eaf0)
+    val top = if (dark) Color(0xff2c2e36) else Color.White
+    val bottom = if (dark) Color(0xff1c1e24) else Color(0xfff1f3f8)
     val tint = androidx.compose.runtime.remember(top, bottom) { Brush.linearGradient(listOf(top, bottom)) }
     val surface = clip(shape).background(tint, shape)
     return if (outlined) surface.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha=.34f), shape) else surface
@@ -331,7 +333,7 @@ private val dockIconArrival = keyframes<Float> {
 
 @Composable internal fun PocketBack(onClick: () -> Unit, modifier: Modifier = Modifier, label: String = "返回", overVideo: Boolean = false) {
     GlassIconButton(onClick=onClick,modifier=modifier.then(if(overVideo) Modifier else Modifier.offset(x=-IconFaceInset)),colors=IconButtonDefaults.filledTonalIconButtonColors(
-        containerColor=if(overVideo) Color.Black.copy(alpha=.50f) else MaterialTheme.colorScheme.surfaceContainerHighest,
+        containerColor=if(overVideo) Color.Black.copy(alpha=.50f) else Color.Transparent,
         contentColor=if(overVideo) Color.White else MaterialTheme.colorScheme.onSurface)) {
         Icon(painterResource(R.drawable.ic_back),label)
     }
@@ -362,8 +364,8 @@ private val dockIconArrival = keyframes<Float> {
         checked = checked,
         onCheckedChange = null,
         colors = SwitchDefaults.colors(
-            checkedTrackColor = colors.primary,
-            checkedThumbColor = colors.onPrimary,
+            checkedTrackColor = colors.tertiary,
+            checkedThumbColor = colors.onTertiary,
             checkedBorderColor = Color.Transparent,
             uncheckedTrackColor = colors.surfaceVariant,
             uncheckedThumbColor = colors.outline,

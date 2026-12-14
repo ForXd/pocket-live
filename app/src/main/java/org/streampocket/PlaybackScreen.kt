@@ -27,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.*
@@ -255,9 +256,12 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
     val pipWidth = if (supportsPip) IconTarget + ActionGap else 0.dp
     val showFullscreenSpeed = full && !isLive && usableWidth >= PageGutter * 2 + timestampWidth + speedWidth + pipWidth
     val fullscreenActions = pipWidth + if (showFullscreenSpeed) speedWidth else 0.dp
+    val pair = LocalAccent.current.pair
+    val darkControls = remember(pair) { pair.scheme(dark = true) }
+    val transportAccent = pair.night.toArgb()
     val showFullscreenHeader=full && !pip && !episodesOpen && !optionsOpen && state.alternativeSession == null &&
         (controlsVisible || error!=null || slowBuffering)
-    MaterialTheme(colorScheme=if(full || pip) NightColors else MaterialTheme.colorScheme) {
+    MaterialTheme(colorScheme=if(full || pip) darkControls else MaterialTheme.colorScheme) {
     if(optionsOpen && !pip) {
         FrostedDialog(onDismissRequest={optionsOpen=false},placement=if(full) GlassPlacement.SIDE else GlassPlacement.BOTTOM,immersive=full,tag="playbackOptions") {
             BackHandler { optionsOpen=false }
@@ -273,7 +277,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                         GlassTextButton(onClick={showGestures=!showGestures}) { Text(if(showGestures) "收起手势说明" else "全屏手势说明") }
                         if(showGestures) Text(fullscreenGestureHelp(isLive || playerView?.player?.isCurrentMediaItemLive==true),
                             style=MaterialTheme.typography.bodyMedium)
-                        SettingSwitch("流畅优先",if (isLive) "有多种清晰度时优先选择 720p 及以下" else "优先选择 720p 及以下。仅有一种清晰度时可尝试换源。",state.smoothPlayback,model::smoothPlayback)
+                        SettingSwitch("流畅优先",if (isLive) "有多种清晰度时优先选择 720p 及以下" else "优先选择 720p 及以下。仅有一种清晰度时可尝试换源。",state.smoothPlayback,onCheckedChange=model::smoothPlayback)
                         BufferingLabel { health }
                         if(state.saved.adFilter) Text(filterSummary.ifBlank { "广告过滤已启用" }+" · 可在设置页关闭",style=MaterialTheme.typography.bodySmall)
                         if(!isLive && state.detailLoading) LoadingStatus("正在加载选集…")
@@ -372,7 +376,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
             }
         }
     }
-    MaterialTheme(colorScheme=if(full || pip) NightColors else MaterialTheme.colorScheme) {
+    MaterialTheme(colorScheme=if(full || pip) darkControls else MaterialTheme.colorScheme) {
     CompositionLocalProvider(LocalContentColor provides if(full || pip) Color.White else MaterialTheme.colorScheme.onSurface) {
     Box(Modifier.fillMaxSize().background(if(full || pip) Color.Black else MaterialTheme.colorScheme.surface).testTag("playbackSurface")) {
         BoxWithConstraints(Modifier.fillMaxSize().then(if(full || pip) Modifier else Modifier.safeDrawingPadding())) {
@@ -395,6 +399,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                 }},
                 update={
                     controller.attach(it)
+                    it.setTransportAccent(transportAccent)
                     it.liveSource=isLive
                     it.bindGestureHints(gestureHint, levels) { lockedSpeed=it }
                     it.onScrub={ preview -> if(preview!=null) gestureHint.value=null; scrub.value=preview }
@@ -543,12 +548,10 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
     val textWidth = em * (if (live) 3 else 4) + 20.dp
     val stacked = canStep && slot < textWidth
     val showIcons = (if (stacked) (available - ActionGap) / 2 else slot) >= em * 3 + 44.dp
-    val colors = MaterialTheme.colorScheme
     val picker: @Composable (Modifier) -> Unit = { modifier ->
         GlassButton(onClick = open, modifier = modifier,
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-            colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primary,
-                contentColor = colors.onPrimary)) {
+            colors = accentActionColors()) {
             if (!canStep || stacked || slot >= textWidth + 24.dp) {
                 Icon(painterResource(if (live) R.drawable.ic_live else R.drawable.ic_episodes), null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -603,7 +606,7 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
                     val colors = MaterialTheme.colorScheme
                     Surface(onClick = { tune(channel) }, shape = MaterialTheme.shapes.medium,
                         color = if (active) colors.surfaceContainer else Color.Transparent,
-                        border = if (active) BorderStroke(1.dp, colors.primary) else null,
+                        border = if (active) BorderStroke(1.dp, colors.tertiary) else null,
                         contentColor = colors.onSurface,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("playerChannel:$i")
                             .semantics { selected = active }) {
@@ -616,7 +619,7 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
                                     color = colors.onSurfaceVariant,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            if (active) Icon(painterResource(R.drawable.ic_live), null, Modifier.size(22.dp), tint = colors.primary)
+                            if (active) Icon(painterResource(R.drawable.ic_live), null, Modifier.size(22.dp), tint = colors.tertiary)
                         }
                     }
                 }
@@ -657,7 +660,7 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
                     shape = MaterialTheme.shapes.medium,
                     color = if (active) colors.primaryContainer else colors.surfaceContainer,
                     contentColor = if (active) colors.onPrimaryContainer else colors.onSurface,
-                    border = if (active) BorderStroke(1.dp, colors.primary) else null,
+                    border = if (active) BorderStroke(1.dp, colors.tertiary) else null,
                     modifier = Modifier.widthIn(min = 64.dp, max = 148.dp).heightIn(min = IconTarget)
                         .testTag("inlineEpisode:$i").semantics {
                             selected = active
@@ -667,18 +670,18 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
                     Row(Modifier.drawBehind {
                         if (fraction != null && fraction > 0 && !active) {
                             val y = size.height - 2.dp.toPx()
-                            drawLine(colors.secondary, Offset(0f, y), Offset(size.width * fraction, y), 3.dp.toPx(), StrokeCap.Round)
+                            drawLine(colors.tertiary, Offset(0f, y), Offset(size.width * fraction, y), 3.dp.toPx(), StrokeCap.Round)
                         }
                     }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
-                        if (active) Icon(painterResource(R.drawable.ic_play), null, Modifier.size(14.dp))
+                        if (active) Icon(painterResource(R.drawable.ic_play), null, Modifier.size(14.dp), tint = colors.tertiary)
                         Text(episode.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
         GlassIconButton(accent = true, onClick = { list.requestScrollToItem(index) }, modifier = Modifier.testTag("inlineEpisodeLocate"),
-            colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = colors.secondaryContainer, contentColor = colors.onSecondaryContainer)) {
+            colors = accentButtonColors()) {
             Icon(painterResource(R.drawable.ic_locate), "定位当前集 · ${episodes[index].name}")
         }
     }
@@ -960,7 +963,7 @@ private data class ScrubTime(val position: Long, val duration: Long, val delta: 
             }
             LinearProgressIndicator(progress = {
                 state.value?.let { it.position.toFloat() / it.duration.coerceAtLeast(1) } ?: 0f
-            }, modifier = Modifier.fillMaxWidth(), color = NightColors.primary, trackColor = NightColors.outlineVariant,
+            }, modifier = Modifier.fillMaxWidth(), color = LocalAccent.current.pair.night, trackColor = NightColors.outlineVariant,
                 gapSize = 0.dp, drawStopIndicator = {})
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!preview.returning) Icon(painterResource(R.drawable.ic_speed), null,

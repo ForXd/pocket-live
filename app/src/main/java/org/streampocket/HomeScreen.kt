@@ -49,8 +49,7 @@ import androidx.compose.ui.unit.dp
                         if (cancelSearch != null) {
                             GlassIconButton(onClick=cancelSearch) { Icon(painterResource(R.drawable.ic_stop_search),"取消搜索") }
                         } else GlassIconButton(onClick=submit,accent=true,enabled=allowEmpty || query.isNotBlank(),
-                            colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.primary,
-                                contentColor=MaterialTheme.colorScheme.onPrimary)) { Icon(painterResource(R.drawable.ic_forward),"开始搜索") }
+                            colors=accentButtonColors()) { Icon(painterResource(R.drawable.ic_forward),"开始搜索") }
                     }
                 })
         }
@@ -98,7 +97,7 @@ import androidx.compose.ui.unit.dp
                 }
                 Box {
                     GlassIconButton(onClick={sortMenu=true},modifier=Modifier.testTag("searchSort")) {
-                        Icon(painterResource(R.drawable.ic_sort),"排序：${s.searchOrder.label}", tint = cinemaColors.ice)
+                        Icon(painterResource(R.drawable.ic_sort),"排序：${s.searchOrder.label}", tint = accentIcon)
                     }
                     GlassMenu(title="排序",expanded=sortMenu,onDismissRequest={sortMenu=false}) {
                         SearchOrder.entries.forEach { order -> DropdownMenuItem(text={Text(order.label)},
@@ -330,7 +329,7 @@ internal fun SearchLanding(s: UiState, query: String, posters: PosterStore, subm
         } else if (terms.isEmpty() && text.isNotEmpty()) {
             item {
                 GlassButton(onClick = { submit(text) }, modifier = Modifier.fillMaxWidth().testTag("searchTypedText"),
-                    colors = ButtonDefaults.buttonColors()) {
+                    colors = accentActionColors()) {
                     Text("搜索“$text”", maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }

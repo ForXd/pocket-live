@@ -90,7 +90,7 @@ import androidx.compose.ui.unit.dp
                     onClick = { model.play(detail.video, primary) },
                     modifier = Modifier.weight(1f).testTag("detailPlay"),
                     shape = MaterialTheme.shapes.large,
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
+                    colors = accentActionColors(),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {

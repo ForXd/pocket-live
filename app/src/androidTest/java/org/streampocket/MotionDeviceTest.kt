@@ -159,7 +159,7 @@ class MotionDeviceTest {
                     var enabled by remember { mutableStateOf(false) }
                     Column(Modifier.safeDrawingPadding()) {
                         SettingsGroup("动效测试","快速展开与收起") {
-                            SettingSwitch("测试选项","可在展开后正常操作",enabled,{enabled=it})
+                            SettingSwitch("测试选项","可在展开后正常操作",enabled) {enabled=it}
                         }
                         Text(if(enabled) "已开启" else "已关闭")
                     }

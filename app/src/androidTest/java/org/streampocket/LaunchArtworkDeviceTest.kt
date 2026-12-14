@@ -163,8 +163,8 @@ class LaunchArtworkDeviceTest {
         var left = pixels.width
         var right = -1
         var lit = 0
-        var ice = 0
-        var apricot = 0
+        var blueLeft = 0
+        var blueRight = 0
         var samples = 0
         for (y in 0 until pixels.height step 4) {
             for (x in 0 until pixels.width step 4) {
@@ -174,8 +174,10 @@ class LaunchArtworkDeviceTest {
                 val high = maxOf(color.red, color.green, color.blue)
                 brightest = maxOf(brightest, high)
                 darkest = minOf(darkest, high)
-                if (x < pixels.width * .34f && color.blue - color.red > .12f) ice++
-                if (x > pixels.width * .66f && color.red - color.blue > .12f) apricot++
+                if (color.blue - color.red > .12f && color.blue > color.green) {
+                    if (x < pixels.width * .34f) blueLeft++
+                    if (x > pixels.width * .66f) blueRight++
+                }
                 if (high > .25f) {
                     left = minOf(left, x)
                     right = maxOf(right, x)
@@ -184,8 +186,8 @@ class LaunchArtworkDeviceTest {
                 samples++
             }
         }
-        assertTrue("Blue and amber reflections on opposite sides: $ice / $apricot of $samples",
-            ice > samples * .004f && apricot > samples * .004f)
+        assertTrue("Blue reflections on both sides: $blueLeft / $blueRight of $samples",
+            blueLeft > samples * .004f && blueRight > samples * .004f)
         assertTrue("The reflections should span the screen: $left..$right of ${pixels.width}",
             right - left > pixels.width * .65f)
         assertTrue("Too little reflected light: $lit of $samples", lit > samples * .035f)
