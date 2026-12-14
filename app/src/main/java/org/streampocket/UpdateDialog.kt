@@ -44,8 +44,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun UpdateDialog(state: UiState, model: AppModel, updater: ApkUpdater = model.updater, close: () -> Unit) {
     val context = LocalContext.current
-    val transfer by updater.state.collectAsStateWithLifecycle()
-    val status = UpdateStatus(state, transfer)
+    val status = UpdateStatus(state, updater.state.collectAsStateWithLifecycle().value)
     val scope = rememberCoroutineScope()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     // Dismissing the sheet leaves the download running. Only the initiating, visible sheet
@@ -83,7 +82,7 @@ fun UpdateDialog(state: UiState, model: AppModel, updater: ApkUpdater = model.up
         launching = true
         if (context.packageManager.canRequestPackageInstalls()) install()
         else try {
-            awaitingPermission = status.download.release?.sha256
+            awaitingPermission = status.verifiedDigest
             permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri()))
         } catch (_: ActivityNotFoundException) {
             awaitingPermission = null
@@ -91,15 +90,16 @@ fun UpdateDialog(state: UiState, model: AppModel, updater: ApkUpdater = model.up
             updater.message("请在系统设置中允许此应用安装未知应用，然后返回安装")
         }
     }
-    LaunchedEffect(transfer.phase, status.download.phase, lifecycle, pending) {
-        if (transfer.phase == UpdatePhase.ERROR || transfer != status.download) pending = null
-        if (status.download.phase == UpdatePhase.READY && pending != null && lifecycle == Lifecycle.State.RESUMED) {
-            val matches = status.download.release?.sha256 == pending
+    // A download may advance between composition and this effect. A new byte count or
+    // speed sample must never invalidate the user's request for the same package.
+    val verified = status.verifiedDigest
+    LaunchedEffect(verified, pending, lifecycle) {
+        if (verified != null && pending == verified && lifecycle == Lifecycle.State.RESUMED) {
             pending = null
-            if (matches) requestInstall()
+            requestInstall()
         }
     }
-    UpdateSheet(status, launching, onCheck = { model.checkUpdates(true) },
+    UpdateSheet(status, launching, onCheck = { pending = null; model.checkUpdates(true) },
         onDownload = { pending = it.sha256; updater.download(it) },
         onCancel = { pending = null; updater.cancel() },
         onInstall = ::requestInstall, onClose = { pending = null; close() })

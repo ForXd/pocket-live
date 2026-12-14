@@ -49,9 +49,23 @@ class UpdateStatusTest {
         for (new in listOf(release.copy(version = "1.1.0"), release.copy(sha256 = "b".repeat(64)))) {
             val state = UiState(appRelease = new)
             assertEquals(UpdatePhase.IDLE, UpdateStatus(state, ready).download.phase)
+            assertNull(UpdateStatus(state, ready).verifiedDigest)
             assertEquals(new, UpdateStatus(state, ready).release)
             assertNull(UpdateStatus(state, failed).error)
         }
+    }
+
+    @Test fun installerIdentityDependsOnVerificationAndNeverOnProgressSamples() {
+        val state = UiState(appRelease = release)
+        val meter = DownloadMeter(release)
+        for (sample in listOf(UpdateTransfer(UpdatePhase.DOWNLOADING, release),
+            meter.record(8_538, 10)!!, meter.record(release.bytes, 20)!!,
+            UpdateTransfer(UpdatePhase.VERIFYING, release, release.bytes),
+            UpdateTransfer(UpdatePhase.ERROR, release, error = "校验失败"))) {
+            assertNull(UpdateStatus(state, sample).verifiedDigest)
+        }
+        val ready = UpdateTransfer(UpdatePhase.READY, release, release.bytes)
+        assertEquals(release.sha256, UpdateStatus(state, ready).verifiedDigest)
     }
 
     @Test fun restorePreservesVerifiedPackageAndCanRecoverNotesFromTheSameRelease() {

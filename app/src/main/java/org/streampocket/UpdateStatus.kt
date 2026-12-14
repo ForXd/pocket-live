@@ -9,6 +9,7 @@ internal class UpdateStatus(state: UiState, transfer: UpdateTransfer) {
         (AppUpdates.newer(latest.version, cached.version) ||
             (latest.version == cached.version && latest.sha256 != null && latest.sha256 != cached.sha256))
     val download = if (replaced) UpdateTransfer() else transfer
+    val verifiedDigest = if (download.phase == UpdatePhase.READY) download.release?.sha256 else null
     val release = when {
         download.busy -> cached
         download.phase == UpdatePhase.READY && latest?.version != cached?.version -> cached
