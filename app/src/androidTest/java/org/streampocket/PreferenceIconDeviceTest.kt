@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -46,7 +47,10 @@ class PreferenceIconDeviceTest {
         }
 
         val tool = ui.onNodeWithTag("searchTool").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
-        verifyGlyph(tool, 24, scheme.background)
+        // A hardware Tab key can leave Android in keyboard navigation mode. Park focus
+        // on a different control so the intentional focus highlight is outside the sample.
+        ui.onNodeWithTag("themeChoice:LIGHT").performSemanticsAction(SemanticsActions.RequestFocus)
+        verifyGlyph(tool.assertIsNotFocused(), 24, scheme.background)
         val enlarged = ui.density.fontScale > 1.3f
         for ((tag, title) in listOf("settingsUpdates" to "应用更新",
             "settingsNetwork" to "播放与网络", "settingsStorage" to "存储与缓存", "settingsSourceRules" to "来源广告规则")) {

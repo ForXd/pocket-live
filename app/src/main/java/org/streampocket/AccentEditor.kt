@@ -34,6 +34,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
@@ -139,6 +140,7 @@ internal class AccentDraft private constructor(initial: Hsv, text: String) {
     val seed = Color.hsv(hue, saturation, value)
     val pair = remember(seed) { AccentPair.fromSeed(seed) }
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val colors = MaterialTheme.colorScheme
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -164,7 +166,10 @@ internal class AccentDraft private constructor(initial: Hsv, text: String) {
                     },
                     shape = MaterialTheme.shapes.medium,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { focus.clearFocus() })
+                    keyboardActions = KeyboardActions(onDone = {
+                        focus.clearFocus()
+                        keyboard?.hide()
+                    })
                 )
                 Text(if (pair.day == seed) "夜间颜色会根据日间颜色自动生成。"
                     else "所选颜色较浅，日间图标已自动加深。夜间颜色自动生成。",

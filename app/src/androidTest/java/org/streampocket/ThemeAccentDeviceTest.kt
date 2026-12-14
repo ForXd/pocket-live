@@ -174,7 +174,7 @@ class ThemeAccentDeviceTest {
         tag("customAccent").performScrollTo().performClick()
         tag("accentHex").performScrollTo().performTextReplacement("7125BC")
         tag("accentHex").performImeAction()
-        tag("accentHex").assertTextContains("7125BC")
+        tag("accentHex").assertIsNotFocused().assertTextContains("7125BC")
         awaitTag("nav:2").performClick()
         tag("nav:3").performClick()
         tag("accentHex").assertTextContains("7125BC")
