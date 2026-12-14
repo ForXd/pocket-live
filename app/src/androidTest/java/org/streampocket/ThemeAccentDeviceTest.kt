@@ -94,7 +94,7 @@ class ThemeAccentDeviceTest {
             choice.performTouchInput { click() }.assertIsSelected()
             assertEquals(preset, ThemePreference.readAccent(ui.activity).preset)
             for (theme in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
-                tag("themeChoice:$theme").performClick()
+                tag("themeChoice:$theme").performScrollTo().performClick()
                 val pair = AccentChoice(preset).pair
                 ui.runOnIdle {
                     assertEquals(if (theme == ThemeMode.DARK) pair.night else pair.day, icon)
@@ -111,7 +111,7 @@ class ThemeAccentDeviceTest {
 
     @Test fun pickerTracksGesturesRejectsInvalidHexAndRetainsTheLastCustomColor() {
         openSettings()
-        tag("customAccent").performClick()
+        tag("customAccent").performScrollTo().performClick()
         tag("colorPlane").performScrollTo().performTouchInput {
             swipe(Offset(width * .35f, height * .15f), Offset(width * .74f, height * .30f))
         }
@@ -155,13 +155,13 @@ class ThemeAccentDeviceTest {
         assertEquals(if (dark) custom.pair.night else custom.pair.day, icon)
         capture("custom-applied")
 
-        tag("accent:AMBER").performClick()
-        tag("customAccent").performClick()
+        tag("accent:AMBER").performScrollTo().performClick()
+        tag("customAccent").performScrollTo().performClick()
         field.assertTextContains("A12BC3")
         enter("363647")
         tag("cancelAccent").performScrollTo().performTouchInput { click() }
         tag("accent:AMBER").assertIsSelected()
-        tag("customAccent").performClick()
+        tag("customAccent").performScrollTo().performClick()
         field.assertTextContains("A12BC3")
         tag("resetAccent").performScrollTo().performClick()
         tag("accent:BLUE").assertIsSelected()
@@ -170,8 +170,8 @@ class ThemeAccentDeviceTest {
 
     @Test fun unsavedDraftSurvivesRecreationAndBackOnlyDiscardsTheDraft() {
         openSettings(observe = false)
-        tag("accent:ROSE").performClick()
-        tag("customAccent").performClick()
+        tag("accent:ROSE").performScrollTo().performClick()
+        tag("customAccent").performScrollTo().performClick()
         tag("accentHex").performScrollTo().performTextReplacement("7125BC")
         tag("accentHex").performImeAction()
         tag("accentHex").assertTextContains("7125BC")
@@ -184,7 +184,7 @@ class ThemeAccentDeviceTest {
         ui.waitUntil(10000) { ui.runOnUiThread { ui.activity.hasWindowFocus() } }
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
         awaitTag("accent:ROSE").assertIsSelected()
-        tag("customAccent").performClick()
+        tag("customAccent").performScrollTo().performClick()
         tag("accentHex").assertTextContains(AccentPreset.ROSE.day.hex())
         tag("saveAccent").performScrollTo().performClick()
         ui.activityRule.scenario.recreate()

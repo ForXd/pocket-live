@@ -351,7 +351,8 @@ private val dockIconArrival = keyframes<Float> {
 }
 
 @Composable internal fun PageHeading(title: String, inset: androidx.compose.ui.unit.Dp = PageGutter, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().heightIn(min=60.dp).padding(horizontal=inset),
+    val height = if (windowSizeDp().height < 500.dp) IconTarget else 60.dp
+    Row(Modifier.fillMaxWidth().heightIn(min=height).padding(horizontal=inset),
         horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
         Text(title,Modifier.weight(1f).testTag("pageHeading"),style=MaterialTheme.typography.headlineMedium, color=MaterialTheme.colorScheme.onSurface)
         actions()

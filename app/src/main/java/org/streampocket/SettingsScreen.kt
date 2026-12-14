@@ -62,7 +62,8 @@ internal enum class SettingsPage(val title:String) { ACCENT("自定义主题色"
     }
     // Keep every editor action above the floating dock when scrolled into view by focus.
     val dock = LocalDockInset.current
-    val reserve = if (page == SettingsPage.ACCENT || !showPreferenceIcon) dock else 0.dp
+    val short = windowSizeDp().height < 500.dp
+    val reserve = if (page == SettingsPage.ACCENT || short || !showPreferenceIcon) dock else 0.dp
     // Clip at draw time. A second graphics layer can retain the last page on large-type devices.
     LazyColumn(Modifier.widthIn(max=ListPageMaxWidth).fillMaxSize().padding(bottom=reserve)
         .drawWithContent { clipRect { this@drawWithContent.drawContent() } }.testTag("settingsList"),
@@ -138,9 +139,21 @@ internal enum class SettingsPage(val title:String) { ACCENT("自定义主题色"
         item { PageHeading("设置",inset=0.dp) }
         item(key = "appearance") {
             ContentCard(Modifier.fillMaxWidth().testTag("settingsAppearance")) {
-                ThemeChoices()
-                ContentDivider(Modifier.padding(horizontal = 16.dp))
-                AccentChoices { navigate(SettingsPage.ACCENT) }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    if (short && maxWidth >= 500.dp && showPreferenceIcon) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(2f)) { ThemeChoices() }
+                            VerticalDivider(Modifier.height(80.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                            Column(Modifier.weight(3f)) { AccentChoices { navigate(SettingsPage.ACCENT) } }
+                        }
+                    } else {
+                        Column {
+                            ThemeChoices()
+                            ContentDivider(Modifier.padding(horizontal = 16.dp))
+                            AccentChoices { navigate(SettingsPage.ACCENT) }
+                        }
+                    }
+                }
             }
         }
         item(key="searchHistory") {
