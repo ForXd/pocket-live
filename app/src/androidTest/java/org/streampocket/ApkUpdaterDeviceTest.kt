@@ -9,12 +9,17 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.mockwebserver.*
 import okio.Buffer
+import okio.ForwardingSource
+import okio.buffer
 import org.junit.*
 import org.junit.Assert.*
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
@@ -121,8 +126,24 @@ class ApkUpdaterDeviceTest {
     private fun exerciseDownload(collapse: Boolean) {
         val bytes = instrument.context.assets.open("update-fixture.apk").use { it.readBytes() }
         val server = MockWebServer().apply { start() }
+        val collapsed = CountDownLatch(1)
         val client = OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY).addInterceptor { chain ->
-            chain.proceed(chain.request().newBuilder().url(server.url("/update.apk")).build())
+            val response = chain.proceed(chain.request().newBuilder().url(server.url("/update.apk")).build())
+            if (!collapse) return@addInterceptor response
+            // Synchronize with the UI instead of racing a tiny fixture against Compose's idle wait.
+            val body = checkNotNull(response.body)
+            val source = object : ForwardingSource(body.source()) {
+                private var first = true
+                override fun read(sink: Buffer, byteCount: Long): Long {
+                    if (first) {
+                        first = false
+                        return super.read(sink, minOf(byteCount, 1024L))
+                    }
+                    if (!collapsed.await(30, TimeUnit.SECONDS)) throw IOException("Update sheet did not close")
+                    return super.read(sink, byteCount)
+                }
+            }
+            response.newBuilder().body(source.buffer().asResponseBody(body.contentType(), body.contentLength())).build()
         }.build()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val visible = mutableStateOf(true)
@@ -142,7 +163,7 @@ class ApkUpdaterDeviceTest {
         try {
             if (!collapse) server.enqueue(MockResponse().setResponseCode(503))
             val ok = MockResponse().setBody(Buffer().write(bytes))
-            if (collapse) ok.throttleBody(256, 160, TimeUnit.MILLISECONDS)
+            if (collapse) ok.throttleBody(1024, 125, TimeUnit.MILLISECONDS)
             server.enqueue(ok)
             ui.runOnUiThread {
                 val model = ViewModelProvider(ui.activity)[AppModel::class.java]
@@ -160,6 +181,8 @@ class ApkUpdaterDeviceTest {
                 ui.onNodeWithText("收起").performClick()
                 ui.onNodeWithTag("glassDialog").assertDoesNotExist()
                 ui.onNodeWithTag("settingsUpdates").assert(hasText("正在下载", substring = true))
+                assertTrue(updater.state.value.received in 1L until bytes.size.toLong())
+                collapsed.countDown()
                 ui.waitUntil(12_000) { updater.state.value.phase == UpdatePhase.READY }
                 ui.onNodeWithTag("settingsUpdates").assert(hasStateDescription("可安装更新")).performClick()
                 ui.onNodeWithText("安装包已就绪").assertIsDisplayed()
@@ -177,6 +200,7 @@ class ApkUpdaterDeviceTest {
             assertEquals(1, launches.get())
             assertEquals(if (collapse) 1 else 2, server.requestCount)
         } finally {
+            collapsed.countDown()
             instrument.removeMonitor(monitor)
             runBlocking { scope.coroutineContext[Job]!!.cancelAndJoin() }
             ui.runOnUiThread { ui.activity.viewModelStore.clear() }
