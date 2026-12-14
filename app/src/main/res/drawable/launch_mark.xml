@@ -1,0 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Use the same central 192dp in Android's 288dp splash icon slot as the in-app mark. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/pocket_mark"
+    android:inset="16.66667%" />

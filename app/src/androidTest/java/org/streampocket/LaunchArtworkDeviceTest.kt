@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -60,7 +61,7 @@ class LaunchArtworkDeviceTest {
         val initial = artwork.captureToImage()
         val first = initial.toPixelMap()
         assertEquals(aspect, first.width.toFloat() / first.height, .02f)
-        assertWaveField(first)
+        assertPocketMark(first)
         val capture = aspect < 1f && InstrumentationRegistry.getArguments().getString("captureLaunch") == "true"
         val later = if (capture) {
             val files = InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null)
@@ -79,6 +80,7 @@ class LaunchArtworkDeviceTest {
             artwork.captureToImage().toPixelMap()
         }
         val motion = ValueAnimator.areAnimatorsEnabled()
+        assertPocketMark(later)
         assertWaveField(later)
         assertMotion(first, later, motion)
         ui.mainClock.advanceTimeBy(2_500)
@@ -145,12 +147,24 @@ class LaunchArtworkDeviceTest {
         } finally { if (frame !== bitmap) frame.recycle() }
     }
 
+    private fun assertPocketMark(pixels: PixelMap) {
+        val side = minOf(with(ui.density) { 192.dp.toPx() }, minOf(pixels.width, pixels.height) * .68f)
+        val cx = pixels.width / 2
+        val cy = pixels.height / 2
+        val left = pixels[cx - (.14f * side).roundToInt(), cy]
+        assertTrue("Pearl pocket must be centred", minOf(left.red, left.green, left.blue) > .78f)
+        val cutout = pixels[cx, cy]
+        assertTrue("Play aperture must stay dark", maxOf(cutout.red, cutout.green, cutout.blue) < .21f)
+    }
+
     private fun assertWaveField(pixels: PixelMap) {
         var darkest = 1f
         var brightest = 0f
         var left = pixels.width
         var right = -1
         var lit = 0
+        var ice = 0
+        var apricot = 0
         var samples = 0
         for (y in 0 until pixels.height step 4) {
             for (x in 0 until pixels.width step 4) {
@@ -158,10 +172,10 @@ class LaunchArtworkDeviceTest {
                 assertTrue("The magenta test window is visible at ($x, $y)",
                     !(color.red > .99f && color.green < .01f && color.blue > .99f))
                 val high = maxOf(color.red, color.green, color.blue)
-                val low = minOf(color.red, color.green, color.blue)
                 brightest = maxOf(brightest, high)
                 darkest = minOf(darkest, high)
-                assertTrue("Launch light should stay neutral at ($x, $y)", high - low <= .02f)
+                if (x < pixels.width * .34f && color.blue - color.red > .12f) ice++
+                if (x > pixels.width * .66f && color.red - color.blue > .12f) apricot++
                 if (high > .25f) {
                     left = minOf(left, x)
                     right = maxOf(right, x)
@@ -170,7 +184,9 @@ class LaunchArtworkDeviceTest {
                 samples++
             }
         }
-        assertTrue("The silver waves should span the screen: $left..$right of ${pixels.width}",
+        assertTrue("Blue and amber reflections on opposite sides: $ice / $apricot of $samples",
+            ice > samples * .004f && apricot > samples * .004f)
+        assertTrue("The reflections should span the screen: $left..$right of ${pixels.width}",
             right - left > pixels.width * .65f)
         assertTrue("Too little reflected light: $lit of $samples", lit > samples * .035f)
         assertTrue("The waves should be distinct from the dark background", brightest - darkest > .18f)

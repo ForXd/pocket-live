@@ -1,0 +1,6 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/launch_stage" />
+    <item android:gravity="center" android:width="192dp" android:height="192dp"
+        android:drawable="@drawable/pocket_mark" />
+</layer-list>

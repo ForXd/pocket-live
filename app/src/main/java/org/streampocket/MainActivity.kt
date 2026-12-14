@@ -51,7 +51,12 @@ private val destinations = listOf(
 
 @Composable
 private fun Destination.Glyph(selected: Boolean) {
-    Icon(painterResource(if (selected) solid else outline), null, Modifier.size(24.dp))
+    val tint = when {
+        !selected -> LocalContentColor.current
+        id == 0 || id == 1 -> cinemaColors.ice
+        else -> cinemaColors.apricot
+    }
+    Icon(painterResource(if (selected) solid else outline), null, Modifier.size(24.dp), tint = tint)
 }
 
 @Composable
@@ -89,6 +94,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState); enableEdgeToEdge(
             statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = androidx.activity.SystemBarStyle.auto(android.graphics.Color.TRANSPARENT,android.graphics.Color.TRANSPARENT))
+        if (coldStart && android.os.Build.VERSION.SDK_INT >= 31) {
+            // The app's first frame already contains the mark. Avoid a second system fade over it.
+            splashScreen.setOnExitAnimationListener { it.remove() }
+        }
         androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF)
         setContent {
             val model = viewModel<AppModel>()
@@ -485,7 +494,10 @@ class MainActivity : ComponentActivity() {
                             manageSources=::openSubscriptions,clearLiveSearch={liveQuery=""},onOpenSearch=::openSearch,showHeader=!searchOpen,trialVisible=!inline)
                     }
                 }
-                3 -> SettingsScreen(s,model,settingsPage,{if(it==null) backFromSettings() else settingsPage=it},{appearanceOpen=true},{updatesOpen=true;model.checkUpdates(force=true)},
+                3 -> SettingsScreen(s,model,settingsPage,{if(it==null) backFromSettings() else settingsPage=it},{appearanceOpen=true},{
+                    updatesOpen = true
+                    if (!model.updater.state.value.busy) model.checkUpdates(force = true)
+                },
                     { source -> ruleSource=source;ruleText=s.saved.adRules[source.key].orEmpty().joinToString("\n") })
                 1 -> if (activeSubscription == null) {
                     SubscriptionList(s, subscriptionListState, onOpen = { subscriptionId = it.id },

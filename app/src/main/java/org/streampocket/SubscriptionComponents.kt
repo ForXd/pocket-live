@@ -64,6 +64,7 @@ private enum class SourceView(val label: String) {
 /** The two arcs describe the same deduplicated source counts as the adjacent text. */
 @Composable private fun SourceMix(total: Int, live: Int) {
     val colors = MaterialTheme.colorScheme
+    val accent = cinemaColors
     Box(Modifier.size(44.dp).drawBehind {
         val stroke = 3.dp.toPx()
         val origin = Offset(stroke / 2, stroke / 2)
@@ -72,8 +73,8 @@ private enum class SourceView(val label: String) {
         val outline = Stroke(stroke)
         if (total == 0) drawCircle(colors.outlineVariant, bounds.width / 2, style = outline)
         else {
-            if (total > live) drawArc(colors.primary, -90f, vodArc, false, origin, bounds, style = outline)
-            if (live > 0) drawArc(colors.secondary, vodArc - 90f, 360f - vodArc, false, origin, bounds, style = outline)
+            if (total > live) drawArc(accent.ice, -90f, vodArc, false, origin, bounds, style = outline)
+            if (live > 0) drawArc(accent.apricot, vodArc - 90f, 360f - vodArc, false, origin, bounds, style = outline)
         }
     }, contentAlignment = Alignment.Center) {
         Icon(painterResource(R.drawable.ic_library_solid), null, Modifier.size(22.dp),
@@ -132,6 +133,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                 Row(Modifier.padding(end = ActionGap), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val colors = MaterialTheme.colorScheme
+                    val accent = cinemaColors
                     val total = activeSources.size
                     if (LocalDensity.current.fontScale <= 1.3f) SourceMix(total, liveCount)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -139,15 +141,15 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                         Text(buildAnnotatedString {
                             if (total == 0) append("点开订阅即可启用来源")
                             else {
-                                withStyle(SpanStyle(color = colors.primary)) { append("点播 ${total - liveCount}") }
+                                withStyle(SpanStyle(color = accent.ice)) { append("点播 ${total - liveCount}") }
                                 append("  ·  ")
-                                withStyle(SpanStyle(color = colors.secondary)) { append("直播 $liveCount") }
+                                withStyle(SpanStyle(color = accent.apricot)) { append("直播 $liveCount") }
                             }
                         }, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     }
                 }
                 if (canShare) GlassButton(onClick = { rows.close(); onExport() }) {
-                    Icon(painterResource(R.drawable.ic_share), null, Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_share), null, Modifier.size(18.dp), tint = cinemaColors.ice)
                     Spacer(Modifier.width(ActionGap))
                     Text("分享片源")
                 }
@@ -170,7 +172,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                     onDragStart = { if (rows.openId != sub.id) rows.close() },
                     actions = { enabled ->
                         SwipeTile(enabled, grouped = true, onClick = { rows.close(); if (importing) onCancel(sub.id) else onUpdate(sub) }) {
-                            if (importing) Icon(painterResource(R.drawable.ic_close), "取消更新") else Icon(painterResource(R.drawable.ic_refresh), sub.updateLabel)
+                            if (importing) Icon(painterResource(R.drawable.ic_close), "取消更新") else Icon(painterResource(R.drawable.ic_refresh), sub.updateLabel, tint = cinemaColors.ice)
                         }
                         SwipeTile(enabled, grouped = true, modifier = Modifier.padding(end = ActionGap),
                             onClick = { rows.close(); onDelete(sub) }, destructive = true) {

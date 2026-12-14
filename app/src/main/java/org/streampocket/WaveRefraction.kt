@@ -2,22 +2,16 @@
 package org.streampocket
 
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.PI
 import kotlin.math.sin
 
-/** Pull the live page towards the moving lens, then settle it back into its layout. */
-internal fun Modifier.waveRefraction(progress: () -> Float) = drawWithContent {
+/** Change only the page layer's transform while the first grid is revealed. */
+internal fun Modifier.waveRefraction(progress: () -> Float) = graphicsLayer {
     val reveal = progress()
-    if (reveal <= 0f || reveal >= 1f) {
-        drawContent()
-    } else {
-        val pull = sin(reveal * PI).toFloat()
-        val pivot = Offset(size.width * .58f, size.height * waveFrontY(.58f, reveal))
-        scale(1f + .006f * pull, 1f + .025f * pull, pivot) {
-            this@drawWithContent.drawContent()
-        }
-    }
+    val pull = sin(reveal * PI).toFloat()
+    transformOrigin = TransformOrigin(.58f, waveFrontY(.58f, reveal))
+    scaleX = 1f + .006f * pull
+    scaleY = 1f + .025f * pull
 }

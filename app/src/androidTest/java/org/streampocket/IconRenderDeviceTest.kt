@@ -27,7 +27,8 @@ class IconRenderDeviceTest {
         R.drawable.ic_previous, R.drawable.ic_play, R.drawable.ic_pause, R.drawable.ic_next,
         R.drawable.ic_episodes, R.drawable.ic_locate, R.drawable.ic_switch_source, R.drawable.ic_speed,
         R.drawable.ic_brightness, R.drawable.ic_volume, R.drawable.ic_mute, R.drawable.ic_locked,
-        R.drawable.ic_fullscreen_enter, R.drawable.ic_pip
+        R.drawable.ic_fullscreen_enter, R.drawable.ic_pip, R.drawable.ic_download, R.drawable.ic_appearance,
+        R.drawable.ic_alert
     )
 
     @Test fun launcherAndThemedMaskKeepTheSamePocketAndPlayCutout() {
@@ -62,7 +63,7 @@ class IconRenderDeviceTest {
     }
 
     @Test fun glyphsRenderAtSmallSizesWithClearEdges() {
-        val sheet = createBitmap(960, 1020)
+        val sheet = createBitmap(960, 1140)
         val canvas = Canvas(sheet)
         canvas.drawColor(0xff101115.toInt())
         val glyph = createBitmap(64, 64)
@@ -92,12 +93,12 @@ class IconRenderDeviceTest {
         fun draw(id: Int, rect: Rect) {
             checkNotNull(context.getDrawable(id)).apply { bounds = rect; draw(canvas) }
         }
-        draw(R.mipmap.ic_launcher, Rect(52, 754, 276, 978))
-        draw(R.drawable.pocket_mono, Rect(264, 713, 570, 1019))
-        draw(R.drawable.ic_transport_rewind, Rect(595, 742, 740, 887))
-        draw(R.drawable.ic_transport_advance, Rect(748, 742, 893, 887))
-        draw(R.drawable.ic_transport_play, Rect(606, 881, 728, 1003))
-        draw(R.drawable.ic_transport_pause, Rect(759, 881, 881, 1003))
+        draw(R.mipmap.ic_launcher, Rect(52, 874, 276, 1098))
+        draw(R.drawable.pocket_mono, Rect(264, 833, 570, 1139))
+        draw(R.drawable.ic_transport_rewind, Rect(595, 862, 740, 1007))
+        draw(R.drawable.ic_transport_advance, Rect(748, 862, 893, 1007))
+        draw(R.drawable.ic_transport_play, Rect(606, 1001, 728, 1123))
+        draw(R.drawable.ic_transport_pause, Rect(759, 1001, 1001, 1123))
         File(context.getExternalFilesDir(null), "pocket-icons.png").outputStream().use {
             assertTrue(sheet.compress(Bitmap.CompressFormat.PNG, 100, it))
         }

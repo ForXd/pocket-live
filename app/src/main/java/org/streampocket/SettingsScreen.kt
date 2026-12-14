@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
-import androidx.compose.ui.res.painterResource
 import android.text.format.Formatter
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -25,20 +31,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"), STORAGE("存储与缓存"), RULES("来源广告规则") }
 
 @Composable internal fun SettingsScreen(s:UiState,model:AppModel,page:SettingsPage?,navigate:(SettingsPage?)->Unit,appearance:()->Unit,updates:()->Unit,sourceRules:(Source)->Unit) {
-    val transfer by model.updater.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     val sources = remember(page, s.saved.subscriptions) {
@@ -80,15 +88,25 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
                         s.storageUsage?.let { usage ->
                             val bytes = usage.responseBytes + usage.posterBytes
                             Text("缓存占用", style = MaterialTheme.typography.titleMedium)
-                            Text(Formatter.formatShortFileSize(context, bytes), style = MaterialTheme.typography.headlineLarge,
+                            Text(Formatter.formatShortFileSize(context, bytes),
+                                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.primary)
                             StorageMeter("封面缓存", usage.posterBytes, StorageBudget.POSTERS)
-                            StorageMeter("响应缓存", usage.responseBytes, StorageBudget.DISK_RESPONSES, MaterialTheme.colorScheme.secondary)
-                            GlassTextButton(onClick={showUsage=!showUsage}) { Text(if(showUsage) "收起用量明细" else "查看用量明细") }
-                            if(showUsage) {
-                                Text("响应记录  ${usage.entries} / 64 条", style = MaterialTheme.typography.bodyMedium)
-                                Text("用户数据  ${Formatter.formatShortFileSize(context, usage.userDataBytes)}", style = MaterialTheme.typography.bodyMedium)
-                                StorageMeter("响应内存", usage.memoryBytes, StorageBudget.MEMORY_RESPONSES)
+                            StorageMeter("响应缓存", usage.responseBytes, StorageBudget.DISK_RESPONSES, cinemaColors.apricot)
+                            val angle by animateFloatAsState(if (showUsage) 180f else 0f, tween(190), label = "usageArrow")
+                            GlassTextButton(onClick = { showUsage = !showUsage }) {
+                                Text(if (showUsage) "收起用量明细" else "查看用量明细")
+                                Spacer(Modifier.width(ActionGap))
+                                Icon(painterResource(R.drawable.ic_chevron_down), null,
+                                    Modifier.size(18.dp).graphicsLayer { rotationZ = angle })
+                            }
+                            AnimatedVisibility(showUsage, enter = expandVertically(tween(210)) + fadeIn(tween(150)),
+                                exit = shrinkVertically(tween(170)) + fadeOut(tween(100))) {
+                                Column(verticalArrangement = Arrangement.spacedBy(ActionGap)) {
+                                    Text("响应记录  ${usage.entries} / 64 条", style = MaterialTheme.typography.bodyMedium)
+                                    Text("用户数据  ${Formatter.formatShortFileSize(context, usage.userDataBytes)}", style = MaterialTheme.typography.bodyMedium)
+                                    StorageMeter("响应内存", usage.memoryBytes, StorageBudget.MEMORY_RESPONSES, cinemaColors.apricot)
+                                }
                             }
                         }
                         Text("清理缓存会保留订阅和观看记录。", style = MaterialTheme.typography.bodySmall,
@@ -119,19 +137,10 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
         }
         item { PageHeading("设置",inset=0.dp) }
         item { ContentCard(Modifier.fillMaxWidth()) {
-            SettingsEntry("外观设置",null,appearance,"settingsAppearance")
+            SettingsEntry("外观设置",null,appearance,"settingsAppearance") { LibraryGlyph(R.drawable.ic_appearance, warm = true) }
             ThemeChoices()
             ContentDivider(Modifier.padding(horizontal=16.dp))
-            SettingsEntry("应用更新",when {
-            transfer.phase==UpdatePhase.DOWNLOADING -> "正在下载 · ${transfer.received/1024} KiB"
-            transfer.phase==UpdatePhase.VERIFYING -> "正在校验安装包"
-            transfer.phase==UpdatePhase.READY -> "可安装更新"
-            transfer.phase==UpdatePhase.ERROR -> "下载未完成"
-            s.updateChecking -> "正在检查更新…"
-            s.appRelease!=null -> "新版 ${s.appRelease.version}"
-            s.updateError!=null -> "检查失败"
-            else -> "当前版本 ${BuildConfig.VERSION_NAME}"
-        },updates,"settingsUpdates") } }
+            UpdateEntry(s, model.updater, updates) } }
         item { Text("偏好与数据", Modifier.semantics { heading() }, style=MaterialTheme.typography.titleMedium) }
         item(key="searchHistory") {
             ContentCard(Modifier.fillMaxWidth()) {
@@ -172,16 +181,17 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
     }
 }
 
-@Composable private fun StorageMeter(name: String, bytes: Long, limit: Long, tint: Color = MaterialTheme.colorScheme.primary) {
+@Composable private fun StorageMeter(name: String, bytes: Long, limit: Long, tint: Color = cinemaColors.ice) {
     val context = LocalContext.current
+    val usage by animateFloatAsState((bytes.toFloat() / limit).coerceIn(0f, 1f), tween(220), label = "storageUsage")
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(name, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium)
             Text("${Formatter.formatShortFileSize(context, bytes)} / ${Formatter.formatShortFileSize(context, limit)}",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LinearProgressIndicator(
-            progress = { (bytes.toFloat() / limit).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp),
+            progress = { usage }, modifier = Modifier.fillMaxWidth().height(6.dp),
             color = tint, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             gapSize = 0.dp, drawStopIndicator = {}
         )
@@ -197,13 +207,15 @@ internal enum class SettingsPage(val title:String) { NETWORK("播放与网络"),
         horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
         ThemeMode.entries.forEach { mode ->
             val active = mode == selected
+            val interactions = remember { MutableInteractionSource() }
             Column(
                 Modifier.weight(1f).testTag("themeChoice:$mode").clip(shape)
-                    .selectable(active, role = Role.RadioButton, onClick = { ThemePreference.write(context, mode) })
+                    .selectable(active, interactionSource = interactions, indication = LocalIndication.current,
+                        role = Role.RadioButton, onClick = { ThemePreference.write(context, mode) })
                     .semantics { contentDescription = mode.title },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Spacer(Modifier.fillMaxWidth().height(48.dp).clip(shape)
+                Spacer(Modifier.fillMaxWidth().height(48.dp).pressFeedback(interactions).clip(shape)
                     .border(if (active) 2.dp else 1.dp, if (active) colors.primary else colors.outlineVariant, shape)
                     .themeLandscape(mode))
                 Text(when (mode) {
@@ -293,4 +305,11 @@ private fun Modifier.themeLandscape(mode: ThemeMode) = drawWithCache {
     }, leading = leading) {
         Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+
+@Composable internal fun UpdateEntry(state: UiState, updater: ApkUpdater, open: () -> Unit) {
+    val transfer by updater.state.collectAsStateWithLifecycle()
+    val status = UpdateStatus(state, transfer)
+    SettingsEntry("应用更新", status.summary, open, "settingsUpdates") { UpdateGlyph(status) }
 }

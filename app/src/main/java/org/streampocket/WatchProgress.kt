@@ -39,7 +39,7 @@ internal fun episodeProgress(video:Video,history:List<History>):Map<String,Playb
     LinearProgressIndicator(
         progress = { fraction }, modifier = modifier.fillMaxWidth().height(3.dp)
             .semantics { stateDescription = watchDescription(fraction) },
-        color = MaterialTheme.colorScheme.primary,
+        color = cinemaColors.progress,
         trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha=.12f),
         gapSize = 0.dp, drawStopIndicator = {}
     )

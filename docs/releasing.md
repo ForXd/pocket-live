@@ -9,9 +9,11 @@
 5. 用下一节的测试从旧版正式应用点更新。从授权、下载、安装到重新打开全程保留应用数据。首次安装来源授权再单独手动跑一次。有兼容问题的厂商机型，应在其系统安装器上重复确认。保存设备型号、系统版本、测试结果和两个 APK 的身份信息。
 6. 验收通过后按发布时间保留最近三个 Release。清理历史附件前确认当前 latest 可用、上一个正式版仍可下载。验收失败时保留出错包和日志，暂停清理，修正后重新验证。
 
-更新器设备测试 `ApkUpdaterDeviceTest` 需要在启动 instrumentation **之前**执行 `adb shell appops set org.streampocket.devtest REQUEST_INSTALL_PACKAGES deny`。Android 会在撤销该权限时终止目标 UID；若上轮测试留下 allow，再在测试进程内撤销，会中断测试。该前置步骤只作用于 debug 测试包，正式应用的真实升级仍使用下面的 allow 设置。
+更新器设备测试 `ApkUpdaterDeviceTest` 需要在启动 instrumentation **之前**执行 `adb shell appops set org.streampocket.devtest REQUEST_INSTALL_PACKAGES deny`。Android 会在撤销该权限时终止目标 UID。Android 11 上授权同样会终止测试进程，因此设备脚本在 API 30 及以下先验证拒绝授权，再预先授权并单独运行安装用例。两次都需要通过。该前置步骤只作用于 debug 测试包，正式应用的真实升级仍使用下面的 allow 设置。
 
-已安装测试驱动时，可运行 `ANDROID_SERIAL=emulator-5554 scripts/device-test.sh ApkUpdaterDeviceTest,AppUpdateDeviceTest -e actualInstaller true`。脚本在测试进程启动前执行上述权限操作，要求测试报告包含正数条成功用例。单看 `am instrument` 的进程退出码可能漏掉断言失败或未匹配任何用例的情况。
+已安装测试驱动时，可运行 `ANDROID_SERIAL=emulator-5554 scripts/device-test.sh ApkUpdaterDeviceTest,AppUpdateDeviceTest,UpdateSheetDeviceTest -e actualInstaller true`。脚本在测试进程启动前执行上述权限操作，要求测试报告包含正数条成功用例。单看 `am instrument` 的进程退出码可能漏掉断言失败或未匹配任何用例的情况。
+
+升级到新版本时，检查和下载界面由旧版提供。新版本自身的更新界面用测试包另外验证，覆盖限速下载、收起与重新打开、网络停顿、失败重试、授权返回和系统关闭动画。确认收起后下载完成不会自行启动安装器，重新打开时复用已校验的文件。
 
 ## 发布后验证命令
 

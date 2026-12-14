@@ -36,6 +36,7 @@ class PublishedUpgradeDeviceTest {
         val before = identity()
         assertEquals(previous, before.versionName)
         assertTrue(code > androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(before))
+        val appLabel = context.packageManager.getApplicationLabel(checkNotNull(before.applicationInfo)).toString()
         val launch = requireNotNull(context.packageManager.getLaunchIntentForPackage(pkg)).apply {
             addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -63,7 +64,15 @@ class PublishedUpgradeDeviceTest {
         while (android.os.SystemClock.elapsedRealtime() < deadline && !confirmed) {
             val root = instrument.uiAutomation.rootInActiveWindow
             if (root?.packageName?.contains("packageinstaller") == true) {
-                val button = nodes(root).firstOrNull { it.isClickable && it.text?.toString() in listOf("Update", "更新") }
+                val controls = nodes(root)
+                // Android 11 uses INSTALL even when the prompt describes an update.
+                // Only accept that generic action for the app we opened above.
+                val targetShown = controls.any { it.named(appLabel) }
+                val button = controls.firstOrNull {
+                    val label = it.text?.toString()
+                    it.isClickable && it.isEnabled && (label.equals("Update", ignoreCase = true) || label == "更新" ||
+                        targetShown && (label.equals("Install", ignoreCase = true) || label == "安装"))
+                }
                 confirmed = button?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
             }
             val text = texts()

@@ -45,15 +45,15 @@ val LocalPocketDark=staticCompositionLocalOf { true }
     }
     return mode
 }
-// Keep the dock and playback controls neutral. Reserve saturated gold for ratings.
+// The dock surface and video controls stay neutral. Saturated gold is reserved for ratings.
 @Immutable
 internal class CinemaColors(dark: Boolean) {
-    val ice = if (dark) Color(0xffbbdeff) else Color(0xff26587d)
-    val apricot = if (dark) Color(0xffffdba5) else Color(0xff854111)
+    val ice = if (dark) Color(0xffa1d6ff) else Color(0xff145986)
+    val apricot = if (dark) Color(0xffffc487) else Color(0xff914112)
     val refreshFace = Color.White.copy(alpha = if (dark) .105f else .48f)
     val searchFace = Color.White.copy(alpha = if (dark) .19f else .73f)
-    val tabIndicator = if (dark) listOf(Color(0xff9cccf6), Color(0xffffd09b))
-        else listOf(Color(0xff306089), Color(0xffa95625))
+    val tabIndicator = if (dark) listOf(Color(0xff71bcff), Color(0xffbee3ff), Color(0xffffbd79))
+        else listOf(Color(0xff146397), Color(0xff435c72), Color(0xffa74d14))
     val resume = if (dark) listOf(Color(0xff192028), Color(0xff21252c), Color(0xff322a25))
         else listOf(Color.White, Color(0xfff5f8fb), Color(0xfff6e9d9))
     val play = if (dark) Color(0xfffffcf7) else Color(0xff1d2531)

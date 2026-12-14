@@ -571,7 +571,17 @@ class UiLayoutDeviceTest {
                 assertHeadingContrast()
                 for((tag,name) in listOf("settingsNetwork" to "network","settingsStorage" to "storage")) {
                     ui.onNodeWithTag("settingsList").performScrollToNode(hasTestTag(tag))
-                    ui.onNodeWithTag(tag).performClick(); capture("design-$name"); ui.onNodeWithContentDescription("返回设置").performClick()
+                    ui.onNodeWithTag(tag).performClick()
+                    capture("design-$name")
+                    if (tag == "settingsStorage") {
+                        ui.onNodeWithText("查看用量明细").assertHeightIsAtLeast(48.dp).performClick()
+                        ui.onNodeWithText("响应内存").assertIsDisplayed()
+                        capture("design-storage-details")
+                        ui.onNodeWithText("收起用量明细").performClick()
+                        ui.onNodeWithText("响应内存").assertDoesNotExist()
+                        ui.onNodeWithText("清理缓存").assertHeightIsAtLeast(48.dp)
+                    }
+                    ui.onNodeWithContentDescription("返回设置").performClick()
                 }
                 ui.onNodeWithTag("settingsList").performScrollToNode(hasTestTag("settingsAppearance"))
                 ui.onNodeWithTag("settingsAppearance").performClick()

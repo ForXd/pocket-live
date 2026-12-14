@@ -26,6 +26,8 @@ v0.11.0 更新通道兼容代理虚拟 IP，并在 GitHub API 失败时使用 Re
 
 ## 自适应媒体界面
 
+v0.80.0 让系统开屏和首页共用同一个口袋标志，冰蓝与暖杏色波纹随首页就绪向上退场。应用更新显示已下载大小、百分比和速度，收起面板后仍能从设置查看进度。导航、历史、订阅和设置的图标也采用同一套日夜配色。关闭系统动画后，开屏与进度反馈会直接显示当前状态。
+
 v0.79.0 为首页加入「银幕余光」。推荐头图两侧的背景随海报变色，轻点「换一部」，冰蓝和暖杏色的光从指尖沿按钮下缘散开。续播进度用琥珀色圆环标出，头图、续播栏和双列海报的位置不变。桌面图标换上同色光带，刷新、搜索、订阅和设置中的部分图标也增加了颜色。
 
 v0.78.0 重绘了桌面图标和 50 枚界面图标。搜索、刷新、定位等操作会在按键下沿短暂亮起，松手后恢复银灰。播放器用实心的播放和暂停键，快进、快退直接标出秒数。全屏上下滑动时，亮度和音量随手势显示刻度。选集里可以看到当前集与观看进度，小屏大字号也能让前后集按键保持同排。
@@ -104,7 +106,7 @@ v0.10.0 参考 Infuse 与 Plex 的内容优先设计：发现页以重点推荐�
 
 正式版启动或回到前台时检查 `ForXd/pocket-live` 最新正式 GitHub Release，每次运行至多每 24 小时自动检查一次；“设置 → 应用更新”可查看结果和手动重试。点击“下载并安装”直接在应用内下载，显示进度，支持取消和重试，不打开浏览器。下载后核验 GitHub SHA-256、包名、版本与现有签名，再通过私有 FileProvider 交给 Android 确认安装。首次需要允许本应用安装未知应用；不会静默安装。请保留原应用，勿先卸载。
 
-更新使用流式下载，单个安装包最多 12 MB，下载前检查应用文件 50 MB 预算和可用磁盘。关闭更新弹窗后下载继续；进程被系统结束后，未完成的下载需要重试，已完成的安装包可恢复并在升级后自动清理。未实现断点续传或后台保活。
+更新使用流式下载，单个安装包最多 12 MB，下载前检查应用文件 50 MB 预算和可用磁盘。下载时点“收起”可继续使用应用，完成后从“设置 → 应用更新”点“安装更新”。点“取消下载”会删除本次未完成的文件。进程被系统结束后，未完成的下载需要重试，已校验的安装包可恢复并在升级后自动清理。未实现断点续传或后台保活。
 
 “设置 → 外观设置”提供跟随系统、日间和夜间三种模式，即时生效并保存。横屏全屏播放器保持深色控制界面。桌面图标采用口袋折面与播放三角的组合，界面使用分层卡片和 Material 3 排版。参见 [v0.8.0 界面与验证记录](docs/ui-v0.8.0.md)。
 
@@ -151,7 +153,7 @@ Release 默认不配置签名，私钥由开发者在项目外保存，通过 `a
 export ANDROID_SERIAL=emulator-5554
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-scripts/device-test.sh ApkUpdaterDeviceTest,AppUpdateDeviceTest -e actualInstaller true
+scripts/device-test.sh ApkUpdaterDeviceTest,AppUpdateDeviceTest,UpdateSheetDeviceTest -e actualInstaller true
 scripts/device-test.sh PlaybackPrefetchDeviceTest,PlaybackResilienceDeviceTest
 ```
 

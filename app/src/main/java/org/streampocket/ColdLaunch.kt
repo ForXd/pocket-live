@@ -2,13 +2,14 @@
 package org.streampocket
 
 import android.animation.ValueAnimator
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -19,6 +20,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 
 // A slow feed or image host must not keep local history, subscriptions or search out of reach.
@@ -63,21 +65,40 @@ private val launchNavigationKeys = setOf(
     val ready = handedOff || (canShowPage && !preparingPosters)
     var finished by remember { mutableStateOf(handedOff) }
     var reveal by remember { mutableFloatStateOf(0f) }
+    // Day mode also starts on a dark stage. Switch the system icons as each edge is uncovered.
+    if (!finished && !LocalPocketDark.current) {
+        val window = LocalActivity.current?.window
+        val bottomVisible by remember { derivedStateOf { reveal > .26f } }
+        val topVisible by remember { derivedStateOf { reveal > .91f } }
+        if (window != null) {
+            val bars = remember(window) { WindowCompat.getInsetsController(window, window.decorView) }
+            SideEffect {
+                bars.isAppearanceLightNavigationBars = bottomVisible
+                bars.isAppearanceLightStatusBars = topVisible
+            }
+            DisposableEffect(bars) {
+                onDispose {
+                    bars.isAppearanceLightNavigationBars = true
+                    bars.isAppearanceLightStatusBars = true
+                }
+            }
+        }
+    }
     LaunchedEffect(ready, motion) {
         if (ready && !finished) {
             handedOff = true
             if (motion) {
-                // Initial grid layout or texture uploads can stall a frame. Do not skip the
-                // visible middle of the reveal to catch up after that stall.
-                val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-                val durationNanos = 580_000_000.0 * scale
-                var previous = withFrameNanos { it }
-                var elapsed = 0L
-                while (elapsed < durationNanos) {
+                // Absorb a late first grid frame without skipping the whole reveal. Cap total
+                // drift as well, so a slow renderer cannot keep stretching the transition.
+                val duration = 500_000_000.0 * (coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f)
+                val start = withFrameNanos { it }
+                var last = start
+                var elapsed = 0.0
+                while (elapsed < duration) {
                     withFrameNanos { now ->
-                        elapsed += (now - previous).coerceIn(0L, 32_000_000L)
-                        previous = now
-                        reveal = FastOutSlowInEasing.transform((elapsed / durationNanos).toFloat().coerceAtMost(1f))
+                        elapsed = maxOf(elapsed + (now - last).coerceIn(0L, 48_000_000L), now - start - duration * .36)
+                        last = now
+                        reveal = FastOutSlowInEasing.transform((elapsed / duration).toFloat().coerceAtMost(1f))
                     }
                 }
             }

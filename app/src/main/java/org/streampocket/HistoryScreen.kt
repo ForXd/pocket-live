@@ -99,7 +99,7 @@ private enum class HistoryView(val label: String) {
                     stateDescription = if (appliedFilters.isEmpty()) "未筛选" else appliedFilters.joinToString("、")
                 }) {
                     Icon(painterResource(R.drawable.ic_sort),"筛选历史",
-                        if (appliedFilters.isEmpty()) Modifier else Modifier.offset(x=(-3).dp,y=3.dp))
+                        if (appliedFilters.isEmpty()) Modifier else Modifier.offset(x=(-3).dp,y=3.dp), tint = cinemaColors.ice)
                 }
                 if (appliedFilters.isNotEmpty()) {
                     Badge(modifier=Modifier.align(Alignment.TopEnd).offset(x=3.dp,y=(-3).dp).clearAndSetSemantics {},

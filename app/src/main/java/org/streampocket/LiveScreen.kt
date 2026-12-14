@@ -135,13 +135,13 @@ import kotlinx.coroutines.launch
 @Composable internal fun ChannelBadge(number: Int?) {
     val colors = MaterialTheme.colorScheme
     val alternate = number != null && number % 2 == 0
-    val ink = colors.onSurface
+    val accent = cinemaColors.apricot
     Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         .clip(MaterialTheme.shapes.medium)
         .drawWithCache {
             val origin = Offset(if (alternate) size.width else 0f, size.height)
             val ring = Stroke(width = 1.5.dp.toPx())
-            val edge = ink.copy(alpha = .15f)
+            val edge = accent.copy(alpha = .21f)
             onDrawBehind {
                 drawRect(colors.surfaceContainerHigh)
                 drawCircle(edge, 12.dp.toPx(), origin, style = ring)
@@ -151,9 +151,9 @@ import kotlinx.coroutines.launch
         if (number != null) {
             val label = number.toString().padStart(2, '0')
             // Keep the number in the row's spoken text alongside the title and group.
-            Text(label, Modifier.clearAndSetSemantics { text = AnnotatedString("频道序号 $number") }, color = ink,
+            Text(label, Modifier.clearAndSetSemantics { text = AnnotatedString("频道序号 $number") }, color = colors.onSurface,
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold))
-        } else Icon(painterResource(R.drawable.ic_live), null, Modifier.size(24.dp), tint = ink)
+        } else Icon(painterResource(R.drawable.ic_live), null, Modifier.size(24.dp), tint = accent)
     }
 }
 

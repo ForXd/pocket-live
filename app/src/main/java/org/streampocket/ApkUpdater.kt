@@ -11,6 +11,7 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import okhttp3.*
 import java.io.File
 import java.io.InputStream
@@ -21,7 +22,42 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 enum class UpdatePhase { IDLE, DOWNLOADING, VERIFYING, READY, ERROR }
-data class UpdateTransfer(val phase:UpdatePhase=UpdatePhase.IDLE,val release:AppRelease?=null,val received:Long=0,val error:String?=null)
+data class UpdateTransfer(
+    val phase: UpdatePhase = UpdatePhase.IDLE,
+    val release: AppRelease? = null,
+    val received: Long = 0,
+    val error: String? = null,
+    val bytesPerSecond: Long? = null
+) {
+    val busy get() = phase == UpdatePhase.DOWNLOADING || phase == UpdatePhase.VERIFYING
+    val fraction get() = (received.toFloat() / (release?.bytes ?: 1L).coerceAtLeast(1L)).coerceIn(0f, 1f)
+    val percent get() = (received * 100 / (release?.bytes ?: 1L).coerceAtLeast(1L)).coerceIn(0, 100).toInt()
+}
+
+/** Publish the first and last writes immediately. Between them, sample by time so even a slow
+ * transfer that takes seconds per percentage point keeps reporting real bytes. */
+internal class DownloadMeter(private val release: AppRelease) {
+    private var lastReport: Long? = null
+    private var sampleStart = 0L
+    private var sampleBytes = 0L
+    private var rate: Long? = null
+
+    fun record(bytes: Long, nowMs: Long): UpdateTransfer? {
+        val last = lastReport
+        if (last == null) {
+            sampleStart = nowMs
+            sampleBytes = bytes
+        } else if (bytes < release.bytes && nowMs - last < 100) return null
+        val elapsed = nowMs - sampleStart
+        if (elapsed >= 800) {
+            rate = (bytes - sampleBytes) * 1000 / elapsed
+            sampleStart = nowMs
+            sampleBytes = bytes
+        }
+        lastReport = nowMs
+        return UpdateTransfer(UpdatePhase.DOWNLOADING, release, bytes, bytesPerSecond = rate)
+    }
+}
 
 /** A bounded stream, never an APK-sized heap buffer. Also rejects truncated/chunked oversized bodies. */
 internal fun copyUpdate(input:InputStream,output:OutputStream,expected:Long,progress:(Long)->Unit={}):String {
@@ -70,31 +106,31 @@ class ApkUpdater(private val app:Application,client:OkHttpClient,private val sco
     private val mutable=MutableStateFlow(UpdateTransfer())
     val state=mutable.asStateFlow()
     private var job:Job?=null
-    init {
-        job=scope.launch {
-            withContext(Dispatchers.IO) {
-                directory.listFiles()?.filter { it.name.endsWith(".part") }?.forEach { it.delete() }
-                if(metadata.exists()) try {
-                    val release=AppUpdates.restoreDownload(metadata.readText())
-                    if(!AppUpdates.newer(release.version,BuildConfig.VERSION_NAME)) throw UserError("已安装")
-                    val ready = readyFile(release)
-                    if (!ready.exists()) {
-                        val legacy = File(readyDirectory, "update.apk")
-                        verify(legacy, release)
-                        if (!legacy.renameTo(ready)) throw UserError("无法迁移已下载的安装包")
-                    }
-                    verify(ready,release)
-                    clearReadyFiles(ready)
-                    mutable.value=UpdateTransfer(UpdatePhase.READY,release,release.bytes)
-                } catch(e:CancellationException) { throw e }
-                catch(_:Exception) { clearReadyFiles();metadata.delete() } else clearReadyFiles()
-            }
+    private val restoreJob = scope.launch {
+        withContext(Dispatchers.IO) {
+            directory.listFiles()?.filter { it.name.endsWith(".part") }?.forEach { it.delete() }
+            if(metadata.exists()) try {
+                val release=AppUpdates.restoreDownload(metadata.readText())
+                if(!AppUpdates.newer(release.version,BuildConfig.VERSION_NAME)) throw UserError("已安装")
+                val ready = readyFile(release)
+                if (!ready.exists()) {
+                    val legacy = File(readyDirectory, "update.apk")
+                    verify(legacy, release)
+                    if (!legacy.renameTo(ready)) throw UserError("无法迁移已下载的安装包")
+                }
+                verify(ready,release)
+                clearReadyFiles(ready)
+                mutable.value=UpdateTransfer(UpdatePhase.READY,release,release.bytes)
+            } catch(e:CancellationException) { throw e }
+            catch(_:Exception) { clearReadyFiles();metadata.delete() } else clearReadyFiles()
         }
     }
     fun download(release:AppRelease) {
         if(job?.isCompleted==false) return
         job=scope.launch {
+            restoreJob.join()
             val partial=File(directory,"${java.util.UUID.randomUUID()}.part")
+            var result = UpdateTransfer()
             try {
                 AppUpdates.validateDownload(release)
                 mutable.value=UpdateTransfer(UpdatePhase.DOWNLOADING,release)
@@ -118,22 +154,25 @@ class ApkUpdater(private val app:Application,client:OkHttpClient,private val sco
                     try { stream.write(AppUpdates.storeDownload(release).toByteArray());atomic.finishWrite(stream) }
                     catch(e:Exception) { atomic.failWrite(stream);throw e }
                 }
-                mutable.value=UpdateTransfer(UpdatePhase.READY,release,release.bytes)
+                result=UpdateTransfer(UpdatePhase.READY,release,release.bytes)
             } catch(e:CancellationException) {
-                mutable.value=UpdateTransfer()
                 throw e
             } catch(e:Exception) {
-                mutable.value=UpdateTransfer(UpdatePhase.ERROR,release,error=UpdateNetwork.error(e))
+                result=UpdateTransfer(UpdatePhase.ERROR,release,error=UpdateNetwork.error(e))
             } finally {
-                withContext(NonCancellable+Dispatchers.IO) {
-                    partial.delete()
-                    if(mutable.value.phase!=UpdatePhase.READY) { clearReadyFiles();metadata.delete() }
+                withContext(NonCancellable) {
+                    withContext(Dispatchers.IO) {
+                        partial.delete()
+                        if(result.phase!=UpdatePhase.READY) { clearReadyFiles();metadata.delete() }
+                    }
+                    // Publish after cleanup, even when the caller just cancelled the download.
+                    mutable.value=result
                 }
             }
         }
     }
     fun cancel() { job?.cancel() }
-    fun message(message:String) { mutable.value=mutable.value.copy(error=message) }
+    fun message(message:String?) { mutable.value=mutable.value.copy(error=message) }
     private fun verify(file:File,release:AppRelease) {
         AppUpdates.validateDownload(release)
         if(!file.isFile || file.length()!=release.bytes) throw UserError("安装包缺失或不完整，请重新下载")
@@ -167,11 +206,12 @@ class ApkUpdater(private val app:Application,client:OkHttpClient,private val sco
                         if(!it.isSuccessful) throw UserError("下载失败：HTTP ${it.code}")
                         val body=it.body ?: throw UserError("下载内容为空")
                         if(body.contentLength()>0 && body.contentLength()!=release.bytes) throw UserError("安装包大小不符")
-                        var previous=-1
+                        val meter = DownloadMeter(release)
                         val sha=file.outputStream().use { output -> body.byteStream().use { input -> copyUpdate(input,output,release.bytes) { bytes ->
                             if(!continuation.isActive) throw java.io.IOException("Cancelled")
-                            val percent=(bytes*100/release.bytes).toInt()
-                            if(percent!=previous) { previous=percent;mutable.value=UpdateTransfer(UpdatePhase.DOWNLOADING,release,bytes) }
+                            meter.record(bytes, android.os.SystemClock.elapsedRealtime())?.let { sample ->
+                                mutable.update { if (continuation.isActive) sample else it }
+                            }
                         } } }
                         if(sha!=release.sha256) throw UserError("安装包校验失败，请重新下载")
                     }

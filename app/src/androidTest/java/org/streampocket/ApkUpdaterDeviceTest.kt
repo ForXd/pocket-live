@@ -2,6 +2,7 @@ package org.streampocket
 
 import android.content.Intent
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -26,7 +27,7 @@ class ApkUpdaterDeviceTest {
         val bytes=instrument.context.assets.open("update-fixture.apk").use { it.readBytes() }
         val server=MockWebServer();server.start()
         // Only this test transport rewrites the already-validated official URL to a local fixture.
-        val client=OkHttpClient.Builder().addInterceptor { chain -> chain.proceed(chain.request().newBuilder().url(server.url("/update.apk")).build()) }.build()
+        val client=OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY).addInterceptor { chain -> chain.proceed(chain.request().newBuilder().url(server.url("/update.apk")).build()) }.build()
         var scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
         lateinit var model:AppModel
         ui.runOnUiThread { ui.activity.viewModelStore.clear();model=ViewModelProvider(ui.activity)[AppModel::class.java] }
@@ -55,31 +56,43 @@ class ApkUpdaterDeviceTest {
             assertEquals("pocket-live-${release.version}-${release.sha256}.apk", intent.data!!.lastPathSegment)
             val actual=ui.activity.contentResolver.openInputStream(intent.data!!)!!.use { it.readBytes() }
             assertArrayEquals(bytes,actual)
+            val access = InstrumentationRegistry.getArguments().getString("installerAccess", "roundTrip")
             val launched=AtomicReference<Intent>()
+            val grantOnReturn = java.util.concurrent.atomic.AtomicBoolean(false)
             val monitor=object:android.app.Instrumentation.ActivityMonitor() {
                 override fun onStartActivity(intent:Intent):android.app.Instrumentation.ActivityResult? {
                     if(intent.action !in listOf(Intent.ACTION_VIEW,android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)) return null
                     launched.set(intent)
+                    if (intent.action == android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES && grantOnReturn.get()) {
+                        shell("appops set ${instrument.targetContext.packageName} REQUEST_INSTALL_PACKAGES allow")
+                    }
                     return android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED,null)
                 }
             }
             instrument.addMonitor(monitor)
             try {
-                shell("appops set ${ui.activity.packageName} REQUEST_INSTALL_PACKAGES deny")
+                // On older Android, changing this permission kills the instrumented UID.
+                // The device script runs separate denied and granted passes on those devices.
+                assertEquals("Run via scripts/device-test.sh to prepare installer access",
+                    access == "granted", ui.activity.packageManager.canRequestPackageInstalls())
                 ui.runOnUiThread { ui.activity.setContent { PocketTheme { UpdateDialog(UiState(appRelease=release),model,updater,{}) } } }
-                ui.onNodeWithText("安装更新").performClick()
-                ui.waitUntil(5000) { launched.get()!=null }
-                assertEquals(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,launched.get().action)
-                ui.waitUntil(5000) { updater.state.value.error?.contains("尚未允许")==true }
-                shell("appops set ${ui.activity.packageName} REQUEST_INSTALL_PACKAGES allow")
-                launched.set(null)
-                ui.onNodeWithText("安装更新").performClick()
-                ui.waitUntil(5000) { launched.get()!=null }
-                assertEquals("content",launched.get().data!!.scheme)
-                assertEquals("application/vnd.android.package-archive",launched.get().type)
-                captureUi(ui,"verified-update")
+                if (access != "granted") {
+                    ui.onNodeWithText("安装更新").performClick()
+                    ui.waitUntil(5000) { launched.get()!=null }
+                    assertEquals(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,launched.get().action)
+                    ui.waitUntil(5000) { updater.state.value.error?.contains("尚未允许")==true }
+                }
+                if (access != "denied") {
+                    grantOnReturn.set(access == "roundTrip")
+                    launched.set(null)
+                    ui.onNodeWithText("安装更新").performClick()
+                    ui.waitUntil(5000) { launched.get()?.action == Intent.ACTION_VIEW }
+                    assertEquals("content",launched.get().data!!.scheme)
+                    assertEquals("application/vnd.android.package-archive",launched.get().type)
+                    captureUi(ui,"verified-update")
+                }
             } finally { instrument.removeMonitor(monitor) }
-            if(InstrumentationRegistry.getArguments().getString("actualInstaller")=="true") {
+            if(access != "denied" && InstrumentationRegistry.getArguments().getString("actualInstaller")=="true") {
                 ui.runOnUiThread { ui.activity.startActivity(intent) }
                 android.os.SystemClock.sleep(1500)
                 val root=instrument.uiAutomation.rootInActiveWindow
@@ -101,10 +114,84 @@ class ApkUpdaterDeviceTest {
             server.shutdown() // Restore app-op outside instrumentation: Android kills the UID on revocation.
         }
     }
+    @Test fun collapsingPreservesTheTransferAndNeverOpensAnInstallerBehindTheSheet() = exerciseDownload(collapse = true)
+
+    @Test fun foregroundRetryAfterAnHttpFailureContinuesToTheInstallerOnlyOnce() = exerciseDownload(collapse = false)
+
+    private fun exerciseDownload(collapse: Boolean) {
+        val bytes = instrument.context.assets.open("update-fixture.apk").use { it.readBytes() }
+        val server = MockWebServer().apply { start() }
+        val client = OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY).addInterceptor { chain ->
+            chain.proceed(chain.request().newBuilder().url(server.url("/update.apk")).build())
+        }.build()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val visible = mutableStateOf(true)
+        val state = UiState(appRelease = release(bytes))
+        val launches = java.util.concurrent.atomic.AtomicInteger()
+        val monitor = object : android.app.Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): android.app.Instrumentation.ActivityResult? {
+                if (intent.action !in listOf(Intent.ACTION_VIEW, android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)) return null
+                launches.incrementAndGet()
+                return android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED, null)
+            }
+        }
+        ui.runOnUiThread { ui.activity.viewModelStore.clear() }
+        File(ui.activity.cacheDir, "updates").deleteRecursively()
+        val updater = ApkUpdater(ui.activity.application, client, scope)
+        instrument.addMonitor(monitor)
+        try {
+            if (!collapse) server.enqueue(MockResponse().setResponseCode(503))
+            val ok = MockResponse().setBody(Buffer().write(bytes))
+            if (collapse) ok.throttleBody(256, 160, TimeUnit.MILLISECONDS)
+            server.enqueue(ok)
+            ui.runOnUiThread {
+                val model = ViewModelProvider(ui.activity)[AppModel::class.java]
+                ui.activity.setContent {
+                    PocketTheme {
+                        UpdateEntry(state, updater) { visible.value = true }
+                        if (visible.value) UpdateDialog(state, model, updater) { visible.value = false }
+                    }
+                }
+            }
+            ui.onNodeWithText("下载并安装").performClick()
+            if (collapse) {
+                ui.waitUntil(5_000) { updater.state.value.received > 0 }
+                ui.onNodeWithTag("updateProgress").assertIsDisplayed()
+                ui.onNodeWithText("收起").performClick()
+                ui.onNodeWithTag("glassDialog").assertDoesNotExist()
+                ui.onNodeWithTag("settingsUpdates").assert(hasText("正在下载", substring = true))
+                ui.waitUntil(12_000) { updater.state.value.phase == UpdatePhase.READY }
+                ui.onNodeWithTag("settingsUpdates").assert(hasStateDescription("可安装更新")).performClick()
+                ui.onNodeWithText("安装包已就绪").assertIsDisplayed()
+                assertEquals(0, launches.get())
+                ui.onNodeWithText("安装更新").performClick()
+            } else {
+                ui.waitUntil(5_000) { updater.state.value.phase == UpdatePhase.ERROR }
+                ui.onNodeWithText("下载失败：HTTP 503").assertIsDisplayed()
+                assertEquals(0, launches.get())
+                ui.onNodeWithText("重新下载").performClick()
+            }
+            ui.waitUntil(5_000) { launches.get() == 1 }
+            ui.waitForIdle()
+            assertEquals(UpdatePhase.READY, updater.state.value.phase)
+            assertEquals(1, launches.get())
+            assertEquals(if (collapse) 1 else 2, server.requestCount)
+        } finally {
+            instrument.removeMonitor(monitor)
+            runBlocking { scope.coroutineContext[Job]!!.cancelAndJoin() }
+            ui.runOnUiThread { ui.activity.viewModelStore.clear() }
+            File(ui.activity.cacheDir, "updates").deleteRecursively()
+            client.dispatcher.cancelAll()
+            client.connectionPool.evictAll()
+            client.dispatcher.executorService.shutdown()
+            server.shutdown()
+        }
+    }
+
     @Test fun failedAndCancelledDownloadsAreBoundedAndLeaveNoPartialFiles() {
         val bytes=ByteArray(500_000) { 7 }
         val server=MockWebServer();server.start()
-        val client=OkHttpClient.Builder().addInterceptor { chain -> chain.proceed(chain.request().newBuilder().url(server.url("/update.apk")).build()) }.build()
+        val client=OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY).addInterceptor { chain -> chain.proceed(chain.request().newBuilder().url(server.url("/update.apk")).build()) }.build()
         val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
         ui.runOnUiThread { ui.activity.viewModelStore.clear() }
         File(ui.activity.cacheDir,"updates").deleteRecursively()

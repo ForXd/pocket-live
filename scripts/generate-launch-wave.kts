@@ -31,7 +31,7 @@ fun smoothStep(value: Float): Float {
 
 fun rgb(r: Int, g: Int, b: Int) = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
 
-/** Two overlapping faces of the same fold. Only the near shoulder catches a silver reflection. */
+/** Bake the cool and warm reflections into the mesh. Android only has to displace the vertices. */
 fun opticalMaterial(): IntArray {
     val argb = IntArray(width * height)
     for (i in 0 until width) {
@@ -47,7 +47,8 @@ fun opticalMaterial(): IntArray {
         val shoulder = bell(x - .69f, .28f)
         val glint = bell(x - .66f, .12f)
         val glintWidth = .008f + .014f * (1f - bell(x - .66f, .18f))
-        val blueShadow = bell(x - .84f, .31f)
+        val warmth = smoothStep((x - .38f) / .54f)
+        val rim = bell(x - .30f, .17f) + .74f * bell(x - .84f, .13f)
 
         for (j in 0 until height) {
             val d = MaterialTop + MaterialSpan * j / (height - 1)
@@ -60,14 +61,13 @@ fun opticalMaterial(): IntArray {
                 bell(near + nearOffset, nearWidth)
             val grazingLight = shoulder * bell(near + .020f, .050f + .075f * blend)
             val silver = glint * bell(near - .006f, glintWidth)
-            val shadow = blueShadow * bell(d - .25f, .24f)
+            val edge = rim * bell(near - .009f, .0045f)
+            val reflection = 65f * backFace + 90f * frontFace + 67f * grazingLight
+            val pearl = 53f * silver + 37f * backReflection + 70f * edge
 
-            val r = 7f + backFace * (68f - 47f * blend) + frontFace * (92f - 19f * blend) +
-                grazingLight * (48f + 19f * blend) + 54f * silver + 28f * backReflection + 9f * shadow
-            val g = 11f + backFace * (59f + 13f * blend) + frontFace * (86f + 41f * blend) +
-                grazingLight * (46f + 39f * blend) + 64f * silver + 25f * backReflection + 23f * shadow
-            val b = 23f + backFace * (96f - 3f * blend) + frontFace * (141f + 7f * blend) +
-                grazingLight * (67f + 21f * blend) + 61f * silver + 36f * backReflection + 38f * shadow
+            val r = 9f + reflection * (.37f + .83f * warmth) + pearl * (.70f + .30f * warmth)
+            val g = 15f + reflection * (.83f - .18f * warmth) + pearl
+            val b = 24f + reflection * (1.30f - 1.03f * warmth) + pearl * (1f - .23f * warmth)
             val grain = (((i * 97 + j * 61 + i * j * 17) and 15) - 7.5f) * .11f
             argb[j * width + i] = rgb(
                 (r + grain).roundToInt().coerceIn(0, 255),

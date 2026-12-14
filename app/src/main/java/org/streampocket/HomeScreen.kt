@@ -98,7 +98,7 @@ import androidx.compose.ui.unit.dp
                 }
                 Box {
                     GlassIconButton(onClick={sortMenu=true},modifier=Modifier.testTag("searchSort")) {
-                        Icon(painterResource(R.drawable.ic_sort),"排序：${s.searchOrder.label}")
+                        Icon(painterResource(R.drawable.ic_sort),"排序：${s.searchOrder.label}", tint = cinemaColors.ice)
                     }
                     GlassMenu(title="排序",expanded=sortMenu,onDismissRequest={sortMenu=false}) {
                         SearchOrder.entries.forEach { order -> DropdownMenuItem(text={Text(order.label)},
@@ -183,7 +183,7 @@ import androidx.compose.ui.unit.dp
             minLines=lines,maxLines=lines,overflow=TextOverflow.Ellipsis)
         val track=Modifier.fillMaxWidth().height(3.dp)
         if(!searching) Spacer(track)
-        else TransferProgress(Modifier.testTag("searchProgress"), if(completed==0) null else ({ completed.toFloat()/total.coerceAtLeast(1) }))
+        else TransferProgress(Modifier.testTag("searchProgress"), if(completed==0) null else completed.toFloat()/total.coerceAtLeast(1))
     }
 }
 

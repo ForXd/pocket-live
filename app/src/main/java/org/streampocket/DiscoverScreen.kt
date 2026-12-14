@@ -11,6 +11,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
@@ -206,7 +207,7 @@ import androidx.compose.ui.text.style.LineBreak
                         }
                         if (compactTools) {
                             GlassIconButton(onClick={recommendationFilters.value=true},modifier=picker) {
-                                Icon(painterResource(R.drawable.ic_sort),null)
+                                Icon(painterResource(R.drawable.ic_sort),null,tint=cinemaColors.ice)
                             }
                         } else {
                             if (!filterPane) GlassTextButton(onClick={recommendationFilters.value=true},modifier=picker.widthIn(max=tagWidth),
@@ -572,7 +573,7 @@ import androidx.compose.ui.text.style.LineBreak
     }
     val menu: @Composable () -> Unit = {
         Box {
-            if(compact) GlassIconButton(onClick={expanded=true},modifier=Modifier.size(48.dp).testTag("discoverySort")) { Icon(painterResource(R.drawable.ic_sort),"排序：${selected.label}") }
+            if(compact) GlassIconButton(onClick={expanded=true},modifier=Modifier.size(48.dp).testTag("discoverySort")) { Icon(painterResource(R.drawable.ic_sort),"排序：${selected.label}",tint=cinemaColors.ice) }
             else GlassTextButton(onClick={expanded=true},modifier=Modifier.heightIn(min=48.dp).testTag("discoverySort")) { Text("排序：${selected.label}");Icon(painterResource(R.drawable.ic_chevron_down),null) }
             GlassMenu(title="排序",expanded=expanded,onDismissRequest={expanded=false}) {
                 DiscoverySort.entries.forEach { option ->
@@ -665,6 +666,9 @@ import androidx.compose.ui.text.style.LineBreak
                 }, RectangleShape, MaterialTheme.colorScheme.surfaceContainer, ContentScale.Crop)
             outgoing?.let { bitmap ->
                 Image(remember(bitmap) { bitmap.asImageBitmap() }, null, Modifier.matchParentSize().graphicsLayer {
+                    // The outgoing layer draws just one bitmap. Fade it directly instead of
+                    // allocating an intermediate surface the size of the entire hero.
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
                     alpha = 1f - reveal.value
                     scaleX = 1f + .05f * reveal.value
                     scaleY = scaleX

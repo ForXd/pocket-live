@@ -4,6 +4,7 @@ package org.streampocket
 import android.graphics.Bitmap
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModel
@@ -43,6 +44,8 @@ class ColdRecommendationDeviceTest {
             override fun lookup(hostname: String) = listOf(InetAddress.getByName("127.0.0.1"))
         }
         model = ui.runOnUiThread {
+            // Match MainActivity on releases that still fit the host window to system bars.
+            ui.activity.enableEdgeToEdge()
             ViewModelProvider(ui.activity, object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =

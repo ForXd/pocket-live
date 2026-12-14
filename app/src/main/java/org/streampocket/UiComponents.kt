@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.sp
 @Composable fun EmptyPanel(title:String,body:String,icon:Int) {
     Column(Modifier.fillMaxWidth().padding(horizontal=PageGutter,vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
         val colors = MaterialTheme.colorScheme
+        val accent = cinemaColors
         // A small stack of film cards. The two background cards need no layouts or image assets.
         Box(Modifier.size(96.dp, 64.dp).drawWithCache {
             val leaf = Size(41.dp.toPx(), 49.dp.toPx())
@@ -46,7 +48,8 @@ import androidx.compose.ui.unit.sp
                 for (side in -1..1 step 2) {
                     val pivot = center + Offset(side * 17.dp.toPx(), 2.dp.toPx())
                     rotate(14f * side, pivot) {
-                        drawRoundRect(colors.surfaceContainerHigh, pivot - Offset(leaf.width / 2, leaf.height / 2), leaf, radius)
+                        val ink = if (side < 0) accent.ice else accent.apricot
+                        drawRoundRect(lerp(colors.surfaceContainerHigh, ink, .38f), pivot - Offset(leaf.width / 2, leaf.height / 2), leaf, radius)
                     }
                 }
             }
