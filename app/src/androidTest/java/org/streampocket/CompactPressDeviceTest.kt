@@ -3,6 +3,7 @@ package org.streampocket
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,7 +27,8 @@ class CompactPressDeviceTest {
         var clicks = 0
         ui.setContent {
             PocketTheme(mode) {
-                Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+                // Keep the sampled control away from the test window’s antialiased outer edge.
+                Column(Modifier.background(MaterialTheme.colorScheme.surface).padding(8.dp)) {
                     RecommendationTypes("tv", 48.dp) { clicks++ }
                     AllChartsButton(DiscoverySort.DEFAULT) { clicks++ }
                     ChartStrip("tv", "热门", false, Modifier.width(270.dp)) { clicks++ }
