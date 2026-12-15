@@ -1,0 +1,4 @@
+[submodule ".agents/skills/huashu-design"]
+	path = .agents/skills/huashu-design
+	url = https://github.com/alchaincyf/huashu-design.git
+	shallow = true
