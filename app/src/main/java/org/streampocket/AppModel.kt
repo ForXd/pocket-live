@@ -657,6 +657,11 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
     }
     fun openRecommendation(video:Video) {
         closeRecommendation()
+        // Bangumi includes the synopsis in the list. Its IDs are unrelated to Douban's.
+        if (video.source == Bangumi.source) {
+            _state.update { it.copy(recommendPreview = video, recommendSynopsis = video.synopsis) }
+            return
+        }
         val owner=synopsisOwner
         _state.update { it.copy(recommendPreview=video,recommendPreviewLoading=true) }
         synopsisJob=viewModelScope.launch {
@@ -690,16 +695,25 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
         val page = if(more) before.recommendPage + 1 else 1
         if(page > Recommendations.MAX_PAGES) return
         recommendJob?.cancel(); val owner = ++recommendOwner
+        val sameFeed = type == before.recommendType && tag == before.recommendTag
         _state.update { it.copy(recommendType=type, recommendTag=tag, recommendLoading=true, recommendAppending=more,recommendError=null,
-            recommendations=if(more || (type==before.recommendType && tag==before.recommendTag)) it.recommendations else emptyList(),
+            recommendations=if(sameFeed) it.recommendations else emptyList(),
+            recommendPage=if(sameFeed) it.recommendPage else 0, recommendMore=sameFeed && it.recommendMore,
             posterRefresh=it.posterRefresh+if(more) 0 else 1) }
         recommendJob = viewModelScope.launch {
             try {
-                val result = withTimeout(22_000) { withContext(Dispatchers.Default) { Recommendations.parse(network.text(recommendationUrl(type, tag, page), false), page) } }
+                val result = withTimeout(22_000) { withContext(Dispatchers.Default) {
+                    Recommendations.load(type, tag, page) { network.text(recommendationUrl(type, tag, it)) }
+                } }
                 ensureActive()
-                if(owner == recommendOwner) recommendSuccessAt=android.os.SystemClock.elapsedRealtime()
-                if(owner == recommendOwner) _state.update { it.copy(recommendations=((if(more) it.recommendations else emptyList())+result.videos).distinctBy { v -> v.id },
-                    recommendLoading=false, recommendPage=page, recommendMore=result.more && (!more || result.videos.any { v -> it.recommendations.none { old -> old.id==v.id } })) }
+                if(owner != recommendOwner) return@launch
+                recommendSuccessAt=android.os.SystemClock.elapsedRealtime()
+                _state.update {
+                    val previous = if (more) it.recommendations else emptyList()
+                    val videos = (previous + result.videos).distinctBy { video -> video.id }
+                    it.copy(recommendations=videos, recommendLoading=false, recommendPage=result.page,
+                        recommendMore=result.more && videos.size > previous.size)
+                }
             } catch(e: TimeoutCancellationException) { if(owner==recommendOwner) _state.update { it.copy(recommendLoading=false,recommendError="请求超时，请重试") } }
             catch(e: CancellationException) { throw e }
             catch(e: Exception) { if(owner == recommendOwner) _state.update { it.copy(recommendLoading=false, recommendError=safeError(e)) } }

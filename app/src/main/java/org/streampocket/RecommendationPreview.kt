@@ -9,6 +9,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 
 internal fun recommendationSynopsis(html:String):String? {
@@ -35,13 +41,18 @@ internal fun recommendationMetadata(json:String):String? {
     if(close==null) CardBackHandler(onBack=model::closeRecommendation)
     val motion=LocalCardReturn.current
     val back=close ?: { motion.commit(model::closeRecommendation) }
-    val wide=close==null && windowSizeDp().width.value>=700
-    val metadata = listOfNotNull(video.source.name.takeIf { it.isNotBlank() }, s.recommendMetadata?.takeIf { it.isNotBlank() }).joinToString(" · ")
+    val window = windowSizeDp()
+    val wide=close==null && window.width>=700.dp
+    val short = window.height < 400.dp
+    val bangumi = video.source == Bangumi.source
+    val metadata = listOfNotNull(video.source.name.takeIf { it.isNotBlank() },
+        video.ratingCount?.let { "$it 人评分" }, s.recommendMetadata?.takeIf { it.isNotBlank() }).joinToString(" · ")
     Surface(Modifier.fillMaxSize().testTag("recommendationPreview")) {
         Column(if(close==null) Modifier.safeDrawingPadding() else Modifier.fillMaxSize()) {
             if(wide) BackHeading("影片介绍","返回推荐",back)
-            if(!wide) TitleCover(video,model,if(close==null) minOf(windowSizeDp().height*.32f,290.dp) else minOf(windowSizeDp().height*.26f,210.dp),back, label = "返回推荐")
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=PageGutter,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(20.dp)) {
+            if(!wide) TitleCover(video,model,if(close==null) minOf(window.height*.32f,290.dp) else minOf(window.height*.26f,210.dp),back, label = "返回推荐")
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=PageGutter,vertical=if(short) 8.dp else 12.dp),
+                verticalArrangement=Arrangement.spacedBy(if(short) 8.dp else 20.dp)) {
                 if(wide) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(20.dp)) {
                     Box {
                         Poster(video,model,Modifier.width(180.dp).aspectRatio(.7f).posterDestination(),shape=MaterialTheme.shapes.large,contentScale=ContentScale.Crop,large=true)
@@ -57,20 +68,36 @@ internal fun recommendationMetadata(json:String):String? {
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("剧情简介", style = MaterialTheme.typography.titleMedium)
-                    if (s.recommendPreviewLoading) LoadingStatus("正在获取简介…", Modifier.fillMaxWidth())
-                    else Text(s.recommendSynopsis ?: "暂未获取到简介。你可以重试，或继续搜索片源。", style = MaterialTheme.typography.bodyLarge)
-                    if (!s.recommendPreviewLoading && s.recommendSynopsis == null) {
-                        GlassTextButton(onClick = { model.openRecommendation(video) }) { Text("重试简介") }
+                    when {
+                        s.recommendPreviewLoading -> LoadingStatus("正在获取简介…", Modifier.fillMaxWidth())
+                        s.recommendSynopsis != null -> Text(s.recommendSynopsis, style = MaterialTheme.typography.bodyLarge)
+                        bangumi -> Text("该条目暂未提供简介。", style = MaterialTheme.typography.bodyLarge)
+                        else -> {
+                            Text("暂未获取到简介。你可以重试，或继续搜索片源。", style = MaterialTheme.typography.bodyLarge)
+                            GlassTextButton(onClick = { model.openRecommendation(video) }) { Text("重试简介") }
+                        }
                     }
                 }
+                if (bangumi) BangumiCredit(video.id)
             }
-            GlassButton(colors=ButtonDefaults.filledTonalButtonColors(containerColor=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary),onClick={search(video.title)},modifier=Modifier.fillMaxWidth().padding(horizontal=PageGutter,vertical=16.dp).testTag("searchRecommendationSources")) {
+            GlassButton(colors=ButtonDefaults.filledTonalButtonColors(containerColor=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary),onClick={search(video.title)},modifier=Modifier.fillMaxWidth().padding(horizontal=PageGutter,vertical=if(short) 8.dp else 16.dp).testTag("searchRecommendationSources")) {
                 Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_search), null, Modifier.size(20.dp))
                 Spacer(Modifier.width(ActionGap))
                 Text("搜索片源")
             }
         }
     }
+}
+
+@Composable private fun BangumiCredit(id: String) {
+    val links = TextLinkStyles(style = SpanStyle(color = MaterialTheme.colorScheme.tertiary,
+        textDecoration = TextDecoration.Underline))
+    Text(buildAnnotatedString {
+        append("条目来自 ")
+        withLink(LinkAnnotation.Url("https://bgm.tv/subject/$id", links)) { append("Bangumi 贡献者") }
+        append(" · ")
+        withLink(LinkAnnotation.Url("https://creativecommons.org/licenses/by-sa/3.0/", links)) { append("CC BY-SA 3.0") }
+    }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 internal fun recommendationApiSynopsis(json:String,id:String):String? {

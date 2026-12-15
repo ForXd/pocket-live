@@ -114,6 +114,13 @@ class HomeBrowseDeviceTest {
         ui.waitUntil(10000) { model.state.value.recommendations.size==40 && !model.state.value.recommendLoading }
         assertEquals(1,requests.count { it=="/recommend?page=2" })
         captureUi(ui,"home-collapsed-paged")
+        val back = ui.onNodeWithTag("backToTop").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val dock = ui.onNodeWithTag("mainNavigation").fetchSemanticsNode().boundsInRoot
+        assertFalse("Back to top must clear navigation", back.overlaps(dock))
+        val ratings = ui.onAllNodes(hasContentDescription("豆瓣评分 8.5 分"), useUnmergedTree = true)
+            .fetchSemanticsNodes().filter { !it.boundsInRoot.isEmpty }
+        assertTrue(ratings.isNotEmpty())
+        assertTrue("The arrow must not mask a poster rating", ratings.all { it.boundsInRoot.right <= back.left })
         grid.performScrollToIndex(37)
         ui.waitUntil(10000) { !model.state.value.recommendMore && !model.state.value.recommendLoading }
         assertEquals(40,model.state.value.recommendations.size)

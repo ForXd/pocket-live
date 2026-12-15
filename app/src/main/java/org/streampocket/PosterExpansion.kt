@@ -143,7 +143,8 @@ private val LocalCoverHeight = staticCompositionLocalOf<((Int) -> Unit)?> { null
                 .clickable(remember { MutableInteractionSource() },indication=null,onClick=dismiss).clearAndSetSemantics {})
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=20.dp,vertical=12.dp),
                 contentAlignment=Alignment.Center) {
-                val height = (maxHeight * .82f).coerceAtMost(620.dp)
+                // On short landscape windows keep the outer inset but give the synopsis room to scroll.
+                val height = (maxHeight * .82f).coerceIn(minOf(maxHeight, 260.dp), 620.dp)
                 Box(Modifier.widthIn(max=520.dp).fillMaxWidth().height(height).onGloballyPositioned { panel=it.boundsInRoot() }) {
                     Surface(Modifier.fillMaxSize().graphicsLayer {
                         val progress=t()

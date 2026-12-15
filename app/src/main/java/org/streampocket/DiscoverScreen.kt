@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -31,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -178,12 +180,17 @@ import androidx.compose.ui.text.style.LineBreak
     }
     val revealTop={ toolbarScroll.reveal();onTop() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val compactTools=maxWidth < 360.dp || LocalDensity.current.fontScale>1.3f
-    val filterPane = !compactTools && maxWidth >= 960.dp && maxHeight >= 500.dp
     // Keep the same tab centers when the recommendation tools leave the row on page settle.
     val toolGap=4.dp
     val toolbarSpace=maxWidth-PageGutter*2-(IconTarget+toolGap)*2
-    val tagWidth=(toolbarSpace-IconTarget*3-toolGap).coerceIn(IconTarget,84.dp)
+    // Allow for four full-width glyphs and the dropdown arrow even with larger system text.
+    val styles = MaterialTheme.typography
+    val density = LocalDensity.current
+    val normalTag = with(density) { styles.labelLarge.fontSize.toDp() * 4 } + 18.dp
+    val smallTag = with(density) { styles.labelMedium.fontSize.toDp() * 4 } + 18.dp
+    val tagWidth=(toolbarSpace-IconTarget*3-toolGap).coerceIn(IconTarget,normalTag+10.dp)
+    val compactTools=maxWidth < 360.dp || density.fontScale>1.3f || tagWidth < smallTag
+    val filterPane = !compactTools && maxWidth >= 960.dp && maxHeight >= 500.dp
     val tabsWidth=(toolbarSpace - if(compactTools || filterPane) 0.dp else tagWidth+toolGap)
         .coerceIn(IconTarget*3,if(LocalDensity.current.fontScale>1.3f) 236.dp else 198.dp)
     Column(Modifier.fillMaxSize().nestedScroll(connection)) {
@@ -211,8 +218,9 @@ import androidx.compose.ui.text.style.LineBreak
                             }
                         } else {
                             if (!filterPane) GlassTextButton(onClick={recommendationFilters.value=true},modifier=picker.widthIn(max=tagWidth),
-                                contentPadding=PaddingValues(horizontal=4.dp)) {
-                                Text(s.recommendTag,Modifier.weight(1f,fill=false),style=MaterialTheme.typography.labelLarge,
+                                contentPadding=PaddingValues(horizontal=if(tagWidth >= normalTag+8.dp) 4.dp else 0.dp)) {
+                                val tight = s.recommendTag.length >= 4 && tagWidth < normalTag
+                                Text(s.recommendTag,Modifier.weight(1f,fill=false),style=if(tight) styles.labelMedium else styles.labelLarge,
                                     maxLines=1,overflow=TextOverflow.Ellipsis)
                                 Icon(painterResource(R.drawable.ic_chevron_down),null,Modifier.size(16.dp))
                             }
@@ -431,11 +439,11 @@ import androidx.compose.ui.text.style.LineBreak
                         Column(Modifier.fillMaxWidth(), horizontalAlignment=Alignment.CenterHorizontally) {
                             if (error == null) {
                                 EmptyPanel("暂无推荐", "当前分类暂无推荐，请切换分类。", R.drawable.ic_poster)
-                                if (!filterPane) GlassButton(onClick={ categoryPicker.value=true }) { Text("切换分类") }
                             } else {
                                 EmptyPanel("推荐加载失败", error, R.drawable.ic_home)
                                 GlassButton(onClick=refresh) { Text("重试推荐") }
                             }
+                            if (!filterPane) GlassTextButton(onClick={ categoryPicker.value=true }) { Text("切换分类") }
                         }
                     }
                     // Keep a stable full-width slot so swapping the feature never scrolls to its old grid position.
@@ -488,8 +496,9 @@ import androidx.compose.ui.text.style.LineBreak
     var draftType by rememberSaveable { mutableStateOf(s.recommendType) }
     var draftTag by rememberSaveable { mutableStateOf(s.recommendTag) }
     var draftSort by rememberSaveable { mutableStateOf(sort) }
+    val gutter = if (windowSizeDp().width < 376.dp) 16.dp else PageGutter
     Column(Modifier.fillMaxWidth()) {
-        LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false).testTag("recommendCategorySheet"),contentPadding=PaddingValues(horizontal=PageGutter,vertical=12.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false).testTag("recommendCategorySheet"),contentPadding=PaddingValues(horizontal=gutter,vertical=12.dp)) {
             item { Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("推荐分类",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
                 if (compactTools) GlassIconButton(onClick={close();refresh()},enabled=!s.recommendLoading,
@@ -507,16 +516,21 @@ import androidx.compose.ui.text.style.LineBreak
                     ContentFilterChip(selected=draftSort==option,onClick={draftSort=option},label={Text(option.label)})
                 }
             } }
-            item { Text("题材",Modifier.padding(top=8.dp),style=MaterialTheme.typography.titleSmall) }
-            item { FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Recommendations.tags(draftType).forEach { tag ->
-                    ContentFilterChip(selected=draftTag==tag,onClick={draftTag=tag},reserveSelectionSpace=true,
-                        modifier=Modifier.testTag("recommendCategory:$tag"),label={Text(tag)})
+            if (draftType == "tv") {
+                item {
+                    RecommendationTagGroup("豆瓣高分剧集", SeriesChart.doubanTags, draftTag, ranked = true) { draftTag = it }
                 }
-            } }
+                item {
+                    RecommendationTagGroup("Bangumi 高分榜", SeriesChart.bangumiTags, draftTag, ranked = true) { draftTag = it }
+                }
+            }
+            item {
+                val tags = if (draftType == "tv") Recommendations.tvCategories else Recommendations.tags(draftType)
+                RecommendationTagGroup("地区与类型", tags, draftTag) { draftTag = it }
+            }
         }
         ContentDivider()
-        Row(Modifier.fillMaxWidth().padding(horizontal=PageGutter,vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal=gutter,vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
             GlassTextButton(onClick={draftTag="热门";draftSort=DiscoverySort.DEFAULT}) { Text("重置") }
             GlassButton(shape=MaterialTheme.shapes.medium,onClick={
                 close()
@@ -527,12 +541,38 @@ import androidx.compose.ui.text.style.LineBreak
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun RecommendationTagGroup(title: String, tags: List<String>, selected: String,
+    ranked: Boolean = false, onSelect: (String) -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        if (ranked) {
+            val minimum = SeriesChart.find("tv", selected)?.takeIf { it.tag in tags }?.minimum ?: SeriesChart.POPULAR.minimum
+            Text("$minimum 分起 · 至少 ${SeriesChart.MIN_VOTES} 人评分", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
+        tags.forEach { tag ->
+            ContentFilterChip(selected = selected == tag, onClick = { onSelect(tag) },
+                modifier = Modifier.testTag("recommendCategory:$tag"), label = { Text(tag) })
+        }
+    }
+}
+
 @Composable internal fun BackToTop(visible:Boolean,modifier:Modifier=Modifier,onClick:()->Unit) {
     AnimatedVisibility(visible,modifier.padding(bottom=LocalDockInset.current).padding(16.dp),
         enter=fadeIn(tween(120))+scaleIn(tween(160),initialScale=.9f),
         exit=fadeOut(tween(100))+scaleOut(tween(110),targetScale=.9f)) {
-        GlassIconButton(onClick=onClick,enabled=visible,modifier=Modifier.size(IconTarget).testTag("backToTop")) {
-            Icon(painterResource(R.drawable.ic_collapse),"回到顶部")
+        val interactions = remember { MutableInteractionSource() }
+        IconButton(onClick = onClick, enabled = visible, interactionSource = interactions,
+            modifier = Modifier.size(IconTarget).testTag("backToTop")) {
+            // Unlike a toolbar icon, this control crosses arbitrary artwork and rating badges.
+            Surface(Modifier.size(42.dp).pressFeedback(interactions), shape = CircleShape,
+                color = Color(0xF2171A20), contentColor = Color.White, shadowElevation = 4.dp,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = .45f))) {
+                Icon(painterResource(R.drawable.ic_collapse), "回到顶部", Modifier.padding(9.dp))
+            }
         }
     }
 }
@@ -556,7 +596,12 @@ import androidx.compose.ui.text.style.LineBreak
 
 @Composable internal fun RecommendationRating(video:Video,modifier:Modifier=Modifier,prefix:String="recommend") {
     val rating=video.rating?.toString()
-    if(rating!=null) Surface(modifier=modifier.testTag("${prefix}Rating:${video.id}").semantics { contentDescription="${if(video.source == Recommendations.source) "豆瓣" else "来源"}评分 $rating 分" },
+    val provider = when (video.source) {
+        Recommendations.source -> "豆瓣"
+        Bangumi.source -> "Bangumi"
+        else -> "来源"
+    }
+    if(rating!=null) Surface(modifier=modifier.testTag("${prefix}Rating:${video.id}").semantics { contentDescription="${provider}评分 $rating 分" },
         shape=RoundedCornerShape(50),color=Color(0xd9050a0f),contentColor=Color.White) {
         Row(Modifier.padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             Icon(painterResource(R.drawable.ic_rating),null,Modifier.size(15.dp).testTag("${prefix}Star:${video.id}"),tint=RatingGold)
@@ -618,7 +663,8 @@ import androidx.compose.ui.text.style.LineBreak
     DiscoveryCard(onClick={ if(!showProbe || !model.playVerifiedSource(video)) anchor.open(video, onClick) },modifier=modifier.fillMaxWidth()) {
         Box(anchor.modifier) {
             LoadedPoster(video,anchor.artwork,Modifier.fillMaxWidth().aspectRatio(2f / 3f).testTag("${prefix}Poster:${video.id}"),shape=RectangleShape,containerColor=MaterialTheme.colorScheme.surfaceContainer,contentScale=ContentScale.Crop)
-            RecommendationRating(video,Modifier.align(Alignment.TopEnd).padding(8.dp),prefix)
+            // Leave the trailing edge clear for the floating return-to-top control.
+            RecommendationRating(video,Modifier.align(Alignment.TopStart).padding(8.dp),prefix)
         }
         Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
             if(showProbe) MediaProbeIndicator(probe)

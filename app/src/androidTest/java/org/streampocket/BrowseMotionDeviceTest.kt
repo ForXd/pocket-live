@@ -3,11 +3,19 @@ package org.streampocket
 
 import android.animation.ValueAnimator
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -19,6 +27,45 @@ import org.junit.Test
 
 class BrowseMotionDeviceTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+
+    @Test fun returnArrowContrastsWithBothBrightAndDarkArtworkInEitherTheme() {
+        var taps = 0
+        ui.runOnUiThread {
+            ui.activity.setContent {
+                Column(Modifier.safeDrawingPadding()) {
+                    for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+                        PocketTheme(mode) {
+                            Row {
+                                for (background in listOf(Color.White, Color.Black)) {
+                                    Box(Modifier.size(96.dp).background(background), contentAlignment = Alignment.Center) {
+                                        BackToTop(true) { taps++ }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val buttons = ui.onAllNodesWithTag("backToTop").assertCountEquals(4)
+        for (i in 0..3) {
+            val button = buttons[i].assertHasClickAction().assertContentDescriptionEquals("回到顶部")
+                .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            val pixels = button.captureToImage().toPixelMap()
+            // Sample the plate outside the 24dp glyph, inside the circle, away from its rim.
+            val plate = pixels[pixels.width / 6, pixels.height / 2].luminance()
+            assertTrue("The plate must isolate the arrow from artwork", plate < .05f)
+            var legible = 0
+            for (y in pixels.height / 4 until pixels.height * 3 / 4) {
+                for (x in pixels.width / 4 until pixels.width * 3 / 4) {
+                    if ((pixels[x, y].luminance() + .05f) / (plate + .05f) >= 7f) legible++
+                }
+            }
+            assertTrue("Arrow strokes must retain at least 7:1 contrast", legible > pixels.width * pixels.height / 50)
+            button.performTouchInput { click() }
+        }
+        ui.runOnIdle { assertEquals(4, taps) }
+    }
 
     @Test fun tabsStayInPlaceAndLiveCanReturnToTop() {
         val source = Source("频道列表", "https://fixture.test/live", SourceKind.LIVE)
