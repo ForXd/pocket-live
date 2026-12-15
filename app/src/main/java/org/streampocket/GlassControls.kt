@@ -29,6 +29,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -87,23 +89,48 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
     val target = if (border == null) modifier else modifier.border(border, shape)
     val fill = if(enabled) colors.containerColor else colors.disabledContainerColor
     val interactions = remember { MutableInteractionSource() }
-    IconButton(onClick=onClick,modifier=target.size(IconTarget),enabled=enabled,interactionSource=interactions,
-        colors=IconButtonDefaults.iconButtonColors(contentColor=colors.contentColor,disabledContentColor=colors.disabledContentColor)) {
-        // The face responds to pressure. The 48dp target and its ripple stay put.
-        val face = if (enabled && accent && android.animation.ValueAnimator.areAnimatorsEnabled())
-            Modifier.actionLight(interactions, fill, shape) else Modifier.pressFeedback(interactions).background(fill, shape)
-        Box(Modifier.size(IconFace).then(face),contentAlignment=androidx.compose.ui.Alignment.Center) {
-            Box(Modifier.size(if (fill == Color.Transparent) 23.dp else 20.dp),propagateMinConstraints=true) { content() }
+    val ink = if (enabled) colors.contentColor else colors.disabledContentColor
+    Box(target.size(IconTarget).clickable(interactions, indication = null, enabled = enabled,
+        role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
+        contentAlignment = androidx.compose.ui.Alignment.Center) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides ink) {
+            val face = if (enabled && accent && android.animation.ValueAnimator.areAnimatorsEnabled())
+                Modifier.actionLight(interactions, fill, shape)
+                    .background(if (interactions.collectIsFocusedAsState().value) ink.copy(alpha = .12f) else Color.Transparent, shape)
+            else Modifier.compactFeedback(interactions, shape, fill, ink)
+            Box(Modifier.size(IconFace).then(face),contentAlignment=androidx.compose.ui.Alignment.Center) {
+                Box(Modifier.size(if (fill == Color.Transparent) 23.dp else 20.dp),propagateMinConstraints=true) { content() }
+            }
         }
     }
 }
 
+/** Draw feedback on the inner face only. Its parent owns the full touch target. */
+@Composable internal fun Modifier.compactFeedback(source: MutableInteractionSource, shape: Shape,
+    fill: Color = Color.Transparent, ink: Color = MaterialTheme.colorScheme.onSurface): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
+    val hovered by source.collectIsHoveredAsState()
+    val opacity by animateFloatAsState(when {
+        pressed -> .16f
+        focused -> .12f
+        hovered -> .08f
+        else -> 0f
+    }, tween(if (pressed) 60 else 130), label = "compactFeedback")
+    return pressScale(pressed).background(fill, shape).background(ink.copy(alpha = opacity), shape)
+}
+
+@Composable internal fun CompactAction(onClick: () -> Unit, modifier: Modifier, content: @Composable (MutableInteractionSource) -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Box(modifier.sizeIn(minWidth = IconTarget, minHeight = IconTarget)
+        .clickable(source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
+        contentAlignment = androidx.compose.ui.Alignment.Center) { content(source) }
+}
+
 /** The selector and neighbouring icon have the same visual height and a full touch target. */
 @Composable internal fun FilterSelector(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val interactions = remember { MutableInteractionSource() }
-    TextButton(onClick=onClick,modifier=modifier.sizeIn(minHeight=IconTarget,minWidth=IconTarget),
-        shape=MaterialTheme.shapes.medium,contentPadding=PaddingValues(0.dp),interactionSource=interactions) {
-        Row(Modifier.pressFeedback(interactions).background(MaterialTheme.colorScheme.surfaceContainer,MaterialTheme.shapes.medium)
+    CompactAction(onClick, modifier) { interactions ->
+        Row(Modifier.compactFeedback(interactions, MaterialTheme.shapes.medium, MaterialTheme.colorScheme.surfaceContainer)
             .heightIn(min=IconFace).padding(horizontal=12.dp,vertical=4.dp),
             horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
             Text(text,Modifier.weight(1f,fill=false),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,

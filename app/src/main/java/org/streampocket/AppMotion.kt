@@ -402,6 +402,10 @@ private class RoutePreviews {
 /** Keep Material ripple and click semantics; transform only the rendered surface. */
 @Composable fun Modifier.pressFeedback(interactions:MutableInteractionSource):Modifier {
     val pressed by interactions.collectIsPressedAsState()
+    return pressScale(pressed)
+}
+
+@Composable internal fun Modifier.pressScale(pressed: Boolean): Modifier {
     val scale by animateFloatAsState(if(pressed) .98f else 1f,
         spring(dampingRatio=Spring.DampingRatioNoBouncy,stiffness=Spring.StiffnessMedium),label="cardPress")
     return graphicsLayer { scaleX=scale;scaleY=scale }

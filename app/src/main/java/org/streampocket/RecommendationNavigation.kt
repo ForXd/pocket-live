@@ -18,7 +18,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -57,12 +56,16 @@ internal fun RecommendationTypes(type: String, cell: Dp, onChange: (String) -> U
         Row(Modifier.selectableGroup()) {
             for ((id, name) in listOf("tv" to "剧集", "movie" to "电影")) {
                 val selected = type == id
-                Box(Modifier.width(cell).height(maxOf(face, IconTarget)).clip(CircleShape)
+                val interactions = remember { MutableInteractionSource() }
+                Box(Modifier.width(cell).height(maxOf(face, IconTarget))
                     .testTag("recommendType:$id")
-                    .selectable(selected, role = Role.Tab, onClick = { if (!selected) onChange(id) }),
+                    .selectable(selected, interactions, indication = null, role = Role.Tab, onClick = { if (!selected) onChange(id) }),
                     contentAlignment = Alignment.Center) {
-                    Text(name, style = style, maxLines = 1, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) colors.onSurface else colors.onSurfaceVariant)
+                    Box(Modifier.width(cell).height(face).padding(3.dp).compactFeedback(interactions, CircleShape),
+                        contentAlignment = Alignment.Center) {
+                        Text(name, style = style, maxLines = 1, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) colors.onSurface else colors.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -71,12 +74,14 @@ internal fun RecommendationTypes(type: String, cell: Dp, onChange: (String) -> U
 
 @Composable
 internal fun AllChartsButton(sort: DiscoverySort, open: () -> Unit) {
-    GlassTextButton(onClick = open, contentPadding = PaddingValues(0.dp),
-        modifier = Modifier.testTag("recommendCategoryPicker").semantics { stateDescription = sort.label }) {
-        Text("全部榜单", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-        Spacer(Modifier.width(2.dp))
-        Icon(painterResource(if (sort == DiscoverySort.DEFAULT) R.drawable.ic_chevron_down else R.drawable.ic_sort),
-            null, Modifier.size(18.dp), tint = accentIcon)
+    CompactAction(open, Modifier.testTag("recommendCategoryPicker").semantics { stateDescription = sort.label }) { source ->
+        Row(Modifier.heightIn(min = 32.dp).compactFeedback(source, RoundedCornerShape(12.dp)).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("全部榜单", style = MaterialTheme.typography.labelLarge, maxLines = 1, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(2.dp))
+            Icon(painterResource(if (sort == DiscoverySort.DEFAULT) R.drawable.ic_chevron_down else R.drawable.ic_sort),
+                null, Modifier.size(18.dp), tint = accentIcon)
+        }
     }
 }
 
@@ -127,8 +132,10 @@ private fun ChartOption(label: String, selected: Boolean, modifier: Modifier, fi
         .selectable(selected, interactions, indication = null, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center) {
         val face = if (fillCell) Modifier.fillMaxWidth() else Modifier
-        Box(face.pressFeedback(interactions)
-            .background(if (selected) colors.tertiary else colors.surfaceContainerHigh, RoundedCornerShape(12.dp))
+        Box(face
+            .compactFeedback(interactions, RoundedCornerShape(12.dp),
+                if (selected) colors.tertiary else colors.surfaceContainerHigh,
+                if (selected) colors.onTertiary else colors.onSurface)
             .sizeIn(minWidth = IconTarget, minHeight = if (fillCell) IconFace else 32.dp)
             .padding(horizontal = if (fillCell) 6.dp else 10.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
             Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge,
