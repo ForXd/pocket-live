@@ -33,7 +33,7 @@ internal fun recommendationMetadata(json:String):String? {
     val motion=LocalCardReturn.current
     val back=close ?: { motion.commit(model::closeRecommendation) }
     val info = s.recommendMetadata.orEmpty().lines().filter { it.isNotBlank() }
-    WorkPage(video, model, back, "返回推荐", Modifier.testTag("recommendationPreview"),
+    WorkPage(video, model, back, Modifier.testTag("recommendationPreview"), label = "返回推荐",
         detail = info.firstOrNull() ?: video.subtitle) {
         SourceSearch("搜索片源", Modifier.testTag("searchRecommendationSources")) { search(video.title) }
         HorizontalDivider()

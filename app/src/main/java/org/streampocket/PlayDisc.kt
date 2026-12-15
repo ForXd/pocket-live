@@ -24,8 +24,8 @@ import androidx.compose.ui.unit.dp
 
 /** Keep a quiet gap between the face and the progress arc. No arc for unknown durations. */
 @Composable internal fun PlayDisc(
-    size: Dp, playback: Playback? = null, label: String? = null,
-    modifier: Modifier = Modifier, icon: Int = R.drawable.ic_play
+    size: Dp, modifier: Modifier = Modifier, playback: Playback? = null,
+    label: String? = null, icon: Int = R.drawable.ic_play
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = accentIcon
@@ -57,6 +57,6 @@ import androidx.compose.ui.unit.dp
     Box(modifier.sizeIn(minWidth = IconTarget, minHeight = IconTarget)
         .clickable(interactions, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center) {
-        PlayDisc(size, playback, label, Modifier.pressFeedback(interactions), icon)
+        PlayDisc(size, Modifier.pressFeedback(interactions), playback, label, icon)
     }
 }

@@ -35,8 +35,8 @@ import androidx.compose.ui.unit.dp
 
 /** Recommendations and playable works share a portrait destination and scroll as a single page. */
 @Composable internal fun WorkPage(
-    video: Video, model: AppModel, back: () -> Unit, label: String = "返回",
-    modifier: Modifier = Modifier, detail: String = video.subtitle,
+    video: Video, model: AppModel, back: () -> Unit, modifier: Modifier = Modifier,
+    label: String = "返回", detail: String = video.subtitle,
     ratingSource: String = video.source.name, content: @Composable ColumnScope.() -> Unit
 ) {
     val close = LocalPosterClose.current

@@ -85,9 +85,11 @@ import androidx.compose.ui.unit.dp
                         model.play(detail.video, primary)
                     }, verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                     val replay = recent?.watchedToEnd == true
-                    PlayDisc(48.dp, recent, when { replay -> "重新播放"; resume -> "继续观看"; else -> "立即播放" },
+                    PlayDisc(48.dp,
                         Modifier.pressFeedback(interaction).then(if (resume) Modifier.testTag("detailProgress") else Modifier),
-                        if (replay) R.drawable.ic_replay else R.drawable.ic_play)
+                        playback = recent,
+                        label = when { replay -> "重新播放"; resume -> "继续观看"; else -> "立即播放" },
+                        icon = if (replay) R.drawable.ic_replay else R.drawable.ic_play)
                     Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(2.dp)) {
                         Text(playLabel, style=MaterialTheme.typography.titleMedium, maxLines=2, overflow=TextOverflow.Ellipsis)
                         if (metadata.isNotBlank()) Text(metadata, style=MaterialTheme.typography.bodySmall,

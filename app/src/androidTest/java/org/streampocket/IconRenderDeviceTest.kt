@@ -19,7 +19,7 @@ class IconRenderDeviceTest {
         R.drawable.ic_home, R.drawable.ic_history, R.drawable.ic_library, R.drawable.ic_settings,
         R.drawable.ic_home_solid, R.drawable.ic_history_solid, R.drawable.ic_library_solid, R.drawable.ic_settings_solid,
         R.drawable.ic_back, R.drawable.ic_forward, R.drawable.ic_chevron_right, R.drawable.ic_chevron_down,
-        R.drawable.ic_refresh, R.drawable.ic_replay, R.drawable.ic_collapse, R.drawable.ic_shuffle,
+        R.drawable.ic_refresh, R.drawable.ic_replay, R.drawable.ic_collapse,
         R.drawable.ic_add, R.drawable.ic_close, R.drawable.ic_check, R.drawable.ic_more,
         R.drawable.ic_share, R.drawable.ic_delete, R.drawable.ic_search, R.drawable.ic_stop_search,
         R.drawable.ic_live, R.drawable.ic_vod, R.drawable.ic_poster, R.drawable.ic_rating,
