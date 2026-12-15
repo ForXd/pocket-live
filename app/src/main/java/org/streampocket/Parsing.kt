@@ -180,7 +180,14 @@ object CmsParser {
             if(fallback.isNotEmpty()) lines = listOf(Line("简介中的直连地址", fallback))
         }
         if(lines.isEmpty()) throw UserError("没有直连播放地址；不执行网页解析、脚本或 DRM 解锁")
-        return Detail(if(video.quality.evidence==QualityEvidence.MEASURED) video else video.copy(quality=QualityRules.api(item)), item.scalar("vod_content").replace(Regex("<[^>]*>"), "").take(4000), lines)
+        // History keeps a minimal Video. Enrich its presentation without changing subtitle-based grouping.
+        val facts = listOf("vod_year", "vod_area", "vod_class", "vod_duration")
+            .map { item.scalar(it).trim() }.filter { it.isNotEmpty() }.distinct().joinToString(" · ").take(200)
+        val resolved = video.copy(
+            quality = if (video.quality.evidence == QualityEvidence.MEASURED) video.quality else QualityRules.api(item),
+            rating = video.rating ?: sourceRating(item.scalar("vod_score"))
+        )
+        return Detail(resolved, item.scalar("vod_content").replace(Regex("<[^>]*>"), "").take(4000), lines, facts)
     }
     fun playlist(text: String, source: Source): List<Video> {
         if(!text.trimStart('\uFEFF',' ','\n','\r').startsWith("#EXTM3U")) throw UserError("直播源不是 M3U 播放列表")

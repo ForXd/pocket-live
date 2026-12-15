@@ -7,6 +7,14 @@ class DetailPresentationTest {
     private val video=Video(Source("A","https://a.test"),"1","同名剧")
     private val episode=Episode("第2集","https://a.test/2.mp4")
     private val detail=Detail(video,"",listOf(Line("主线",listOf(episode))))
+    @Test fun sourceFactsCanFillAnOldHistoryCardWithoutChangingItsIdentity() {
+        val result = CmsParser.detail("""{"list":[{"vod_year":"2024","vod_area":"中国","vod_score":"8.6",
+            "vod_play_url":"正片${'$'}https://a.test/main.mp4"}]}""",video)
+        assertEquals("2024 · 中国",result.facts)
+        assertEquals(8.6,result.video.rating)
+        assertEquals(VideoGroups.workKey(video),VideoGroups.workKey(result.video))
+        assertEquals("播放电影",episodeAction(result.video,result.lines.single().episodes.single(),null))
+    }
     @Test fun resumeRequiresExactSourceVideoAndAvailableEpisode() {
         val valid=History(Playback(video,episode,72000),1)
         val wrongSource=valid.copy(playback=valid.playback.copy(video=video.copy(source=Source("B","https://b.test"))),updated=4)

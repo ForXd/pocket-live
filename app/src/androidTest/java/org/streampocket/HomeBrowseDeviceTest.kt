@@ -65,12 +65,12 @@ class HomeBrowseDeviceTest {
     @After fun close() { ui.runOnUiThread { ui.activity.viewModelStore.clear() };server.shutdown() }
 
     @Test fun spotlightKeepsOneCopyPerFilmAndSearchSuggestsLocally() {
-        val next = ui.onNodeWithTag("nextSpotlight")
+        val fan = ui.onNodeWithTag("posterFan")
         val grid = ui.onNodeWithTag("recommendationGrid")
         val top = ui.onNodeWithTag("recommendation:1").getUnclippedBoundsInRoot()
         val requestsBefore = requests.count { it.startsWith("/recommend") }
         for (id in listOf(2, 3, 4, 5, 1)) {
-            next.assertHeightIsAtLeast(48.dp).performClick()
+            fan.performTouchInput { swipe(center, percentOffset(.12f,.5f), 350) }
             ui.onAllNodesWithTag("recommendation:$id").assertCountEquals(1)
             assertEquals(top, ui.onNodeWithTag("recommendation:$id").getUnclippedBoundsInRoot())
             grid.assertIsDisplayed()
@@ -89,16 +89,16 @@ class HomeBrowseDeviceTest {
 
     @Test fun collapsingControlsAlignedPostersPaginationRefreshAndReturnToTop() {
         val grid=ui.onNodeWithTag("recommendationGrid")
-        val poster=ui.onNodeWithTag("recommendPoster:1",useUnmergedTree=true).getUnclippedBoundsInRoot()
+        val poster=ui.onNodeWithTag("spotlightPoster",useUnmergedTree=true).getUnclippedBoundsInRoot()
         val first=ui.onNodeWithTag("recommendation:1").getUnclippedBoundsInRoot()
-        assertEquals((poster.right-poster.left).value*9f/16f,(poster.bottom-poster.top).value,1f)
+        assertEquals((poster.right-poster.left).value*3f/2f,(poster.bottom-poster.top).value,1f)
         assertEquals(first.left.value,poster.left.value,1f)
         assertEquals(first.right.value,poster.right.value,1f)
-        ui.onNodeWithContentDescription("查看简介",useUnmergedTree=true).assertIsDisplayed()
+        ui.onNodeWithTag("spotlightTitle").assertHasClickAction().assertIsDisplayed()
         grid.performScrollToNode(hasTestTag("recommendation:2"))
         val second=ui.onNodeWithTag("recommendation:2").getUnclippedBoundsInRoot()
         val third=ui.onNodeWithTag("recommendation:3").getUnclippedBoundsInRoot()
-        assertTrue("Featured poster spans both columns",(first.right-first.left)>(second.right-second.left))
+        assertEquals("Main cover is centered over both columns", (first.right + first.left).value, (second.left + third.right).value, 2f)
         assertEquals(second.top.value,third.top.value,1f)
         for ((id,card) in listOf(2 to second,3 to third)) {
             val title=ui.onNodeWithTag("recommendTitle:$id",useUnmergedTree=true).getUnclippedBoundsInRoot()
@@ -162,6 +162,7 @@ class HomeBrowseDeviceTest {
         assertNull(model.state.value.recommendError)
     }
     @Test fun catalogFiltersCollapseWhileNextPageLoadsAndTopReturns() {
+        ui.onNodeWithTag("browseChannels").performClick()
         ui.onNodeWithText("分类").performClick()
         ui.waitUntil(10000) { model.state.value.catalogVideos.size==20 && !model.state.value.catalogLoading }
         val first=ui.onNodeWithTag("catalogVideo:1").getUnclippedBoundsInRoot()
@@ -255,6 +256,7 @@ class HomeBrowseDeviceTest {
         assertEquals(recommendationOffset.value,(recommendation.getUnclippedBoundsInRoot().top-recommendations.getUnclippedBoundsInRoot().top).value,1f)
         assertEquals(1,requests.count { it=="/recommend?page=1" })
         recommendations.performTouchInput { swipeDown(durationMillis=500) }
+        ui.onNodeWithTag("browseChannels").performClick()
         ui.onNodeWithText("分类").performClick()
         ui.waitUntil(10000) { !model.state.value.catalogLoading && model.state.value.catalogVideos.size==20 }
         val catalog=ui.onNodeWithTag("catalogList")
@@ -384,6 +386,7 @@ class HomeBrowseDeviceTest {
         ui.onNodeWithTag("recommendCategorySheet").assertIsDisplayed()
         ui.onNodeWithTag("pickerDragHandle").performTouchInput { swipe(start=center,end=center.copy(y=center.y+200f),durationMillis=500) }
         ui.onNodeWithTag("recommendCategorySheet").assertDoesNotExist()
+        ui.onNodeWithTag("browseChannels").performClick()
         ui.onNodeWithText("分类").performClick()
         ui.waitUntil(10000) { model.state.value.catalogSource!=null }
         ui.onNodeWithTag("catalogGenrePicker").performClick()
@@ -394,6 +397,7 @@ class HomeBrowseDeviceTest {
     }
 
     @Test fun catalogPullRefreshRequestsAnotherPageAndPreservesQuery() {
+        ui.onNodeWithTag("browseChannels").performClick()
         ui.onNodeWithText("分类").performClick()
         ui.waitUntil(10000) { !model.state.value.catalogLoading && model.state.value.catalogVideos.size==20 }
         ui.onNodeWithTag("openSearch").performClick()
@@ -419,6 +423,7 @@ class HomeBrowseDeviceTest {
         captureUi(ui,"recommend-category-sheet")
         ui.onNodeWithContentDescription("关闭").performClick()
         assertEquals("热门",model.state.value.recommendTag)
+        ui.onNodeWithTag("browseChannels").performClick()
         ui.onNodeWithTag("quickChart:美剧").performScrollTo().performClick()
         ui.onNodeWithTag("recommendCategoryPicker").performClick()
         val movieChart = "recommendCategory:movie:经典"
@@ -442,6 +447,7 @@ class HomeBrowseDeviceTest {
     @Test fun channelUnderlineTracksAndReversesBeforeFingerLifts() {
         val pages=ui.onNodeWithTag("discoveryPages")
         val grid=ui.onNodeWithTag("recommendationGrid")
+        ui.onNodeWithTag("browseChannels").performClick()
         val indicator=ui.onNodeWithTag("discoveryTabIndicator",useUnmergedTree=true)
         val pagerBounds=pages.getUnclippedBoundsInRoot()
         val pageWidth=(pagerBounds.right-pagerBounds.left).value
@@ -454,14 +460,14 @@ class HomeBrowseDeviceTest {
             assertTrue("Page must be partway through its drag ($pageFraction)",pageFraction in range)
             assertEquals("Underline follows the visible page displacement",pageFraction,indicatorFraction,.035f)
         }
-        pages.performTouchInput { down(percentOffset(.82f,.5f)) }
+        pages.performTouchInput { down(percentOffset(.82f,.71f)) }
         try {
             pages.performTouchInput {
-                moveTo(percentOffset(.69f,.5f),delayMillis=80)
-                moveTo(percentOffset(.31f,.5f),delayMillis=180)
+                moveTo(percentOffset(.69f,.71f),delayMillis=80)
+                moveTo(percentOffset(.31f,.71f),delayMillis=180)
             }
             checkPosition(.35f.. .56f)
-            pages.performTouchInput { moveTo(percentOffset(.62f,.5f),delayMillis=180) }
+            pages.performTouchInput { moveTo(percentOffset(.62f,.71f),delayMillis=180) }
             checkPosition(.08f.. .24f)
         } finally { pages.performTouchInput { up() } }
     }
@@ -476,6 +482,7 @@ class HomeBrowseDeviceTest {
         val search=ui.onNodeWithTag("openSearch").fetchSemanticsNode().boundsInWindow
         val filter=ui.onNodeWithTag("recommendCategoryPicker").fetchSemanticsNode().boundsInWindow
         assertTrue(filter.top >= search.bottom)
+        ui.onNodeWithTag("browseChannels").performClick()
         val strip = ui.onNodeWithTag("recommendChartStrip")
         strip.performTouchInput { swipeLeft() }
         ui.onNodeWithText("推荐").assertIsSelected()

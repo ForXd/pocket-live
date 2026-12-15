@@ -39,13 +39,14 @@ object HistoryGroups {
         return breakpointLabel(playback.position)
     }
 
-    fun breakpointLabel(position: Long): String {
+    fun breakpointLabel(position: Long) = "已看到 ${elapsed(position)}"
+
+    fun elapsed(position: Long): String {
         val seconds = position.coerceAtLeast(0) / 1000
-        val time = if (seconds >= 3600) {
+        return if (seconds >= 3600) {
             String.format(java.util.Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
         } else {
             String.format(java.util.Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
         }
-        return "已看到 $time"
     }
 }

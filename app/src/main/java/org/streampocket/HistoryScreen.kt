@@ -7,7 +7,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,7 +18,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -27,7 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
 private enum class HistoryView(val label: String) {
-    ALL("全部"), RESUME("可续播"), FINISHED("已看完"), LIVE("直播");
+    ALL("全部"), RESUME("未看完"), FINISHED("已看完"), LIVE("直播");
 
     fun includes(group: HistoryGroup): Boolean {
         val playback = group.latest.playback
@@ -69,10 +67,9 @@ private enum class HistoryView(val label: String) {
     val works = remember(filtered) { HistoryGroups.group(filtered) }
     val counts = remember(works, view) {
         HistoryView.entries.associateWith { option -> works.count(option::includes) }
-            .filter { (option, count) -> option == HistoryView.ALL || option == view || count > 0 }
+            .filter { (option, count) -> option != HistoryView.LIVE || option == view || count > 0 }
     }
     val groups = remember(works, view) { if (view == HistoryView.ALL) works else works.filter(view::includes) }
-    val featured = remember(groups) { groups.firstOrNull { it.latest.playback.canResume }?.key }
     val sources=remember(history) { history.map { it.playback.video.source }.distinctBy { it.key } }
 
     val listState = rememberLazyListState()
@@ -144,7 +141,7 @@ private enum class HistoryView(val label: String) {
                 Text("来源",style=MaterialTheme.typography.titleSmall)
                 LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     item { ContentFilterChip(draftSource==null,{draftSource=null},label={Text("全部来源")},modifier=Modifier.testTag("historySource")) }
-                    items(sources,key={it.key}) { item -> ContentFilterChip(draftSource==item.key,{draftSource=item.key},label={Text(item.name)}) }
+                    items(sources,key={it.key}) { item -> ContentFilterChip(draftSource==item.key,{draftSource=item.key},label={Text(item.name)},modifier=Modifier.testTag("historySource:${item.key}")) }
                 }
                 Text("类型",style=MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -172,8 +169,7 @@ private enum class HistoryView(val label: String) {
             }
         }
     }
-    val showViews = history.isNotEmpty() && (view != HistoryView.ALL ||
-        (!searchOpen && counts.values.any { it in 1 until works.size }))
+    val showViews = history.isNotEmpty() && (view != HistoryView.ALL || !searchOpen)
     LazyColumn(state=listState,contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=if(showViews) 4.dp else 12.dp,bottom=20.dp+LocalDockInset.current),verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.weight(1f).testTag("historyGroups")) {
         if (showViews) item(key = "views") {
             LibraryFilters(counts, view, HistoryView::label, "historyView") { selection ->
@@ -194,45 +190,47 @@ private enum class HistoryView(val label: String) {
             val live = playback.video.source.kind == SourceKind.LIVE
             val finished = playback.watchedToEnd
             val colors = MaterialTheme.colorScheme
-            val highlight = group.key == featured
-            val surface = if (highlight) Modifier.background(Brush.horizontalGradient(
-                listOf(colors.primaryContainer, colors.surfaceContainerLow)
-            )) else Modifier.background(colors.surfaceContainerLow)
             val activate = { rows.activate { resume(shown) } }
+            val anchor = if (model != null && !live) rememberPosterAnchor(playback.video, model) else null
             SwipeHistoryCard(Modifier.rowPlacement(this), id, rows, { rows.close(); pendingRemoval=group }) { reveal ->
-                Column(Modifier.fillMaxWidth().clip(ContentCardShape).then(surface).clickable(onClick=activate).testTag("historyGroup:$id").padding(MediaCardInset)) {
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top) {
-                        if(model!=null) {
-                            val art = Modifier.size(68.dp, 88.dp)
-                            if (live && playback.video.poster.isNullOrBlank()) {
-                                Box(art, contentAlignment = Alignment.Center) {
-                                    Icon(painterResource(R.drawable.ic_live), null, Modifier.size(28.dp), tint = accentIcon)
-                                }
-                            } else Poster(playback.video, model, art, shape = MaterialTheme.shapes.small, contentScale = ContentScale.Crop)
-                            Spacer(Modifier.width(12.dp))
-                        }
-                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                            Text(title,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            val season=VideoGroups.identity(shown.playback.video).season
-                            val description = listOfNotNull(season?.let { "第 $it 季" }, playback.episode.name.takeUnless { live && it == title }, playback.video.source.name)
-                                .filter { it.isNotBlank() }.joinToString(" · ")
-                            Text(description,
-                                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            Text(HistoryGroups.progress(shown), style=MaterialTheme.typography.labelMedium.copy(fontFeatureSettings="tnum"),
-                                color=when {
-                                    live -> colors.secondary
-                                    playback.canResume -> colors.primary
-                                    else -> colors.onSurfaceVariant
-                                })
-                            WatchProgress(shown.playback)
-                        }
-                        Box(Modifier.swipeTrailing(reveal, SwipeSlot).align(Alignment.CenterVertically)) {
-                            GlassIconButton(onClick=activate,modifier=Modifier.testTag("continue:$id"),
-                                colors=accentButtonColors()) {
-                                if (finished) Icon(painterResource(R.drawable.ic_replay), "重新播放")
-                                else Icon(painterResource(R.drawable.ic_play), if (live) "打开直播" else "继续观看")
+                Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                    .clickable(onClickLabel=if (anchor == null) "播放" else "查看详情") {
+                        if (anchor != null && model != null) rows.activate {
+                            anchor.open(playback.video) { model.open(playback.video) }
+                        } else activate()
+                    }.testTag("historyGroup:$id").heightIn(min=56.dp).padding(vertical=3.dp),
+                    verticalAlignment=Alignment.CenterVertically) {
+                    if (model != null) {
+                        val art = Modifier.size(54.dp, 81.dp)
+                        if (anchor != null) LoadedPoster(playback.video, anchor.artwork, art.then(anchor.modifier),
+                            MaterialTheme.shapes.small, colors.surfaceContainer, ContentScale.Crop)
+                        else if (playback.video.poster.isNullOrBlank()) {
+                            Box(art, contentAlignment=Alignment.Center) {
+                                Icon(painterResource(R.drawable.ic_live), null, Modifier.size(28.dp), tint=accentIcon)
                             }
+                        } else Poster(playback.video,model,art)
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Text(title, Modifier.weight(1f,fill=false), style=MaterialTheme.typography.titleMedium,
+                                maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            if (anchor != null) Icon(painterResource(R.drawable.ic_chevron_right),null,
+                                Modifier.size(16.dp),tint=colors.onSurfaceVariant)
                         }
+                        val season = VideoGroups.identity(playback.video).season
+                        val description = listOfNotNull(season?.let { "第 $it 季" },
+                            playback.episode.name.takeUnless { it in listOf(title, "正片", "电影") },
+                            playback.video.source.name).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (description.isNotBlank()) Text(description,style=MaterialTheme.typography.bodySmall,
+                            color=colors.onSurfaceVariant,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(if (playback.canResume) playback.timeLabel() else HistoryGroups.progress(shown),
+                            style=MaterialTheme.typography.labelMedium.copy(fontFeatureSettings="tnum"),color=colors.onSurfaceVariant)
+                    }
+                    Box(Modifier.swipeTrailing(reveal, SwipeSlot)) {
+                        DiscButton(when { live -> "打开直播"; finished -> "重新播放"; else -> "继续观看" },
+                            42.dp, playback, Modifier.testTag("continue:$id"),
+                            if (finished) R.drawable.ic_replay else R.drawable.ic_play, activate)
                     }
                 }
             }

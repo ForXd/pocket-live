@@ -80,7 +80,10 @@ private const val SourceCloseMillis = 155
     if(searchResults || rows.size>3) {
         // Keep the same keyed list when a fourth provider arrives during an open search.
         androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max=280.dp)) {
-            items(rows,key={it.probeKey()}) { video -> sourceRow(video) }
+            items(rows,key={it.probeKey()}) { video ->
+                if (searchResults && video != rows.first()) HorizontalDivider(Modifier.padding(horizontal=rowInset))
+                sourceRow(video)
+            }
         }
     } else rows.forEach { video -> key(video.probeKey()) { sourceRow(video) } }
 }
@@ -101,15 +104,15 @@ private const val SourceCloseMillis = 155
         Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=rowInset,vertical=8.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                if (searchResults) {
+                if (searchResults && LocalDensity.current.fontScale > 1.3f) {
                     val style = MaterialTheme.typography.titleSmall
                     Text(playbackLabel.orEmpty(), Modifier.heightIn(min=sourceTextHeight("第3集", style)), style=style)
                 }
-                Text(video.source.name,style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                Text(video.source.name,style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
                 if(searchResults) {
-                    val info = listOfNotNull(playbackInfo, qualityText, video.subtitle.takeIf { it.isNotBlank() && !SearchRules.qualityOnly.matches(it) }).joinToString(" · ")
+                    val info = listOfNotNull(qualityText, playbackInfo).joinToString(" · ")
                     val style = MaterialTheme.typography.labelSmall
-                    val metadata = Modifier.heightIn(min=sourceTextHeight("已看到 01:12\n高清线路", style))
+                    val metadata = Modifier.heightIn(min=sourceTextHeight("已看到 01:12", style))
                     Text(info, style=style, color=MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier=if(resolution!=null) metadata.testTag("probeResolution:${video.id}") else metadata)
                 } else {
@@ -120,10 +123,15 @@ private const val SourceCloseMillis = 155
                         maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
             }
-            if (searchResults) SearchTrialBadge(status, freshSearchTrial, uncheckedDetails, Modifier.testTag("probe:${video.id}"))
+            if (searchResults) Column(horizontalAlignment=Alignment.End, modifier=Modifier.widthIn(max=98.dp)) {
+                if (LocalDensity.current.fontScale <= 1.3f && playbackLabel != null) Text(playbackLabel,
+                    style=MaterialTheme.typography.titleSmall, maxLines=2, overflow=TextOverflow.Ellipsis)
+                SearchTrialBadge(status, freshSearchTrial, uncheckedDetails, Modifier.testTag("probe:${video.id}"))
+            }
             else MediaProbeIndicator(status,textModifier=Modifier.testTag("probe:${video.id}"))
-            if(enabled) Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
-            else if (searchResults) Spacer(Modifier.size(18.dp))
+            if (searchResults && enabled && status == ProbeStatus.READY) PlayDisc(30.dp)
+            else if(enabled) Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+            else if (searchResults) Spacer(Modifier.size(30.dp))
         }
     }
 }
@@ -153,10 +161,9 @@ private const val SourceCloseMillis = 155
     val textWidth = with(LocalDensity.current) {
         measurer.measure(ProbeStatus.FAILED.label, style).size.width.toDp()
     }
-    val activeTint = MaterialTheme.colorScheme.primary
+    val activeTint = MaterialTheme.colorScheme.tertiary
     Row(Modifier.graphicsLayer { alpha = if (animate) reveal.value else 1f }
-        .background(if (ready) activeTint.copy(alpha=.10f) else Color.Transparent, MaterialTheme.shapes.small)
-        .padding(horizontal=6.dp, vertical=4.dp), verticalAlignment=Alignment.CenterVertically,
+        .padding(vertical=3.dp), verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(3.dp)) {
         if (ready) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(12.dp), tint=activeTint)
         else Spacer(Modifier.size(12.dp))

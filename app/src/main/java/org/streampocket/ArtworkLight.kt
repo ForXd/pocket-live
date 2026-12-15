@@ -44,10 +44,10 @@ private fun FilmHue.ink(dark: Boolean) = when (this) {
 internal fun ArtworkLight(glow: State<ArtworkGlow?>, modifier: Modifier) {
     val colors = glow.value
     val dark = LocalPocketDark.current
-    val base = MaterialTheme.colorScheme.background
+    val base = if (dark) MaterialTheme.colorScheme.background else Color(0xfffafbfe)
     val duration = if (ValueAnimator.areAnimatorsEnabled()) 390 else 0
     // Keep poster colour at the edges faint enough for the toolbar to read as one surface.
-    fun reflection(hue: FilmHue?) = if (hue == null) base else lerp(base, hue.ink(dark), .28f)
+    fun reflection(hue: FilmHue?) = if (hue == null) base else lerp(base, hue.ink(dark), .52f)
     val left = animateColorAsState(reflection(colors?.left), tween(duration), label = "heroLeft")
     val right = animateColorAsState(reflection(colors?.right), tween(duration), label = "heroRight")
     Spacer(modifier
@@ -80,9 +80,9 @@ internal fun ArtworkLight(glow: State<ArtworkGlow?>, modifier: Modifier) {
             if (a == base && b == base) return@drawWithCache onDrawBehind { drawRect(base) }
             val span = minOf(size.width, 580.dp.toPx() / LightScale)
             val first = Brush.radialGradient(listOf(a, base),
-                Offset(size.width * .14f, 155.dp.toPx() / LightScale), span * .82f)
+                Offset(size.width * .34f, 220.dp.toPx() / LightScale), span * .65f)
             val second = Brush.radialGradient(listOf(b.copy(alpha = .84f), b.copy(alpha = .33f), b.copy(alpha = 0f)),
-                Offset(size.width * .99f, 210.dp.toPx() / LightScale), span * .61f)
+                Offset(size.width * .80f, 210.dp.toPx() / LightScale), span * .61f)
             onDrawBehind {
                 drawRect(first)
                 drawRect(second)
@@ -92,5 +92,5 @@ internal fun ArtworkLight(glow: State<ArtworkGlow?>, modifier: Modifier) {
 
 private fun Density.lightHeight(size: Size): Float {
     val span = minOf(size.width, 580.dp.toPx())
-    return minOf(size.height, ceil(maxOf(155.dp.toPx() + span * .82f, 210.dp.toPx() + span * .61f)))
+    return minOf(size.height, ceil(maxOf(220.dp.toPx() + span * .65f, 210.dp.toPx() + span * .61f)))
 }

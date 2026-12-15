@@ -74,10 +74,9 @@ internal val ListPageMaxWidth = 720.dp
 internal fun Modifier.listPage(): Modifier =
     fillMaxWidth().wrapContentWidth().widthIn(max = ListPageMaxWidth).fillMaxSize()
 
-internal val MediaCardInset = 12.dp
 internal val ContentCardShape = RoundedCornerShape(22.dp)
 
-/** Shared quiet surface for discovery, search and viewing history. */
+/** Shared surface for settings, live channels and editing. */
 @Composable fun ContentCard(modifier:Modifier=Modifier,onClick:(()->Unit)?=null,containerColor:androidx.compose.ui.graphics.Color=MaterialTheme.colorScheme.surfaceContainerLow,content:@Composable ColumnScope.()->Unit) {
     val colors=CardDefaults.cardColors(containerColor=containerColor)
     val elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -178,9 +177,9 @@ internal val preferenceIndent
         keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(imeAction=androidx.compose.ui.text.input.ImeAction.Search),
         keyboardActions=androidx.compose.foundation.text.KeyboardActions(onSearch={onSearch()}),
         decorationBox={input ->
-            Surface(shape=MaterialTheme.shapes.extraLarge,shadowElevation=0.dp,color=MaterialTheme.colorScheme.surfaceContainerLow,
-                border=androidx.compose.foundation.BorderStroke(1.dp,if(focused) MaterialTheme.colorScheme.primary.copy(alpha=.75f) else MaterialTheme.colorScheme.outlineVariant)) {
-                Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(start=16.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            Surface(shape=MaterialTheme.shapes.large,shadowElevation=0.dp,color=MaterialTheme.colorScheme.surfaceContainerLow,
+                border=androidx.compose.foundation.BorderStroke(1.dp,if(focused) accentIcon.copy(alpha=.6f) else androidx.compose.ui.graphics.Color.Transparent)) {
+                Row(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(start=14.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     if (showSearchIcon) {
                         val focus = animateFloatAsState(if (focused) 1f else 0f, tween(205), label = "searchFocus")
                         Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp).graphicsLayer {

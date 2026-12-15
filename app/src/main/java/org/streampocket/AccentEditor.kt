@@ -159,7 +159,7 @@ internal class AccentDraft private constructor(initial: Hsv, text: String) {
                     prefix = { Text("#") }, label = { Text("十六进制色值") },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                     isError = !valid,
-                    supportingText = if (valid) null else { { Text("请输入 6 位色值，例如 3864E9") } },
+                    supportingText = if (valid) null else { { Text("请输入 6 位色值，例如 165DE1") } },
                     trailingIcon = {
                         Spacer(Modifier.size(24.dp).background(seed, CircleShape)
                             .border(1.dp, colors.outlineVariant.copy(alpha = .5f), CircleShape))

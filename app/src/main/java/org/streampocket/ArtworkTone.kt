@@ -108,13 +108,13 @@ private fun backdrop(counts: IntArray, total: Int): ArtworkGlow? {
     return if (first < second) ArtworkGlow(first, second) else ArtworkGlow(second, first)
 }
 
-/** Sample at most 24 × 14 pixel centres in the visible 16:9 centre crop. */
+/** Sample at most 14 × 24 pixel centres in the visible 2:3 centre crop. */
 internal fun sampleArtwork(width: Int, height: Int, pixels: ArtworkPixels): ArtworkTones {
     if (width <= 0 || height <= 0) return ArtworkTones(null, null)
-    val cropWidth = minOf(width.toLong(), height * 16L / 9).toInt()
-    val cropHeight = minOf(height.toLong(), width * 9L / 16).toInt().coerceAtLeast(1)
-    val columns = minOf(cropWidth, 24)
-    val rows = minOf(cropHeight, 14)
+    val cropWidth = minOf(width.toLong(), height * 2L / 3).toInt().coerceAtLeast(1)
+    val cropHeight = minOf(height.toLong(), width * 3L / 2).toInt().coerceAtLeast(1)
+    val columns = minOf(cropWidth, 14)
+    val rows = minOf(cropHeight, 24)
     val counts = IntArray(FilmHue.entries.size)
     val bands = Array(18) { HueBand() }
     for (row in 0 until rows) {

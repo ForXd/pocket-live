@@ -15,6 +15,11 @@ internal fun detailResume(detail:Detail,history:List<History>):History? {
 
 internal fun episodeAction(video: Video, episode: Episode, record: Playback?): String = when {
     video.source.kind == SourceKind.LIVE -> "打开直播"
+    episode.name in listOf("正片", "电影", "播放") -> when {
+        record?.watchedToEnd == true -> "重新播放"
+        record?.canResume == true -> "继续播放"
+        else -> "播放电影"
+    }
     record?.watchedToEnd == true -> "重播${episode.name}"
     record != null && record.position > 0 -> "继续${episode.name}"
     else -> "播放${episode.name}"

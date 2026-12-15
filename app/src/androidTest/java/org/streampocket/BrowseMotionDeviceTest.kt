@@ -82,6 +82,7 @@ class BrowseMotionDeviceTest {
                 }
             }
         }
+        ui.onNodeWithTag("browseChannels").performClick()
         val live = ui.onNodeWithTag("liveTab")
         val indicator = ui.onNodeWithTag("discoveryTabIndicator", useUnmergedTree=true)
         val initial = live.getUnclippedBoundsInRoot()

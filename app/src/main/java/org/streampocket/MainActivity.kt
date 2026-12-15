@@ -61,13 +61,13 @@ private fun PhoneDock(tab: Int, select: (Int) -> Unit) {
         androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent,
             colors.background.copy(alpha = .75f), colors.background))
     }
-    val pill = remember { RoundedCornerShape(28.dp) }
+    val pill = remember { RoundedCornerShape(50) }
     Box(Modifier.fillMaxWidth().background(backdrop).navigationBarsPadding().padding(horizontal = PageGutter, vertical = 6.dp),
         contentAlignment = Alignment.Center) {
-        Surface(modifier = Modifier.widthIn(max = 280.dp).fillMaxWidth().testTag("mainNavigation"), shape = pill,
+        Surface(modifier = Modifier.widthIn(max = 292.dp).fillMaxWidth().testTag("mainNavigation"), shape = pill,
             color = Color.Transparent, contentColor = colors.onSurface, shadowElevation = 5.dp) {
             DockDestinations(destinations.indexOfFirst { it.id == tab }, destinations.size,
-                Modifier.smokeGlass(pill, outlined = false).padding(horizontal = 4.dp, vertical = 2.dp)) {
+                Modifier.background(colors.surfaceContainerLow.copy(alpha=.96f), pill).padding(horizontal = 8.dp, vertical = 2.dp)) {
                 destinations.forEach { destination ->
                     val active = destination.id == tab
                     DockDestination(active, destination.title, { select(destination.id) },
@@ -372,7 +372,10 @@ class MainActivity : ComponentActivity() {
     }
     val searchHeaderVisible=tab==0 && searchOpen && (inline || (s.detail==null && !s.detailLoading))
     val searchConnection=rememberSearchScrollConnection(resultScroll,searchHeaderVisible && !imeVisible && searchMode && s.results.isNotEmpty())
-    val wide=windowSizeDp().width.value>=840
+    val window = windowSizeDp()
+    val wide = window.width >= 840.dp
+    val shortLandscape = window.width >= 580.dp && window.height < 480.dp
+    val rail = wide || shortLandscape
     if(!inline && recommendation!=null) { RecommendationPreview(s,model,::searchRecommendation);return@CardRouteHost }
     fun selectDestination(index:Int) {
         focusManager.clearFocus()
@@ -385,7 +388,7 @@ class MainActivity : ComponentActivity() {
         tab=index
         model.closeDetail()
     }
-    val showDock = !wide && !imeVisible && (inline || (s.detail==null && !s.detailLoading))
+    val showDock = !rail && !imeVisible && (inline || (s.detail==null && !s.detailLoading))
     val artworkGlow = remember { mutableStateOf<ArtworkGlow?>(null) }
     CompositionLocalProvider(LocalPosterExpansion provides expansion, LocalArtworkGlow provides artworkGlow) {
     Box(if(inline) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
@@ -401,7 +404,7 @@ class MainActivity : ComponentActivity() {
                 }
                 CollapsingHomeSearch(resultScroll) {
                     Column {
-                    Text(when { inLive -> "当前直播源"; inCatalog -> "当前片库"; else -> "全部内容" },
+                    if (inLive || inCatalog) Text(if (inLive) "当前直播源" else "当前片库",
                         modifier=Modifier.padding(horizontal=PageGutter),style=MaterialTheme.typography.labelMedium,
                         color=MaterialTheme.colorScheme.onSurfaceVariant)
                     SearchHeader(back={ motion.commit { closeSearch() } },
@@ -453,13 +456,15 @@ class MainActivity : ComponentActivity() {
         val viewport = if(showDock) PaddingValues(start=padding.calculateStartPadding(direction),end=padding.calculateEndPadding(direction),top=padding.calculateTopPadding()) else padding
         androidx.compose.runtime.CompositionLocalProvider(LocalDockInset provides if(showDock) padding.calculateBottomPadding() else 0.dp) {
         Row(Modifier.padding(viewport).consumeWindowInsets(padding).fillMaxSize().imePadding()) {
-        if(wide) NavigationRail(containerColor=MaterialTheme.colorScheme.background,windowInsets=WindowInsets(0,0,0,0),modifier=Modifier.testTag("mainNavigation")) {
-            Spacer(Modifier.height(24.dp))
-            destinations.forEach { destination ->
-                val active = tab == destination.id
-                PocketNavigationItem(active, destination.title, { selectDestination(destination.id) },
-                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp).width(64.dp).testTag("nav:${destination.id}")) {
-                    destination.Glyph(active)
+        if(rail) NavigationRail(containerColor=MaterialTheme.colorScheme.background,windowInsets=WindowInsets(0,0,0,0),modifier=Modifier.testTag("mainNavigation")) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (!shortLandscape) Spacer(Modifier.height(24.dp))
+                destinations.forEach { destination ->
+                    val active = tab == destination.id
+                    PocketNavigationItem(active, destination.title, { selectDestination(destination.id) },
+                        Modifier.padding(horizontal = 8.dp, vertical = if (shortLandscape) 0.dp else 4.dp).width(64.dp).testTag("nav:${destination.id}"), compact=shortLandscape) {
+                        destination.Glyph(active)
+                    }
                 }
             }
         }

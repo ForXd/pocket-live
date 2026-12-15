@@ -30,7 +30,7 @@ class HistoryGroupsUiTest {
         val applied = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,"近 7 天、精选片库")
         filter.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
         ui.onNodeWithTag("historyPeriod:WEEK").performClick()
-        ui.onNodeWithText(source.name).performClick()
+        ui.onNodeWithTag("historySource:${source.key}").performClick()
         ui.onNodeWithText("应用").performScrollTo().performClick()
         filter.assert(applied)
 

@@ -54,6 +54,7 @@ class LiveDeviceTest {
         }
         try {
             ui.waitUntil(10000) { !model.state.value.loading }
+            ui.onNodeWithTag("browseChannels").performClick()
             ui.onNodeWithTag("liveTab").performClick()
             ui.waitUntil(10000) { !model.state.value.liveLoading && model.state.value.liveChannels.size==2 }
             ui.onNodeWithTag("liveChannel:新闻频道").assertIsDisplayed()

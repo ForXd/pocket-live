@@ -38,7 +38,7 @@ class LibraryActionsDeviceTest {
         }
         ui.onNodeWithTag("historyView:ALL").assertIsSelected().assert(hasText("全部  4"))
         ui.onNodeWithTag("historyView:RESUME").assertHeightIsAtLeast(48.dp)
-            .assert(hasText("可续播  1")).performClick()
+            .assert(hasText("未看完  1")).performClick()
         ui.onNodeWithText("长夜").assertDoesNotExist()
         ui.onNodeWithText("新闻").assertDoesNotExist()
         ui.onNodeWithText("远方").assertDoesNotExist()

@@ -174,97 +174,63 @@ class UiLayoutDeviceTest {
                     assertEquals("Right hit edge of $tag",search.right.value,action.right.value,1f)
                     assertEquals("Center of $tag",(search.left.value+search.right.value)/2,(action.left.value+action.right.value)/2,1f)
                 }
-                ui.onNodeWithContentDescription("豆瓣评分 8.2 分").assertExists()
-                ui.onNodeWithText("更新至第 6 集").assertExists()
-                ui.onNodeWithText("豆瓣 8.2",substring=true).assertDoesNotExist()
-                val card=ui.onNodeWithTag("recommendation:1").assertHasClickAction()
+                val fan = ui.onNodeWithTag("posterFan")
                 val coverLabel=if(missingHero) "暂无封面" else "星河漫游 封面"
-                val artwork=hasContentDescription(coverLabel) and hasAnyAncestor(hasTestTag("recommendation:1"))
+                val artwork=hasContentDescription(coverLabel) and hasAnyAncestor(hasTestTag("fanPoster:0"))
                 ui.waitUntil(10_000) { ui.onAllNodes(artwork,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty() }
+                val poster = ui.onNodeWithTag("spotlightPoster",useUnmergedTree=true)
+                val hero = poster.getUnclippedBoundsInRoot()
+                val title = ui.onNodeWithTag("spotlightTitle").assertTextContains("星河漫游")
+                    .assert(hasText("第3集",substring=true) and hasText("01:12  /  03:00",substring=true))
+                    .getUnclippedBoundsInRoot()
+                val resume = ui.onNodeWithTag("homeResume").assertHasClickAction().assertHeightIsAtLeast(48.dp)
+                    .getUnclippedBoundsInRoot()
+                assertEquals("Portrait aspect ratio",2f/3f,(hero.right-hero.left)/(hero.bottom-hero.top),.03f)
+                assertTrue("Caption and progress must not overlap",title.top > hero.bottom && title.right < resume.left)
+                assertEquals("Cover fills the touch target",ui.onNodeWithTag("fanPoster:0").getUnclippedBoundsInRoot(),hero)
+                if(!missingHero) assertEquals(hero,ui.onNode(artwork,useUnmergedTree=true).getUnclippedBoundsInRoot())
+                ui.onNodeWithText("口袋片源").assertIsDisplayed()
+                capture("design-home")
+                if (InstrumentationRegistry.getArguments().getString("resumeOnly")=="true") {
+                    ui.onNodeWithTag("homeResume").performScrollTo().performClick()
+                    ui.waitUntil(5000) { model.state.value.playback?.episode == history.playback.episode }
+                    assertEquals(history.playback.position,model.state.value.playback!!.position)
+                    return
+                }
                 if (InstrumentationRegistry.getArguments().getString("posterMotion") == "true") {
+                    ui.runOnIdle { model.setContinueWatching(false) }
+                    ui.waitUntil(5000) { !model.state.value.saved.showContinueWatching }
                     verifyPosterReturn(model, ::capture)
                     return
                 }
-                val hero=ui.onNodeWithTag("recommendPoster:1",useUnmergedTree=true).getUnclippedBoundsInRoot()
-                val title=ui.onNodeWithTag("recommendTitle:1",useUnmergedTree=true).assertTextEquals("星河漫游").getUnclippedBoundsInRoot()
-                val arrow=ui.onNodeWithContentDescription("查看简介",useUnmergedTree=true).getUnclippedBoundsInRoot()
-                assertEquals("Hero keeps its frame for every cover",16f/9f,(hero.right-hero.left)/(hero.bottom-hero.top),.03f)
-                assertEquals("Artwork frame fills the clickable card",card.getUnclippedBoundsInRoot(),hero)
-                if(!missingHero) assertEquals("Decoded artwork fills the frame",hero,ui.onNode(artwork,useUnmergedTree=true).getUnclippedBoundsInRoot())
-                assertEquals("Title left inset",20f,(title.left-hero.left).value,1f)
-                assertEquals("Title bottom inset",20f,(hero.bottom-title.bottom).value,1f)
-                val next = ui.onNodeWithTag("nextSpotlight").assertHasClickAction().assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
-                assertTrue("Title clears the controls",title.top >= next.bottom && arrow.left >= title.right && arrow.bottom <= hero.bottom)
-                val rating = ui.onNodeWithTag("recommendRating:1",useUnmergedTree=true)
-                if ((hero.right-hero.left) <= 285.dp && ui.activity.resources.configuration.fontScale >= 1.9f) {
-                    // At double size the title and shuffle button take priority over the metadata row.
-                    rating.assertDoesNotExist()
-                    ui.onNodeWithTag("coverFacts",useUnmergedTree=true).assertDoesNotExist()
-                } else {
-                    val badge=rating.assertContentDescriptionEquals("豆瓣评分 8.5 分").getUnclippedBoundsInRoot()
-                    assertEquals("Rating is aligned above the title",title.left.value,badge.left.value,1f)
-                    val facts=ui.onNodeWithTag("coverFacts", useUnmergedTree=true).assertTextContains("2026", substring=true).getUnclippedBoundsInRoot()
-                    assertTrue("Caption does not overlap rating or title",facts.left>=badge.right+7.dp && facts.bottom<=title.top)
-                    assertTrue("Rating stays above the title",badge.bottom<=title.top)
-                    assertGoldStar("recommendStar:1")
-                }
-                ui.onNodeWithText("为你推荐").assertDoesNotExist()
-                val firstPoster=ui.onNodeWithTag("recommendation:2").getUnclippedBoundsInRoot()
-                val resume = ui.onNodeWithTag("homeResume").assertHasClickAction().assertHeightIsAtLeast(48.dp)
-                    .assert(hasText("第3集", substring = true) and hasText("已看到 01:12", substring = true))
-                    .getUnclippedBoundsInRoot()
-                assertEquals("Resume follows hero",12f,(resume.top-card.getUnclippedBoundsInRoot().bottom).value,1f)
-                assertEquals("Grid follows resume at the normal row gap",12f,(firstPoster.top-resume.bottom).value,1f)
-                capture("design-home")
-                assertGoldStar("recommendStar:2")
                 if (InstrumentationRegistry.getArguments().getString("artworkLight") == "true") {
-                    // Sample bare margins, not the poster. Tapping must relight the same 16:9 slot.
-                    fun sampleEdges(): List<androidx.compose.ui.graphics.Color> {
-                        val grid = ui.onNodeWithTag("recommendationGrid").captureToImage().toPixelMap()
-                        val row = grid.width / 5
-                        return listOf(grid[2, row], grid[grid.width - 3, row]).onEach { c ->
-                            val spread = maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue)
-                            assertTrue("The cast should stay subtle at the edge: $c", spread < .12f)
-                        }
+                    fun edge() = ui.onNodeWithTag("recommendationGrid").captureToImage().toPixelMap().let {
+                        it[2, it.width/9]
                     }
-                    val train = sampleEdges()
-                    assertTrue("Blue and amber should flank the first poster",
-                        train[0].blue > train[0].red && train[1].red > train[1].blue)
-                    for (id in listOf("2", "3", "1")) {
-                        ui.onNodeWithTag("nextSpotlight").performTouchInput { click() }
-                        val tag = "recommendPoster:$id"
-                        val target = hasTestTag(tag) and hasAnyAncestor(hasTestTag("recommendation:$id"))
-                        ui.onNodeWithTag("nextSpotlight").assert(hasStateDescription("第 $id 部，共 3 部"))
+                    val first = edge()
+                    for ((id,forward) in listOf(2 to true,3 to true,2 to false,1 to false)) {
+                        fan.performTouchInput { swipe(center,percentOffset(if (forward) .12f else .88f,.5f),350) }
+                        fan.assert(hasStateDescription("第 $id 部，共 3 部"))
                         capture("design-light-$id")
-                        assertEquals(hero, ui.onNode(target, useUnmergedTree = true).getUnclippedBoundsInRoot())
-                        val edges = sampleEdges()
-                        when (id) {
-                            "2" -> assertTrue("Forest should cast a slate shadow", edges[0].blue > edges[0].green && edges[0].blue > edges[0].red)
-                            "3" -> assertTrue("Sea should have a blue right margin", edges[1].blue > edges[1].red)
-                            else -> assertEquals("Loop should restore the initial colours", train, edges)
-                        }
+                        assertEquals(hero, poster.getUnclippedBoundsInRoot())
+                        if (id==1) assertEquals("Return restores artwork light",first,edge())
                     }
                     return
                 }
+                ui.onNodeWithTag("browseChannels").performClick()
                 for(label in listOf("推荐","分类","直播")) {
                     val results=mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
                     ui.onNodeWithText(label,useUnmergedTree=true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(results) }
                     val layout=results.single()
                     assertTrue("$label: ${layout.size}, ${layout.lineCount} lines, ellipsized=${layout.isLineEllipsized(0)}", layout.lineCount==1 && !layout.isLineEllipsized(0))
                 }
-                if (InstrumentationRegistry.getArguments().getString("resumeOnly")=="true") {
-                    ui.onNodeWithTag("homeResume").performClick()
-                    ui.waitUntil(5000) { model.state.value.playback?.episode == history.playback.episode }
-                    assertEquals(history.playback.position,model.state.value.playback!!.position)
-                    return
-                }
                 val searchTarget=ui.onNodeWithTag("openSearch").assertWidthIsEqualTo(48.dp).getUnclippedBoundsInRoot()
                 val hasPane=ui.onAllNodesWithTag("recommendFilterPane").fetchSemanticsNodes().isNotEmpty()
                 if (hasPane) {
                     val pane=ui.onNodeWithTag("recommendFilterPane").getUnclippedBoundsInRoot()
                     assertTrue("Separate pane and poster lanes", pane.right+12.dp<=hero.left)
-                    assertEquals(hero.left.value,firstPoster.left.value,1f)
-                    assertEquals(hero.right.value,ui.onNodeWithTag("recommendation:3").getUnclippedBoundsInRoot().right.value,1f)
+                    val grid = ui.onNodeWithTag("recommendationGrid").getUnclippedBoundsInRoot()
+                    assertEquals("Centered on the content pane",(grid.left+grid.right).value,(hero.left+hero.right).value,2f)
                     ui.onNodeWithTag("recommendType:movie").performClick()
                     ui.onNodeWithTag("recommendCategorySheet").performScrollToNode(hasTestTag("recommendCategory:movie:经典"))
                     ui.onNodeWithTag("recommendCategory:movie:经典").performClick()
@@ -497,6 +463,7 @@ class UiLayoutDeviceTest {
                 ui.onNodeWithContentDescription("关闭").performClick()
                 ui.onNodeWithContentDescription("返回频道").performClick()
                 ui.onNodeWithText("推荐").performClick()
+                ui.onNodeWithTag("recommendationGrid").performScrollToNode(hasTestTag("recommendation:1"))
                 ui.onNodeWithTag("recommendation:1").performClick()
                 ui.waitUntil(10000) { model.state.value.recommendSynopsis!=null }
                 assertTrue(model.state.value.searchQuery.isEmpty())
@@ -645,8 +612,8 @@ class UiLayoutDeviceTest {
             val cover = ui.onNodeWithContentDescription("星河漫游 封面", useUnmergedTree=true).getUnclippedBoundsInRoot()
             ui.onNodeWithText("搜索结果").assertDoesNotExist()
             val card = ui.onNodeWithTag("searchGroup:${VideoGroups.familyKey(video)}").getUnclippedBoundsInRoot()
-            assertEquals(MediaCardInset.value, (cover.left-card.left).value, 1f)
-            assertEquals(MediaCardInset.value, (cover.top-card.top).value, 1f)
+            assertEquals(0f, (cover.left-card.left).value, 1f)
+            assertEquals(6f, (cover.top-card.top).value, 1f)
             assertEquals(result.left.value, cover.left.value, 1f)
             assertEquals(result.top.value, cover.top.value, 1f)
             if (ui.activity.resources.configuration.screenWidthDp < 600) {
@@ -740,7 +707,11 @@ class UiLayoutDeviceTest {
             }
 
             ui.onNodeWithTag("nav:0").performClick()
+            ui.onNodeWithTag("browseChannels").performClick()
             ui.onNodeWithText("推荐",useUnmergedTree=true).performClick()
+            ui.onNodeWithTag("closeChannels").performClick()
+            ui.runOnIdle { model.setContinueWatching(false) }
+            ui.waitUntil(5000) { !model.state.value.saved.showContinueWatching }
             val grid=ui.onNodeWithTag("recommendationGrid")
             var expectedTitleOffset:Float?=null
 
@@ -903,7 +874,7 @@ class UiLayoutDeviceTest {
             ui.mainClock.advanceTimeBy(48)
         }
         for ((id, label) in listOf("1" to "星河漫游", "2" to "山海之间")) {
-            val poster = ui.onNodeWithTag("recommendPoster:$id", useUnmergedTree = true)
+            val poster = ui.onNodeWithTag(if (id=="1") "spotlightPoster" else "recommendPoster:$id", useUnmergedTree = true)
             val source = poster.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             ui.onNode(hasContentDescription("$label 封面") and hasAnyAncestor(hasTestTag("recommendation:$id")),
                 useUnmergedTree = true).assertIsDisplayed()

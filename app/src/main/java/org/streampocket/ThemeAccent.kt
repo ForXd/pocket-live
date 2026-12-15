@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.toArgb
 
 /** Presets are art-directed pairs. Custom pairs are always derived from the saved sRGB seed. */
 internal enum class AccentPreset(val title: String, val day: Color, val night: Color) {
-    BLUE("钴蓝", Color(0xff3864e9), Color(0xff94b1ff)),
+    BLUE("钴蓝", Color(0xff165de1), Color(0xff8abaff)),
     VIOLET("藤紫", Color(0xff7a4bd5), Color(0xffc0a5ff)),
     ROSE("玫瑰", Color(0xffc53670), Color(0xffff9dbf)),
     AMBER("琥珀", Color(0xffb75c0b), Color(0xffffbe73)),

@@ -14,7 +14,7 @@ data class Video(val source: Source, val id: String, val title: String, val subt
     val ratingCount: Int? = null)
 data class Episode(val name: String, val url: String, val quality: VideoQuality = VideoQuality(), val mimeType:String?=null)
 data class Line(val name: String, val episodes: List<Episode>)
-data class Detail(val video: Video, val description: String, val lines: List<Line>)
+data class Detail(val video: Video, val description: String, val lines: List<Line>, val facts: String = "")
 internal fun Video.playbackKey(episode: Episode) = hash("${source.key}|$id|${episode.url}")
 data class Playback(val video: Video, val episode: Episode, val position: Long = 0,
     val autoPlay: Boolean = true, val sessionId: String = java.util.UUID.randomUUID().toString(), val duration:Long = 0) {

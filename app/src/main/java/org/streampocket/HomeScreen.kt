@@ -40,9 +40,10 @@ import androidx.compose.ui.unit.dp
     LaunchedEffect(focusOnOpen) { if(focusOnOpen) { requester.requestFocus();onFocused() } }
     Surface(color=Color.Transparent) {
         Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
-            ContentSearchField(query,onQuery,placeholder,onSearch={if(allowEmpty || query.isNotBlank()) submit()},modifier=Modifier.widthIn(max=1100.dp).fillMaxWidth().padding(vertical=4.dp)
+            val tight = windowSizeDp().width < 360.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+            ContentSearchField(query,onQuery,placeholder,showSearchIcon=!tight,onSearch={if(allowEmpty || query.isNotBlank()) submit()},modifier=Modifier.widthIn(max=1100.dp).fillMaxWidth().padding(vertical=4.dp)
                 .focusRequester(requester).testTag("searchInput").semantics { contentDescription="影片或频道名称" },trailingIcon={
-                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if (tight) 0.dp else 8.dp)) {
                         AnimatedVisibility(query.isNotEmpty() || searchMode,enter=fadeIn(tween(120))+expandHorizontally(tween(180)),exit=fadeOut(tween(90))+shrinkHorizontally(tween(150))) {
                             GlassIconButton(onClick=clear) { Icon(painterResource(R.drawable.ic_close),clearLabel) }
                         }
@@ -189,9 +190,9 @@ import androidx.compose.ui.unit.dp
 /** Match a result's cover and text column without exposing decorative nodes. */
 @Composable private fun SearchResultPlaceholder() {
     val tones=MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().background(tones.surfaceContainerLow,ContentCardShape).padding(MediaCardInset).testTag("searchResultPlaceholder"),
+    Row(Modifier.fillMaxWidth().padding(vertical=6.dp).testTag("searchResultPlaceholder"),
         horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-        Spacer(Modifier.size(68.dp,88.dp).clip(MaterialTheme.shapes.small).background(tones.surfaceContainerHigh))
+        Spacer(Modifier.size(82.dp,123.dp).clip(MaterialTheme.shapes.small).background(tones.surfaceContainerHigh))
         Column(Modifier.weight(1f).padding(top=4.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Spacer(Modifier.fillMaxWidth(.68f).height(15.dp).clip(MaterialTheme.shapes.small).background(tones.surfaceContainerHigh))
             Spacer(Modifier.fillMaxWidth(.45f).height(10.dp).clip(MaterialTheme.shapes.small).background(tones.surfaceContainer))
@@ -210,18 +211,25 @@ import androidx.compose.ui.unit.dp
     val running=state.probeRunning && state.probeWork==selectedWork
     val video=options.first()
     val anchor = rememberPosterAnchor(video,model)
-    ContentCard(modifier.fillMaxWidth().testTag("searchGroup:${VideoGroups.familyKey(video)}"), containerColor=MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(MediaCardInset)) {
+    val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+    Column(modifier.fillMaxWidth().testTag("searchGroup:${VideoGroups.familyKey(video)}")) {
+        Column(Modifier.padding(vertical=6.dp)) {
             Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { model.pinSearchOrder(); expand(if(expanded) null else selectedWork) }.testTag("searchVideo:${video.id}"),
-                horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.Top) {
-                LoadedPoster(video,anchor.artwork,Modifier.size(68.dp,88.dp).then(anchor.modifier).testTag("searchPoster:${video.id}")
+                horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                LoadedPoster(video,anchor.artwork,Modifier.then(if (largeText) Modifier.size(60.dp,90.dp) else Modifier.size(82.dp,123.dp)).then(anchor.modifier).testTag("searchPoster:${video.id}")
                     .clip(MaterialTheme.shapes.small).clickable(onClickLabel="查看详情") { anchor.open(video) { model.open(video) } },
                     shape=MaterialTheme.shapes.small,containerColor=MaterialTheme.colorScheme.surfaceContainerHighest,
                     contentScale=ContentScale.Crop)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(7.dp)) {
-                    Text(video.title,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Text(video.title,style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
                     val metadata=SearchRules.metadata(video)
                     if(metadata.isNotEmpty()) Text(metadata,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    video.rating?.let { rating ->
+                        Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Icon(painterResource(R.drawable.ic_rating),null,Modifier.size(16.dp),tint=RatingGold)
+                            Text(rating.toString(),style=MaterialTheme.typography.titleMedium)
+                        }
+                    }
                     val summary = when {
                         !expanded || options.size == 1 -> "${options.size} 个来源"
                         playable > 0 -> "${options.size} 个来源 · $playable 个可播放"
@@ -230,14 +238,17 @@ import androidx.compose.ui.unit.dp
                         else -> "${options.size} 个来源 · 尚有来源未试播"
                     }
                     Text(summary,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines=1,overflow=TextOverflow.Ellipsis)
+                        maxLines=if (largeText) 3 else 1,overflow=TextOverflow.Ellipsis)
                 }
-                SourceChevron(expanded,Modifier.align(Alignment.CenterVertically))
+                Column(horizontalAlignment=Alignment.End) {
+                    SourceChevron(expanded)
+                    if (!largeText) Text(if (expanded) "收起" else "片源",style=MaterialTheme.typography.labelMedium,
+                        color=MaterialTheme.colorScheme.tertiary)
+                }
             }
             SeasonChips(group,video,{selectedWork=VideoGroups.workKey(it);expand(null)},search=true,
                 modifier=Modifier.padding(top=ActionGap))
             SourceDisclosure(selectedWork,expanded) {
-                ContentDivider()
                 // Search can append better-ranked providers or enrich missing metadata while a row is focused.
                 var previousKeys by rememberSaveable(selectedWork) { mutableStateOf<List<String>>(emptyList()) }
                 val byKey = remember(options) { options.associateBy { it.probeKey() } }
@@ -246,9 +257,12 @@ import androidx.compose.ui.unit.dp
                 }
                 SideEffect { if(previousKeys!=orderedKeys) previousKeys=orderedKeys }
                 val orderedSources = remember(orderedKeys,byKey) { orderedKeys.map { byKey.getValue(it) } }
+                Surface(Modifier.fillMaxWidth(), shape=MaterialTheme.shapes.large,
+                    color=MaterialTheme.colorScheme.surfaceContainerLow,
+                    border=androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 SourceChoices(orderedSources,state.detail?.video,state.probes,state.probeResolutions,
                     { choice -> if(!model.playVerifiedSource(choice)) anchor.open(choice) { model.open(choice) } },
-                    rowInset=0.dp,searchResults=true,allowUncheckedDetails=probeLimitReached,freshSearchTrials=state.freshSearchTrials,interactive=expanded,
+                    rowInset=12.dp,searchResults=true,allowUncheckedDetails=probeLimitReached,freshSearchTrials=state.freshSearchTrials,interactive=expanded,
                     playbackInfo={ choice ->
                         val key=choice.probeKey()
                         val record=state.saved.history.find { it.playback.video.probeKey()==key && it.playback.episode.url==state.probeEpisodes[key]?.url }
@@ -259,6 +273,7 @@ import androidx.compose.ui.unit.dp
                             val record = state.saved.history.find { it.playback.video.probeKey() == key && it.playback.episode.url == episode.url }?.playback
                             episodeAction(choice, episode, record)
                         } })
+                }
                 val failed = options.count { state.probes[it.probeKey()]==ProbeStatus.FAILED }
                 // The search may still be waiting for other providers after all visible trials finish.
                 if(failed>0 && !probeLimitReached && (!running || playable+failed==options.size)) {

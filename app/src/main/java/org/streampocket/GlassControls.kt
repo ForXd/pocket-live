@@ -301,13 +301,13 @@ private val dockIconArrival = keyframes<Float> {
 
 /** A single accessible tab target for both icon and label. */
 @Composable internal fun PocketNavigationItem(selected:Boolean,label:String,onClick:()->Unit,
-    modifier:Modifier=Modifier,icon:@Composable ()->Unit) {
+    modifier:Modifier=Modifier,compact:Boolean=false,icon:@Composable ()->Unit) {
     val tint by androidx.compose.animation.animateColorAsState(
         if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec=tween(160), label="navigationSelection")
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
     androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides tint) {
-        Column(modifier.heightIn(min=64.dp)
+        Column(modifier.heightIn(min=if (compact) 48.dp else 64.dp)
             .clip(shape)
             .selectable(selected=selected,role=androidx.compose.ui.semantics.Role.Tab,onClick=onClick,
                 interactionSource=androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() },

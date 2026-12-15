@@ -36,7 +36,7 @@ class SwitchAppearanceDeviceTest {
     }
 
     @Test fun searchHistoryUsesAccentOnlyWhenEnabledInNightMode() {
-        verifySwitch(ThemeMode.DARK, Color(0xff94b1ff), NightColors.onPrimary, Color(0xff33353c), Color(0xff9499a6))
+        verifySwitch(ThemeMode.DARK, AccentChoice().pair.night, NightColors.onPrimary, Color(0xff33353c), Color(0xff9499a6))
     }
 
     private fun verifySwitch(mode: ThemeMode, active: Color, thumb: Color, inactive: Color, outline: Color) {

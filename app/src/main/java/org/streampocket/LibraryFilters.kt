@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -37,8 +35,6 @@ import androidx.compose.ui.unit.dp
     onSelect: (T) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val highlight = Brush.horizontalGradient(listOf(colors.primaryContainer,
-        lerp(colors.primaryContainer, colors.secondaryContainer, .55f)))
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(ActionGap)
@@ -54,20 +50,18 @@ import androidx.compose.ui.unit.dp
             ) {
                 Box(
                     Modifier.drawBehind {
-                        val amount = fill.value
-                        if (amount > 0f) scale(.92f + .08f * amount) {
-                            drawRoundRect(highlight, cornerRadius = CornerRadius(size.height / 2), alpha = amount)
-                        }
-                    }.heightIn(min = 36.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+                        drawRoundRect(lerp(colors.surfaceContainerLow, colors.primary, fill.value),
+                            cornerRadius = CornerRadius(11.dp.toPx()))
+                    }.heightIn(min = 32.dp).padding(horizontal = 11.dp, vertical = 5.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(buildAnnotatedString {
                         append(label(item))
                         append("  ")
                         withStyle(SpanStyle(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold,
-                            color = if (active) colors.primary else colors.onSurfaceVariant)) { append(count.toString()) }
+                            color = if (active) colors.onPrimary else colors.onSurfaceVariant)) { append(count.toString()) }
                     }, style = MaterialTheme.typography.labelLarge,
-                        color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant)
+                        color = if (active) colors.onPrimary else colors.onSurfaceVariant)
                 }
             }
         }

@@ -132,6 +132,7 @@ class SeriesChartDeviceTest {
                         box.left >= strip.left - 1.dp && box.right <= strip.right + 1.dp)
                 }
             }
+            ui.onNodeWithTag("browseChannels").performClick()
             selected("tv", "热门")
             ui.onNodeWithTag("recommendType:movie").assertTouchHeightIsEqualTo(48.dp)
             if (!pane) {

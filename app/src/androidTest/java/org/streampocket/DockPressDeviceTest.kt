@@ -78,50 +78,18 @@ class DockPressDeviceTest {
         }
     }
 
-    @Test fun spotlightLightSplitsAfterClickAndStaysOffAfterCancellation() {
-        var switches = 0
+    @Test fun discKeepsItsTargetAndCancelsWithoutPlaying() {
+        var plays = 0
         ui.setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                Box(Modifier.width(320.dp).background(Color(0xff111111))) {
-                    SpotlightControls(0, 3) { switches++ }
-                }
+            PocketTheme {
+                DiscButton("继续观看", 42.dp, null, Modifier.testTag("disc")) { plays++ }
             }
         }
-        val button = ui.onNodeWithTag("nextSpotlight").assertHeightIsAtLeast(48.dp)
-        val idle = button.captureToImage().toPixelMap()
-        fun lights(): Pair<Int, Int> {
-            val frame = button.captureToImage().toPixelMap()
-            var left = 0
-            var right = 0
-            for (y in frame.height * 2 / 3 until frame.height) for (x in 0 until frame.width) {
-                val pixel = frame[x, y]
-                val start = idle[x, y]
-                val blueShift = (pixel.blue - pixel.red) - (start.blue - start.red)
-                if (x < frame.width / 2 && blueShift > .10f) left++
-                if (x >= frame.width / 2 && blueShift > .10f) right++
-            }
-            return left to right
-        }
-        ui.mainClock.autoAdvance = false
-        try {
-            button.performTouchInput { down(center) }
-            ui.mainClock.advanceTimeBy(130)
-            button.performTouchInput { cancel() }
-            ui.mainClock.advanceTimeBy(180)
-            assertEquals(0, switches)
-            assertEquals(0 to 0, lights())
-            button.performTouchInput { click() }
-            ui.mainClock.advanceTimeBy(128)
-            assertEquals(1, switches)
-            val (left, right) = lights()
-            if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                assertTrue("Blue light on both sides: $left / $right", left > 0 && right > 0)
-            } else assertEquals(0 to 0, left to right)
-            ui.mainClock.advanceTimeBy(370)
-            assertEquals(0 to 0, lights())
-        } finally {
-            ui.mainClock.autoAdvance = true
-        }
+        val disc = ui.onNodeWithTag("disc").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        disc.performTouchInput { down(center); cancel() }
+        ui.runOnIdle { assertEquals(0, plays) }
+        disc.performTouchInput { click() }
+        ui.runOnIdle { assertEquals(1, plays) }
     }
 
     @Test fun pressingDockDestinationChangesOnlyItsContent() {

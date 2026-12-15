@@ -3,20 +3,15 @@ package org.streampocket
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -56,100 +51,66 @@ import androidx.compose.ui.unit.dp
             },progress,Modifier.weight(1f,false))
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().testTag("detailGrid")) {
-        val coverHeight = detailCoverHeight(maxHeight)
-        Column(Modifier.fillMaxSize()) {
-            val motion=LocalCardReturn.current
-            TitleCover(detail.video,model,coverHeight,{motion.commit(model::closeDetail)})
-            val quality = primary?.quality
-            val resolution = when {
-                quality?.evidence == QualityEvidence.MEASURED -> quality.label
-                primary != null && verified?.url == primary.url && state.probeResolutions[detail.video.probeKey()] != null ->
-                    state.probeResolutions.getValue(detail.video.probeKey())
-                quality != null && quality.evidence != QualityEvidence.UNKNOWN -> quality.label
-                else -> detail.video.quality.takeIf {
-                    it.evidence == QualityEvidence.SOURCE_LABEL || it.evidence == QualityEvidence.API_DIMENSIONS
-                }?.label
-            }
-            val resume = recent != null && !recent.watchedToEnd && recent.position > 0 && detail.video.source.kind != SourceKind.LIVE
-            val playLabel = primary?.let { episodeAction(detail.video,it,recent) } ?: "暂无可播放剧集"
-            val metadata = listOfNotNull(
-                recent?.takeIf { resume }?.let { HistoryGroups.breakpointLabel(it.position) },
-                detail.video.source.name.takeIf { it.isNotBlank() }, resolution
-            ).joinToString(" · ")
-            if (primary == null) {
-                Column(Modifier.fillMaxWidth().padding(horizontal=PageGutter, vertical=8.dp)) {
-                    Text("暂无可播放剧集", style=MaterialTheme.typography.bodyMedium)
-                    GlassButton(onClick={searchSources(detail.video.title)}, modifier=Modifier.testTag("detailSearchSources")) {
-                        Text("查找其他片源")
-                    }
-                }
-            } else Row(Modifier.fillMaxWidth().padding(horizontal=PageGutter,vertical=8.dp),
-                horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                GlassButton(
-                    onClick = { model.play(detail.video, primary) },
-                    modifier = Modifier.weight(1f).testTag("detailPlay"),
-                    shape = MaterialTheme.shapes.large,
-                    colors = accentActionColors(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                        recent?.let(::watchFraction)?.let { fraction ->
-                            CircularProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxSize().testTag("detailProgress"),
-                                strokeWidth = 2.dp, color = LocalContentColor.current, trackColor = LocalContentColor.current.copy(alpha=.25f))
-                        }
-                        if (recent?.watchedToEnd == true) Icon(painterResource(R.drawable.ic_replay), "重新播放", Modifier.size(20.dp))
-                        else Icon(painterResource(R.drawable.ic_play), if (resume) "继续观看" else "立即播放", Modifier.size(20.dp))
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(playLabel, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodySmall,
-                            color = LocalContentColor.current.copy(alpha=.82f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                GlassButton(onClick={choosing=true}, enabled=lines.isNotEmpty(), modifier=Modifier.testTag("detailEpisodes")) { Text("选集") }
-            }
-
-            if(synopsis.isNotEmpty()) Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal=PageGutter,vertical=8.dp)) {
-                var overflow by remember(synopsis) { mutableStateOf(false) }
-                Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
-                    Text("剧情简介",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
-                    if(expanded || overflow) GlassTextButton(onClick={expanded=!expanded}) { Text(if(expanded) "收起简介" else "展开简介") }
-                }
-                Text(synopsis,modifier=Modifier.weight(1f,false).then(if(expanded) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-                    maxLines=if(expanded) Int.MAX_VALUE else 3,overflow=TextOverflow.Ellipsis,
-                    onTextLayout={if(!expanded) overflow=it.hasVisualOverflow},style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
-
-            }
+    val motion=LocalCardReturn.current
+    val film = lines.singleOrNull()?.episodes?.singleOrNull()?.name in listOf("正片", "电影", "播放")
+    WorkPage(detail.video, model, { motion.commit(model::closeDetail) }, modifier=Modifier.testTag("detailGrid"),
+        detail=detail.facts.ifBlank { SearchRules.metadata(detail.video) },
+        ratingSource=if (film) detail.video.source.name else "片源评分") {
+        val quality = primary?.quality
+        val resolution = when {
+            quality?.evidence == QualityEvidence.MEASURED -> quality.label
+            primary != null && verified?.url == primary.url && state.probeResolutions[detail.video.probeKey()] != null ->
+                state.probeResolutions.getValue(detail.video.probeKey())
+            quality != null && quality.evidence != QualityEvidence.UNKNOWN -> quality.label
+            else -> detail.video.quality.takeIf {
+                it.evidence == QualityEvidence.SOURCE_LABEL || it.evidence == QualityEvidence.API_DIMENSIONS
+            }?.label
         }
-    }
-}
-
-private fun detailCoverHeight(height: androidx.compose.ui.unit.Dp) = minOf(height*.42f,340.dp)
-
-@Composable internal fun PendingDetail(video: Video, model: AppModel, back: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val height = detailCoverHeight(maxHeight)
-        Column {
-            TitleCover(video,model,height,back)
-            PageLoading("正在加载剧集…", Modifier.testTag("detailLoading")) {
-                GlassTextButton(onClick=back) { Text("取消详情请求") }
+        val resume = recent != null && !recent.watchedToEnd && recent.position > 0 && detail.video.source.kind != SourceKind.LIVE
+        val playLabel = primary?.let { episodeAction(detail.video,it,recent) } ?: "暂无可播放剧集"
+        val inlineSearch = film && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
+        val metadata = listOfNotNull(
+            recent?.takeIf { resume }?.let { if (film) it.timeLabel() else HistoryGroups.breakpointLabel(it.position) },
+            detail.video.source.name.takeIf { it.isNotBlank() && (!film || detail.video.rating == null) }, resolution
+        ).joinToString(" · ")
+        if (primary == null) {
+            Text("暂无可播放剧集", style=MaterialTheme.typography.bodyMedium)
+            SourceSearch("查找其他片源", Modifier.testTag("detailSearchSources")) { searchSources(detail.video.title) }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                Row(Modifier.weight(1f).heightIn(min=IconTarget).testTag("detailPlay")
+                    .clickable(interaction, indication=null, role=androidx.compose.ui.semantics.Role.Button) {
+                        model.play(detail.video, primary)
+                    }, verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                    val replay = recent?.watchedToEnd == true
+                    PlayDisc(48.dp, recent, when { replay -> "重新播放"; resume -> "继续观看"; else -> "立即播放" },
+                        Modifier.pressFeedback(interaction).then(if (resume) Modifier.testTag("detailProgress") else Modifier),
+                        if (replay) R.drawable.ic_replay else R.drawable.ic_play)
+                    Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                        Text(playLabel, style=MaterialTheme.typography.titleMedium, maxLines=2, overflow=TextOverflow.Ellipsis)
+                        if (metadata.isNotBlank()) Text(metadata, style=MaterialTheme.typography.bodySmall,
+                            color=MaterialTheme.colorScheme.onSurfaceVariant, maxLines=2, overflow=TextOverflow.Ellipsis)
+                    }
+                }
+                if (inlineSearch) SourceSearch("搜索片源", Modifier.testTag("detailSearchSources")) { searchSources(detail.video.title) }
+                else if (!film) GlassButton(onClick={choosing=true}, modifier=Modifier.testTag("detailEpisodes"),
+                    colors=sourceButtonColors()) { Text("选集") }
             }
+            if (!inlineSearch) SourceSearch("搜索片源", Modifier.testTag("detailSearchSources")) { searchSources(detail.video.title) }
         }
-    }
-}
+        if(synopsis.isNotEmpty()) Column(Modifier.fillMaxWidth()) {
+            HorizontalDivider()
+            var overflow by remember(synopsis) { mutableStateOf(false) }
+            Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
+                Text("剧情简介",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+                if(expanded || overflow) GlassTextButton(onClick={expanded=!expanded}) { Text(if(expanded) "收起简介" else "展开简介") }
+            }
+            Text(synopsis,
+                maxLines=if(expanded) Int.MAX_VALUE else 5,overflow=TextOverflow.Ellipsis,
+                onTextLayout={if(!expanded) overflow=it.hasVisualOverflow},style=MaterialTheme.typography.bodyLarge)
 
-@Composable internal fun TitleCover(video:Video,model:AppModel,height:androidx.compose.ui.unit.Dp,back:()->Unit,label:String="返回") {
-    Box(Modifier.posterDestination().clipToBounds()) {
-        LoadedPoster(video,rememberCoverArtwork(video,model),Modifier.fillMaxWidth().height(height),
-            shape=MaterialTheme.shapes.small,containerColor=MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentScale=ContentScale.Crop)
-        CoverCaption(video, Modifier.matchParentSize())
-        val close=LocalPosterClose.current
-        if(close!=null) GlassIconButton(onClick=close,modifier=Modifier.align(Alignment.TopEnd).padding(8.dp),
-            colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=Color.Black.copy(alpha=.52f),contentColor=Color.White)) {
-            Icon(painterResource(R.drawable.ic_close),"关闭详情")
-        } else PocketBack(back, Modifier.align(Alignment.TopStart).padding(start=PageGutter-IconFaceInset,top=6.dp), label = label,overVideo=true)
+        }
     }
 }

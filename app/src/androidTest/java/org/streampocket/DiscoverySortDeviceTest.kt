@@ -42,6 +42,7 @@ class DiscoverySortDeviceTest {
             choose("默认顺序",true)
             ui.onNodeWithTag("recommendationGrid").performScrollToNode(hasTestTag("recommendation:a"))
             choose("评分最高",true)
+            ui.onNodeWithTag("browseChannels").performClick()
             ui.onNodeWithText("分类").performClick()
             choose("最近更新",false)
             ui.onNodeWithTag("catalogList").performScrollToNode(hasTestTag("catalogVideo:b"))

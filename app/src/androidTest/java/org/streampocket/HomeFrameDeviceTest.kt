@@ -138,9 +138,12 @@ class HomeFrameDeviceTest {
                     })[AppModel::class.java]
                     activity.setContent { PocketTheme(ThemeMode.DARK) { Pocket(model) } }
                 }
-                val next = "换一部"
+                // Tap the exposed strip of the next poster. The same coordinates remain valid after rotation.
+                val next = "下一部海报"
+                val cover = Rect().apply { control("推荐作品0 封面").getBoundsInScreen(this) }
+                val side = Rect(cover).apply { offset((width() * .63f).toInt(), 0) }
                 val tabs = listOf("历史", "订阅", "设置", "首页")
-                val bounds = (listOf(next) + tabs).associateWith { Rect().apply { control(it).getBoundsInScreen(this) } }
+                val bounds = tabs.associateWith { Rect().apply { control(it).getBoundsInScreen(this) } } + (next to side)
                 fun select(label: String) = tap(bounds.getValue(label))
                 SystemClock.sleep(1000)
                 repeat(3) {
@@ -157,11 +160,12 @@ class HomeFrameDeviceTest {
                 sample(scenario, "poster") {
                     repeat(12) { select(next) }
                 }
+                val selectedTitle = checkNotNull(heroTitle())
                 sample(scenario, "tabs") {
                     repeat(3) { tabs.forEach(::select) }
                 }
                 assertTrue(control("首页").isSelected)
-                control(next)
+                assertTrue("Navigation should preserve the selected cover", heroTitle() == selectedTitle)
             }
         }
     }

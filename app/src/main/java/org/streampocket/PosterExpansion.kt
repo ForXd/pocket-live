@@ -102,10 +102,21 @@ internal class PosterAnchor(private val host: PosterExpansion?, video: Video, pr
 
 // Portion of the journey used to blend the travelling artwork over the live thumbnail.
 private const val OriginBlend = .08f
-private val LocalCoverHeight = staticCompositionLocalOf<((Int) -> Unit)?> { null }
+// Measure inside the moving surface. Screen coordinates include the transition's own scale.
+private class CoverBounds {
+    var panel: LayoutCoordinates? = null
+    var cover: LayoutCoordinates? = null
+    var target by mutableStateOf(Rect.Zero)
+    fun update() {
+        val root = panel?.takeIf { it.isAttached } ?: return
+        val child = cover?.takeIf { it.isAttached } ?: return
+        target = root.localBoundingBoxOf(child, clipBounds = false)
+    }
+}
+private val LocalCoverBounds = staticCompositionLocalOf<CoverBounds?> { null }
 @Composable internal fun Modifier.posterDestination(): Modifier {
-    val measure = LocalCoverHeight.current ?: return this
-    return onSizeChanged { measure(it.height) }
+    val bounds = LocalCoverBounds.current ?: return this
+    return onGloballyPositioned { bounds.cover = it; bounds.update() }
 }
 
 /** A modal card in the existing composition. Only this card and its scrim respond to Back. */
@@ -117,8 +128,7 @@ private val LocalCoverHeight = staticCompositionLocalOf<((Int) -> Unit)?> { null
     val back = remember(selection,scope) { CardReturn(scope, onReturnStart={ heldEntry=enter.value }) { true } }
     val close by rememberUpdatedState(onClose)
     var panel by remember { mutableStateOf(Rect.Zero) }
-    var coverHeight by remember { mutableIntStateOf(0) }
-    val measureCover = remember { { h:Int -> coverHeight=h } }
+    val bounds = remember(selection) { CoverBounds() }
     val dismiss = remember(back) { { back.finish { close() } } }
     val t = remember(enter,back,motionEnabled) {
         {
@@ -136,15 +146,15 @@ private val LocalCoverHeight = staticCompositionLocalOf<((Int) -> Unit)?> { null
             selection.opened = true
         }
     }
-    CompositionLocalProvider(LocalCardReturn provides back, LocalPosterClose provides dismiss, LocalCoverHeight provides measureCover) {
+    CompositionLocalProvider(LocalCardReturn provides back, LocalPosterClose provides dismiss, LocalCoverBounds provides bounds) {
         CardBackHandler(onBack={ close() })
         Box(Modifier.fillMaxSize().routeEdgeDrag(back).onSizeChanged { back.width=it.width }.testTag("expandedPoster"),contentAlignment=Alignment.Center) {
             Box(Modifier.matchParentSize().drawBehind { drawRect(Color.Black,alpha=.45f*t()) }
                 .clickable(remember { MutableInteractionSource() },indication=null,onClick=dismiss).clearAndSetSemantics {})
-            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=20.dp,vertical=12.dp),
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=12.dp,vertical=8.dp),
                 contentAlignment=Alignment.Center) {
                 // On short landscape windows keep the outer inset but give the synopsis room to scroll.
-                val height = (maxHeight * .82f).coerceIn(minOf(maxHeight, 260.dp), 620.dp)
+                val height = minOf(maxHeight, 816.dp)
                 Box(Modifier.widthIn(max=520.dp).fillMaxWidth().height(height).onGloballyPositioned { panel=it.boundsInRoot() }) {
                     Surface(Modifier.fillMaxSize().graphicsLayer {
                         val progress=t()
@@ -161,7 +171,9 @@ private val LocalCoverHeight = staticCompositionLocalOf<((Int) -> Unit)?> { null
                     }
                         .semantics { paneTitle="作品详情" },
                         shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface,
-                        shadowElevation=8.dp) { content() }
+                        shadowElevation=8.dp) {
+                        Box(Modifier.fillMaxSize().onGloballyPositioned { bounds.panel=it; bounds.update() }) { content() }
+                    }
                 }
             }
             // Keep the source visible behind the travelling cover. When a hand
@@ -173,13 +185,14 @@ private val LocalCoverHeight = staticCompositionLocalOf<((Int) -> Unit)?> { null
                 if (image == null) return@Canvas
                 val p=t()
                 val start=selection.origin
-                if (p<=0f || p>=1f || start.isEmpty || panel.isEmpty || coverHeight==0) return@Canvas
-                val end=Rect(panel.left,panel.top,panel.right,panel.top+coverHeight)
+                if (p<=0f || p>=1f || start.isEmpty || panel.isEmpty || bounds.target.isEmpty) return@Canvas
+                val end=bounds.target.translate(panel.topLeft)
+                if (!panel.contains(end.center)) return@Canvas
                 val frame=lerp(start,end,p)
                 val clip=lerp(selection.visible,end,p)
                 if(clip.isEmpty || frame.isEmpty) return@Canvas
                 path.reset()
-                path.addRoundRect(RoundRect(frame,CornerRadius((16.dp+4.dp*p).toPx())))
+                path.addRoundRect(RoundRect(frame,CornerRadius(12.dp.toPx())))
                 val alpha=minOf((p/OriginBlend).coerceIn(0f,1f),((1f-p)/.13f).coerceIn(0f,1f))
                 clipRect(clip.left,clip.top,clip.right,clip.bottom) {
                     clipPath(path) {

@@ -56,6 +56,7 @@ class CatalogRegressionDeviceTest {
     }
     @After fun close() { ui.runOnUiThread { ui.activity.viewModelStore.clear() };server.shutdown() }
     @Test fun genreSearchFindsMatchingVideosBeyondFirstPage() {
+        ui.onNodeWithTag("browseChannels").performClick()
         ui.onNodeWithText("分类").performClick()
         ui.waitUntil(10000) { !model.state.value.catalogLoading && model.state.value.catalogSource!=null }
         ui.onNodeWithTag("catalogGenrePicker").performClick()
@@ -94,6 +95,7 @@ class CatalogRegressionDeviceTest {
         assertTrue(model.state.value.catalogSourceKeys.isEmpty())
         assertEquals(setOf(primary.key,secondary.key),model.state.value.catalogVideos.map { it.source.key }.toSet())
         assertFalse(paths.contains("/disabled"))
+        ui.onNodeWithTag("browseChannels").performClick()
         ui.onNodeWithText("分类").performClick()
         ui.onNodeWithTag("openSearch").performClick()
         ui.onNodeWithTag("searchInput").performTextReplacement("影片")
@@ -112,6 +114,7 @@ class CatalogRegressionDeviceTest {
     }
     @Test fun failingSourceDoesNotDiscardOtherSourcesAndCanRecover() {
         ui.waitUntil(10000) { !model.state.value.catalogLoading && model.state.value.catalogSource!=null }
+        ui.onNodeWithTag("browseChannels").performClick()
         ui.onNodeWithText("分类").performClick()
         failSecondary.set(true)
         ui.runOnIdle { model.browseSources(emptySet(),query="失败恢复") }

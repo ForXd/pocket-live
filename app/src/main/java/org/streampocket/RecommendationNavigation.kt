@@ -77,7 +77,7 @@ internal fun AllChartsButton(sort: DiscoverySort, open: () -> Unit) {
     CompactAction(open, Modifier.testTag("recommendCategoryPicker").semantics { stateDescription = sort.label }) { source ->
         Row(Modifier.heightIn(min = 32.dp).compactFeedback(source, RoundedCornerShape(12.dp)).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text("全部榜单", style = MaterialTheme.typography.labelLarge, maxLines = 1, color = MaterialTheme.colorScheme.primary)
+            Text("全部榜单", style = MaterialTheme.typography.labelLarge, maxLines = 1, color = MaterialTheme.colorScheme.tertiary)
             Spacer(Modifier.width(2.dp))
             Icon(painterResource(if (sort == DiscoverySort.DEFAULT) R.drawable.ic_chevron_down else R.drawable.ic_sort),
                 null, Modifier.size(18.dp), tint = accentIcon)

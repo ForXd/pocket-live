@@ -8,12 +8,17 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.*
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.pager.HorizontalPager
@@ -186,17 +191,21 @@ import androidx.compose.ui.text.style.LineBreak
     val typeWidth = maxOf(IconTarget, with(density) { MaterialTheme.typography.labelLarge.fontSize.toDp() * 2 } + 20.dp)
     val tabStyle = if (density.fontScale > 1.3f) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium
     val minTabs = maxOf(IconTarget, with(density) { tabStyle.fontSize.toDp() * 2 } + 6.dp) * 3
-    val available = maxWidth - inset * 2 - IconTarget - gap - if (filterPane) IconTarget + gap else 0.dp
+    val available = maxWidth - inset * 2 - (IconTarget + gap) * 2 - if (filterPane) IconTarget + gap else 0.dp
+    val short = maxHeight < 440.dp
     val inlineTypes = available >= minTabs + typeWidth * 2 + gap
     val tabsWidth = if (density.fontScale > 1.3f) 236.dp else 192.dp
-    val openCharts = { chartDirectoryOpen.value = true }
+    var navigationOpen by rememberSaveable { mutableStateOf(false) }
     val mediaTypes: @Composable () -> Unit = {
         RecommendationTypes(s.recommendType, typeWidth) { model.selectChart(it) }
     }
     Column(Modifier.fillMaxSize().nestedScroll(connection)) {
         val header:@Composable ()->Unit = {
             Column(Modifier.fillMaxWidth()) {
-                if(showHeader) Row(Modifier.fillMaxWidth().padding(horizontal=inset).testTag("recommendToolbar"),
+                if (showHeader && selectedTab == 0 && !navigationOpen) {
+                    DiscoveryHeading(onOpenSearch) { navigationOpen = true }
+                }
+                if(showHeader && (selectedTab != 0 || navigationOpen)) Row(Modifier.fillMaxWidth().padding(horizontal=inset).testTag("recommendToolbar"),
                     horizontalArrangement=Arrangement.spacedBy(gap),verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
                         SlidingTabs({ pager.currentPage + pager.currentPageOffsetFraction },3,Modifier.width(tabsWidth)) {
@@ -217,25 +226,29 @@ import androidx.compose.ui.text.style.LineBreak
                             Icon(painterResource(R.drawable.ic_refresh), "刷新推荐")
                         }
                     }
-                    GlassIconButton(onClick=onOpenSearch,accent=true,modifier=Modifier.testTag("openSearch"),
-                        colors=accentButtonColors()) {
+                    GlassIconButton(onClick=onOpenSearch,accent=true,
+                        modifier=Modifier.testTag("openSearch"),colors=accentButtonColors()) {
                         Icon(painterResource(R.drawable.ic_search),"搜索")
                     }
-                }
-                if (showHeader && selectedTab == 0 && !filterPane) {
-                    if (!inlineTypes) Row(Modifier.fillMaxWidth().padding(horizontal = inset),
-                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        mediaTypes()
-                        AllChartsButton(recommendationSort, openCharts)
+                    if (selectedTab == 0) GlassIconButton(onClick={navigationOpen=false}, modifier=Modifier.testTag("closeChannels")) {
+                        Icon(painterResource(R.drawable.ic_close),"收起频道与榜单")
                     }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = inset),
-                        horizontalArrangement = Arrangement.spacedBy(ActionGap), verticalAlignment = Alignment.CenterVertically) {
-                        ChartStrip(s.recommendType, s.recommendTag, chartDirectoryOpen.value, Modifier.weight(1f)) { tag ->
-                            model.selectChart(s.recommendType, tag)
+                }
+                if (showHeader && navigationOpen && selectedTab == 0 && !filterPane) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = inset), verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.SpaceBetween) {
+                        if (!inlineTypes) mediaTypes()
+                        if (inlineTypes || short) {
+                            ChartStrip(s.recommendType,s.recommendTag,chartDirectoryOpen.value, Modifier.weight(1f)) {
+                                model.selectChart(s.recommendType,it)
+                            }
                         }
-                        if (inlineTypes) {
-                            VerticalDivider(Modifier.height(18.dp))
-                            AllChartsButton(recommendationSort, openCharts)
+                        AllChartsButton(recommendationSort) { chartDirectoryOpen.value = true }
+                    }
+                    if (!inlineTypes && !short) {
+                        ChartStrip(s.recommendType, s.recommendTag, chartDirectoryOpen.value,
+                            Modifier.fillMaxWidth().padding(horizontal = inset)) { tag ->
+                            model.selectChart(s.recommendType, tag)
                         }
                     }
                 }
@@ -248,7 +261,7 @@ import androidx.compose.ui.text.style.LineBreak
         if(showHeader) CollapsingHomeSearch(toolbarScroll,statusBars=false,content=header) else header()
         val pageContent:@Composable (Int)->Unit = { page ->
             when(page) {
-                0 -> RecommendationList(s,model,recommendationSort,{recommendationSort=it},revealTop,chartDirectoryOpen,filterPane,recommendationDemand,::refreshRecommendations)
+                0 -> RecommendationList(s,model,recommendationSort,{recommendationSort=it},revealTop,chartDirectoryOpen,filterPane,recommendationDemand,::refreshRecommendations,navigationOpen,searchTitle)
                 2 -> LiveScreen(s,model,liveQuery,liveGroup,recent,manageSources,addSource,{liveGroup="";clearLiveSearch()},searchTitle,revealTop)
                 else -> CatalogList(s,model,sources,catalogVideos,catalogState,addSource,manageSources,searchTitle,::openPicker,{catalogSort=DiscoverySort.DEFAULT},revealTop)
             }
@@ -369,24 +382,27 @@ import androidx.compose.ui.text.style.LineBreak
 
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable private fun RecommendationList(s:UiState,model:AppModel,sort:DiscoverySort,onSort:(DiscoverySort)->Unit,onTop:()->Unit,chartDirectoryOpen:MutableState<Boolean>,filterPane:Boolean,
-    recommendationDemand:MutableIntState,refresh:()->Unit) {
+    recommendationDemand:MutableIntState, refresh:()->Unit, navigationOpen:Boolean, searchTitle:(String)->Unit) {
     val videos=remember(s.recommendations,sort) { sort.apply(s.recommendations) }
-    val spotlightCount = minOf(5, videos.size)
-    var spotlightId by rememberSaveable(s.recommendType, s.recommendTag, sort.name) { mutableStateOf<String?>(null) }
-    val index = (0 until spotlightCount).firstOrNull { videos[it].id == spotlightId } ?: 0
-    val featured = videos.getOrNull(index)
-    // The grid shares the original list. A shuffle only changes the single index it skips.
-    fun gridVideo(i: Int) = videos[if (i < index) i else i + 1]
-    val resume = remember(s.saved) { s.saved.homeResume() }
+    val spotlight = remember(s.saved, videos) { spotlightItems(s.saved, videos) }
+    val newest = spotlight.firstOrNull()?.history?.updated
+    var spotlightId by rememberSaveable(s.recommendType, s.recommendTag, sort.name, newest) { mutableStateOf<String?>(null) }
+    val index = spotlight.indexOfFirst { it.key == spotlightId }.coerceAtLeast(0)
+    val featured = spotlight.getOrNull(index)
+    val skip = if (featured != null && featured.history == null) videos.indexOf(featured.video) else -1
+    fun gridVideo(i: Int) = videos[if (skip < 0 || i < skip) i else i + 1]
     val grid=rememberLazyStaggeredGridState()
     val launchPosters = LocalFirstViewportPosters.current
     if (launchPosters != null) {
-        LaunchedEffect(launchPosters, grid, featured?.id) {
+        LaunchedEffect(launchPosters, grid, spotlight) {
             snapshotFlow { grid.layoutInfo }.collect { layout ->
                 if (layout.totalItemsCount > 0) {
                     launchPosters.visibleIds = layout.visibleItemsInfo
                         .filter { it.contentType == "featured" || it.contentType == "recommendation" }
-                        .mapNotNull { if (it.contentType == "featured") featured?.id else it.key as? String }.toSet()
+                        .flatMap { cell ->
+                            if (cell.contentType == "featured") spotlight.filter { it.history == null }.map { it.video.id }
+                            else listOfNotNull(cell.key as? String)
+                        }.toSet()
                 }
             }
         }
@@ -426,14 +442,11 @@ import androidx.compose.ui.text.style.LineBreak
         }
         Column(Modifier.widthIn(max=760.dp).fillMaxSize()) {
             val firstLoad = s.recommendLoading && videos.isEmpty()
-            if(firstLoad) {
-                if (resume != null) Box(Modifier.padding(horizontal = PageGutter, vertical = 12.dp)) {
-                    ContinueWatching(resume, model)
-                }
+            if(firstLoad && spotlight.isEmpty()) {
                 PageLoading("正在加载推荐…", Modifier.padding(bottom=LocalDockInset.current).testTag("recommendFirstLoad"))
                 return@Column
             }
-            PocketRefreshBox(refreshing=s.recommendLoading && !s.recommendAppending,onRefresh={refresh()},modifier=Modifier.weight(1f).testTag("recommendRefresh")) {
+            PocketRefreshBox(refreshing=s.recommendLoading && !s.recommendAppending && !firstLoad,onRefresh={refresh()},modifier=Modifier.weight(1f).testTag("recommendRefresh")) {
                 // A partially visible retry must not accept taps through the floating navigation bar.
                 val dock = LocalDockInset.current
                 val reserved = if (s.recommendError != null) dock else 0.dp
@@ -441,7 +454,29 @@ import androidx.compose.ui.text.style.LineBreak
                     modifier=Modifier.fillMaxSize().padding(bottom=reserved).testTag("recommendationGrid"),
                     contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=12.dp,bottom=16.dp+dock-reserved),
                     horizontalArrangement=Arrangement.spacedBy(12.dp),verticalItemSpacing=12.dp) {
-                    if (videos.isEmpty()) item(span=StaggeredGridItemSpan.FullLine) {
+                    // The empty, retry and loaded states share the same leading key. Otherwise
+                    // a lazy grid pins the chart title and scrolls the newly inserted fan offscreen.
+                    item(key="home:spotlight", span=StaggeredGridItemSpan.FullLine, contentType="featured") {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            if (featured != null) key(spotlight.map { it.key }, newest, sort, s.recommendTag, s.recommendType) {
+                                PosterFan(spotlight, index, model, searchTitle) { spotlightId = spotlight[it].key }
+                            }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                val tag = s.recommendTag
+                                val label = when {
+                                    tag in listOf("热门","经典","最新","豆瓣高分") ->
+                                        tag + if (s.recommendType == "tv") "剧集" else "电影"
+                                    else -> tag
+                                }
+                                Text(label, Modifier.weight(1f).semantics { heading() },
+                                    style=MaterialTheme.typography.titleLarge, maxLines=2, overflow=TextOverflow.Ellipsis)
+                                if (!filterPane && !navigationOpen) AllChartsButton(sort) { chartDirectoryOpen.value = true }
+                            }
+                        }
+                    }
+                    if (firstLoad) item(span=StaggeredGridItemSpan.FullLine) {
+                        LoadingStatus("正在加载推荐…", Modifier.fillMaxWidth().testTag("recommendFirstLoad"))
+                    } else if (videos.isEmpty()) item(span=StaggeredGridItemSpan.FullLine) {
                         val error = s.recommendError
                         Column(Modifier.fillMaxWidth(), horizontalAlignment=Alignment.CenterHorizontally) {
                             if (error == null) {
@@ -453,16 +488,7 @@ import androidx.compose.ui.text.style.LineBreak
                             if (!filterPane) GlassTextButton(onClick={ chartDirectoryOpen.value=true }) { Text("切换榜单") }
                         }
                     }
-                    // Keep a stable full-width slot so swapping the feature never scrolls to its old grid position.
-                    if (featured != null) item(key="home:spotlight", span=StaggeredGridItemSpan.FullLine, contentType="featured") {
-                        FeaturedRecommendation(featured, model, index, spotlightCount) {
-                            spotlightId = videos[(index + 1) % spotlightCount].id
-                        }
-                    }
-                    if (resume != null) item(key="home:resume", span=StaggeredGridItemSpan.FullLine, contentType="continue") {
-                        ContinueWatching(resume, model)
-                    }
-                    items((videos.size - 1).coerceAtLeast(0), key = { gridVideo(it).id }, contentType = { "recommendation" }) { i ->
+                    items(videos.size - if (skip >= 0) 1 else 0, key = { gridVideo(it).id }, contentType = { "recommendation" }) { i ->
                         val video = gridVideo(i)
                         PosterGridCard(video,model,Modifier.animateItem(fadeInSpec=tween(200),placementSpec=tween(290),
                             fadeOutSpec=tween(140)).testTag("recommendation:${video.id}"),"recommend") { model.openRecommendation(video) }
@@ -521,11 +547,11 @@ import androidx.compose.ui.text.style.LineBreak
 }
 
 /** The artwork and its caption share the card outline. */
-@Composable private fun DiscoveryCard(modifier:Modifier=Modifier,featured:Boolean=false,onClick:()->Unit,content:@Composable ColumnScope.()->Unit) {
+@Composable private fun DiscoveryCard(modifier:Modifier=Modifier,onClick:()->Unit,content:@Composable ColumnScope.()->Unit) {
     val interaction=remember { MutableInteractionSource() }
     Card(onClick=onClick,modifier=modifier.pressFeedback(interaction),interactionSource=interaction,
-        shape=if (featured) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large,
-        colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow),
+        shape=MaterialTheme.shapes.medium,
+        colors=CardDefaults.cardColors(containerColor=Color.Transparent),
         elevation=CardDefaults.cardElevation(defaultElevation=0.dp,pressedElevation=0.dp),content=content)
 }
 
@@ -533,8 +559,8 @@ import androidx.compose.ui.text.style.LineBreak
     val rating=video.rating?.toString()
     val provider = if (video.source == Recommendations.source) "豆瓣" else "来源"
     if(rating!=null) Surface(modifier=modifier.testTag("${prefix}Rating:${video.id}").semantics { contentDescription="${provider}评分 $rating 分" },
-        shape=RoundedCornerShape(50),color=Color(0xd9050a0f),contentColor=Color.White) {
-        Row(Modifier.padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+        shape=RoundedCornerShape(7.dp),color=Color(0xf2222933),contentColor=Color.White) {
+        Row(Modifier.padding(horizontal=7.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             Icon(painterResource(R.drawable.ic_rating),null,Modifier.size(15.dp).testTag("${prefix}Star:${video.id}"),tint=RatingGold)
             Text(rating,style=MaterialTheme.typography.labelMedium, fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
         }
@@ -592,12 +618,12 @@ import androidx.compose.ui.text.style.LineBreak
 @Composable private fun PosterGridCard(video:Video,model:AppModel,modifier:Modifier,prefix:String,probe:ProbeStatus?=null,showProbe:Boolean=false,onClick:()->Unit) {
     val anchor = rememberPosterAnchor(video, model)
     DiscoveryCard(onClick={ if(!showProbe || !model.playVerifiedSource(video)) anchor.open(video, onClick) },modifier=modifier.fillMaxWidth()) {
-        Box(anchor.modifier) {
+        Box(anchor.modifier.clip(MaterialTheme.shapes.medium)) {
             LoadedPoster(video,anchor.artwork,Modifier.fillMaxWidth().aspectRatio(2f / 3f).testTag("${prefix}Poster:${video.id}"),shape=RectangleShape,containerColor=MaterialTheme.colorScheme.surfaceContainer,contentScale=ContentScale.Crop)
             // Leave the trailing edge clear for the floating return-to-top control.
             RecommendationRating(video,Modifier.align(Alignment.TopStart).padding(8.dp),prefix)
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=2.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
             if(showProbe) MediaProbeIndicator(probe)
             Text(video.title,modifier=Modifier.testTag("${prefix}Title:${video.id}"),
                 style=MaterialTheme.typography.titleMedium.copy(lineBreak=LineBreak.Heading),
@@ -610,58 +636,35 @@ import androidx.compose.ui.text.style.LineBreak
     }
 }
 
-/** Keep the artwork, scrim and captions together throughout the poster transition. */
-@Composable private fun FeaturedRecommendation(video:Video,model:AppModel,index:Int,count:Int,next:()->Unit) {
-    val anchor = rememberPosterAnchor(video, model, large=true)
-    val artwork = anchor.artwork
-    val tones = rememberArtworkTones(artwork.bitmap ?: artwork.thumbnail)
-    val glow = LocalArtworkGlow.current
-    DisposableEffect(glow, tones?.glow) {
-        glow?.value = tones?.glow
-        onDispose { glow?.value = null }
-    }
-    // The first render, a scroll back to the card, and background refreshes stay still.
-    var swap by remember { mutableIntStateOf(0) }
-    var outgoing by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    val reveal = remember(swap) { Animatable(if (swap == 0) 1f else 0f) }
-    LaunchedEffect(reveal) {
-        if (reveal.value < 1f) {
-            reveal.animateTo(1f, tween(380, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
-            outgoing = null
+@Composable private fun DiscoveryHeading(search: () -> Unit, toggle: () -> Unit) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val accent = accentIcon
+    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(start=PageGutter, end=8.dp),
+        verticalAlignment=Alignment.CenterVertically) {
+        Box(Modifier.size(29.dp).clip(RoundedCornerShape(7.dp))) {
+            Image(painterResource(R.drawable.pocket_background), null, Modifier.fillMaxSize())
+            Image(painterResource(R.drawable.pocket_mark), null,
+                Modifier.fillMaxSize().graphicsLayer { scaleX=1.28f; scaleY=1.28f })
         }
-    }
-    DiscoveryCard(modifier=Modifier.fillMaxWidth().testTag("recommendation:${video.id}"), featured=true,
-        onClick={ anchor.open(video) { model.openRecommendation(video) } }) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).then(anchor.modifier)) {
-            LoadedPoster(video, artwork, Modifier.matchParentSize().testTag("recommendPoster:${video.id}")
-                .graphicsLayer {
-                    val progress = reveal.value
-                    scaleX = 1f + .075f * (1f - progress)
-                    scaleY = scaleX
-                    translationX = size.width * .025f * (1f - progress)
-                }, RectangleShape, MaterialTheme.colorScheme.surfaceContainer, ContentScale.Crop)
-            outgoing?.let { bitmap ->
-                Image(remember(bitmap) { bitmap.asImageBitmap() }, null, Modifier.matchParentSize().graphicsLayer {
-                    // The outgoing layer draws just one bitmap. Fade it directly instead of
-                    // allocating an intermediate surface the size of the entire hero.
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                    alpha = 1f - reveal.value
-                    scaleX = 1f + .05f * reveal.value
-                    scaleY = scaleX
-                    translationX = -size.width * .022f * reveal.value
-                }, contentScale = ContentScale.Crop)
-            }
-            CoverCaption(video, Modifier.matchParentSize(), featured = true, hasControls = count > 1, tone = tones?.caption?.let { Color(it) },
-                captionModifier = Modifier.graphicsLayer {
-                    alpha = ((reveal.value - .22f) / .78f).coerceIn(0f,1f)
-                    translationY = 11.dp.toPx() * (1f - alpha)
-                })
-            SpotlightControls(index,count) {
-                if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                    outgoing = artwork.bitmap ?: artwork.thumbnail
-                    swap++
+        Spacer(Modifier.width(9.dp))
+        Text("口袋片源", Modifier.weight(1f), style=MaterialTheme.typography.titleLarge,
+            maxLines=1, overflow=TextOverflow.Ellipsis, fontWeight=FontWeight.Bold)
+        GlassIconButton(onClick=search, accent=true, modifier=Modifier.testTag("openSearch")) {
+            Icon(painterResource(R.drawable.ic_search),"搜索")
+        }
+        GlassIconButton(onClick=toggle, modifier=Modifier.testTag("browseChannels").semantics {
+            stateDescription="已收起"
+            contentDescription="频道与榜单"
+        }) {
+            Canvas(Modifier.fillMaxSize()) {
+                val unit = size.minDimension / 24
+                repeat(4) { i ->
+                    val corner = Offset((6.5f + (i % 2) * 11) * unit, (6.5f + (i / 2) * 11) * unit)
+                    val stroke = Stroke(unit * 1.8f)
+                    if (i == 1) drawCircle(accent, 3.5f * unit, corner, style = stroke)
+                    else drawRoundRect(ink, corner - Offset(3.5f * unit, 3.5f * unit),
+                        Size(7f * unit, 7f * unit), CornerRadius(1.9f * unit), style = stroke)
                 }
-                next()
             }
         }
     }
