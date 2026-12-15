@@ -156,6 +156,10 @@ class MainActivity : ComponentActivity() {
         query=text.take(100);submittedQuery=query;searchOpen=true;tab=0
         focusManager.clearFocus();keyboard?.hide();model.search(query)
     }
+    fun searchSuggestedTitle(title: String) {
+        model.recordSearch(title)
+        search(title)
+    }
     fun searchRecommendation(title:String) {
         if(title.isBlank()) return
         model.closeRecommendation()
@@ -385,6 +389,8 @@ class MainActivity : ComponentActivity() {
             settingsPage=null
         }
         previousSourceQuery=null
+        // Returning from another tab may restore a scrolled list with its search bar off screen.
+        if (index == 0 && searchOpen) resultScroll.reveal()
         tab=index
         model.closeDetail()
     }
@@ -485,11 +491,8 @@ class MainActivity : ComponentActivity() {
             } else when(tab) {
                 0 -> homeState.SaveableStateProvider(if(searchOpen) "search" else "recommendations") {
                     when {
-                        searchMode -> key(submittedQuery) { SearchResultsScreen(s,model,submittedQuery,compact,::clearSubmittedSearch,::openSubscriptions,addSubscription=::openAddSubscription,onTop=resultScroll::reveal,trialVisible=!inline) }
-                        searchOpen && !inLive && !inCatalog -> SearchLanding(s,query,model.posters) { term ->
-                            model.recordSearch(term)
-                            search(term)
-                        }
+                        searchMode -> key(submittedQuery) { SearchResultsScreen(s,model,submittedQuery,compact,::clearSubmittedSearch,::openSubscriptions,addSubscription=::openAddSubscription,searchBar=resultScroll,trialVisible=!inline,searchSuggestion=::searchSuggestedTitle) }
+                        searchOpen && !inLive && !inCatalog -> SearchLanding(s,query,model.posters,::searchSuggestedTitle)
                         else -> DiscoverScreen(s,model,::openAddSubscription,::search,recommendations,catalogQuery,liveTab,liveQuery,
                             manageSources=::openSubscriptions,clearLiveSearch={liveQuery=""},onOpenSearch=::openSearch,showHeader=!searchOpen,trialVisible=!inline)
                     }

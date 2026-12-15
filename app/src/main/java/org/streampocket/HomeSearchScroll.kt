@@ -48,7 +48,15 @@ import kotlin.math.roundToInt
             velocity > threshold -> false
             else -> hidden > height / 2
         }
-        val target = if (collapse) height else 0f
+        animateTo(scope, if (collapse) height else 0f, velocity)
+    }
+
+    // A programmatic reveal can consume part of the header without dispatching a fling.
+    fun finishSourceReveal(scope: CoroutineScope) {
+        if (hidden > 0f && hidden < height) animateTo(scope, height, 0f)
+    }
+
+    private fun animateTo(scope: CoroutineScope, target: Float, velocity: Float) {
         if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
             hidden = target
             return

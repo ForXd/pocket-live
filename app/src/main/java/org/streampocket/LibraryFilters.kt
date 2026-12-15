@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
@@ -34,36 +31,37 @@ import androidx.compose.ui.unit.dp
     tag: String,
     onSelect: (T) -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(ActionGap)
     ) {
         for ((item, count) in counts) {
-            val active = selection == item
-            val fill = animateFloatAsState(if (active) 1f else 0f, tween(170), label = "libraryFilter")
-            Box(
-                Modifier.testTag("$tag:$item").clip(CircleShape)
-                    .selectable(active, role = Role.Tab, onClick = { onSelect(item) })
-                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    Modifier.drawBehind {
-                        drawRoundRect(lerp(colors.surfaceContainerLow, colors.primary, fill.value),
-                            cornerRadius = CornerRadius(11.dp.toPx()))
-                    }.heightIn(min = 32.dp).padding(horizontal = 11.dp, vertical = 5.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(buildAnnotatedString {
-                        append(label(item))
-                        append("  ")
-                        withStyle(SpanStyle(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold,
-                            color = if (active) colors.onPrimary else colors.onSurfaceVariant)) { append(count.toString()) }
-                    }, style = MaterialTheme.typography.labelLarge,
-                        color = if (active) colors.onPrimary else colors.onSurfaceVariant)
-                }
-            }
+            LibraryFilter(label(item), count, selection == item, Modifier.testTag("$tag:$item")) { onSelect(item) }
+        }
+    }
+}
+
+/** Keep the touch target larger than the visible filter, including its press feedback. */
+@Composable internal fun LibraryFilter(
+    label: String, count: Int?, active: Boolean, modifier: Modifier = Modifier, onSelect: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val interactions = remember { MutableInteractionSource() }
+    val fill = if (active) colors.primary else colors.surfaceContainerLow
+    val ink = if (active) colors.onPrimary else colors.onSurfaceVariant
+    Box(modifier.sizeIn(minWidth = IconTarget, minHeight = IconTarget)
+        .selectable(active, interactionSource = interactions, indication = null, role = Role.Tab, onClick = onSelect),
+        contentAlignment = Alignment.Center) {
+        Box(Modifier.clip(MaterialTheme.shapes.medium)
+            .background(fill)
+            .compactFeedback(interactions, MaterialTheme.shapes.medium)
+            .heightIn(min = 34.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center) {
+            Text(buildAnnotatedString {
+                append(label)
+                if (count != null) withStyle(SpanStyle(fontFeatureSettings = "tnum",
+                    color = ink.copy(alpha = if (active) .86f else 1f))) { append("  $count") }
+            }, style = MaterialTheme.typography.labelLarge, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, color = ink)
         }
     }
 }

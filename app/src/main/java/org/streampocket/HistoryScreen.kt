@@ -181,7 +181,13 @@ private enum class HistoryView(val label: String) {
             if(history.isNotEmpty()) GlassTextButton(onClick={query="";source=null;period=HistoryPeriod.ALL;kind=HistoryKind.ALL;view=HistoryView.ALL}) { Text("清除搜索与筛选") }
         } }
         datedGroups.forEach { (day,entries) ->
-        item(key="day:$day") { Text(day,Modifier.rowPlacement(this).semantics { heading() },style=MaterialTheme.typography.titleMedium) }
+        item(key="day:$day") {
+            Row(Modifier.fillMaxWidth().rowPlacement(this).padding(top=if (day == datedGroups.keys.first()) 0.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(day, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
+            }
+        }
         items(entries,key={it.key.stableKey}) { group ->
             val shown = group.latest
             val id = group.key.stableKey
@@ -201,17 +207,17 @@ private enum class HistoryView(val label: String) {
                     }.testTag("historyGroup:$id").heightIn(min=56.dp).padding(vertical=3.dp),
                     verticalAlignment=Alignment.CenterVertically) {
                     if (model != null) {
-                        val art = Modifier.size(54.dp, 81.dp)
+                        val art = Modifier.size(58.dp, 87.dp)
                         if (anchor != null) LoadedPoster(playback.video, anchor.artwork, art.then(anchor.modifier),
                             MaterialTheme.shapes.small, colors.surfaceContainer, ContentScale.Crop)
                         else if (playback.video.poster.isNullOrBlank()) {
-                            Box(art, contentAlignment=Alignment.Center) {
+                            Surface(art, shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow) { Box(contentAlignment=Alignment.Center) {
                                 Icon(painterResource(R.drawable.ic_live), null, Modifier.size(28.dp), tint=accentIcon)
-                            }
+                            } }
                         } else Poster(playback.video,model,art)
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(14.dp))
                     }
-                    Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(title, Modifier.weight(1f,fill=false), style=MaterialTheme.typography.titleMedium,
                                 maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -224,8 +230,9 @@ private enum class HistoryView(val label: String) {
                             playback.video.source.name).filter { it.isNotBlank() }.joinToString(" · ")
                         if (description.isNotBlank()) Text(description,style=MaterialTheme.typography.bodySmall,
                             color=colors.onSurfaceVariant,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        Text(if (playback.canResume) playback.timeLabel() else HistoryGroups.progress(shown),
-                            style=MaterialTheme.typography.labelMedium.copy(fontFeatureSettings="tnum"),color=colors.onSurfaceVariant)
+                        if (!live) Text(if (playback.canResume) playback.timeLabel() else HistoryGroups.progress(shown),
+                            style=MaterialTheme.typography.labelMedium.copy(fontFeatureSettings="tnum"),
+                            color=if (playback.canResume) colors.onSurface else colors.onSurfaceVariant)
                     }
                     Box(Modifier.swipeTrailing(reveal, SwipeSlot)) {
                         DiscButton(when { live -> "打开直播"; finished -> "重新播放"; else -> "继续观看" },

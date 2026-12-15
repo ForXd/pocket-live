@@ -7,6 +7,15 @@ class SearchRulesTest {
     private val source = Source("Test", "https://test.example/api")
     private fun video(title: String, type: String = "") = Video(source, title, title, typeName = type)
 
+    @Test fun suggestedTitlesKeepChartOrderAndExcludeTheQueryMatchesAndDuplicates() {
+        fun poster(title: String) = video(title).copy(poster = "https://test.example/cover.jpg")
+        val more = (1..7).map { poster("影片$it") }
+        val chart = listOf(poster("星 河"), poster("ＡＢＣ"), video("没有海报"), poster(" "),
+            poster("情书"), poster("情 书")) + more
+        val titles = suggestedSearchTitles(chart, listOf(video("星河")), "abc")
+        assertEquals(listOf(poster("情书")) + more.take(5), titles)
+    }
+
     @Test fun titleRelevancePrecedesResolutionAndKeepsExplicitQualitySort() {
         val exact = video("星河")
         val unrelated = video("星球").copy(quality = QualityRules.measured(3840, 2160))

@@ -612,8 +612,8 @@ class UiLayoutDeviceTest {
             val cover = ui.onNodeWithContentDescription("星河漫游 封面", useUnmergedTree=true).getUnclippedBoundsInRoot()
             ui.onNodeWithText("搜索结果").assertDoesNotExist()
             val card = ui.onNodeWithTag("searchGroup:${VideoGroups.familyKey(video)}").getUnclippedBoundsInRoot()
-            assertEquals(0f, (cover.left-card.left).value, 1f)
-            assertEquals(6f, (cover.top-card.top).value, 1f)
+            assertEquals(12f, (cover.left-card.left).value, 1f)
+            assertEquals(12f, (cover.top-card.top).value, 1f)
             assertEquals(result.left.value, cover.left.value, 1f)
             assertEquals(result.top.value, cover.top.value, 1f)
             if (ui.activity.resources.configuration.screenWidthDp < 600) {

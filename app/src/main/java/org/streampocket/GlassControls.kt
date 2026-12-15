@@ -144,7 +144,7 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
 @Composable internal fun MediaProbeIndicator(status:ProbeStatus?,modifier:Modifier=Modifier,textModifier:Modifier=Modifier) {
     if(status==null || status==ProbeStatus.UNCHECKED) return
     val ready=status==ProbeStatus.READY
-    val activeTint=MaterialTheme.colorScheme.primary
+    val activeTint=MaterialTheme.colorScheme.tertiary
     val foreground=if(ready) activeTint else MaterialTheme.colorScheme.onSurfaceVariant
     Row(modifier.background(if(ready) activeTint.copy(alpha=.10f) else Color.Transparent,MaterialTheme.shapes.small).padding(horizontal=8.dp,vertical=4.dp),
         verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -367,7 +367,11 @@ private val dockIconArrival = keyframes<Float> {
 }
 
 @Composable internal fun PocketClose(onClick: () -> Unit) {
-    GlassIconButton(onClick=onClick) { Icon(painterResource(R.drawable.ic_close),"关闭") }
+    GlassIconButton(onClick = onClick, shape = androidx.compose.foundation.shape.CircleShape,
+        colors = IconButtonDefaults.iconButtonColors(containerColor = glassFill(),
+            contentColor = MaterialTheme.colorScheme.onSurface)) {
+        Icon(painterResource(R.drawable.ic_close), "关闭")
+    }
 }
 
 @Composable internal fun SheetHeading(title:String, close:()->Unit) {

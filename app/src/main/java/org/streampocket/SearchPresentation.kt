@@ -21,3 +21,11 @@ internal class SearchPresentation(val rows:List<Video>,query:String,showOthers:B
     fun groupsFor(category:Genre)=if(category==Genre.ALL) groups
         else index.groups { category in genresOf(it) }
 }
+
+/** Suggestions come from the existing chart. Never mix them into the provider results. */
+internal fun suggestedSearchTitles(chart: List<Video>, matches: List<Video>, query: String): List<Video> {
+    val seen = matches.mapTo(mutableSetOf(SearchRules.normalized(query))) { SearchRules.normalized(it.title) }
+    return chart.asSequence().filter { film ->
+        film.title.isNotBlank() && !film.poster.isNullOrBlank() && seen.add(SearchRules.normalized(film.title))
+    }.take(6).toList()
+}

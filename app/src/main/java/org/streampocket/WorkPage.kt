@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,6 +14,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -52,11 +55,12 @@ import androidx.compose.ui.unit.dp
             val light = if (tone == null) {
                 if (LocalPocketDark.current) Color(0xff254972) else Color(0xffb4d6fb)
             } else lerp(colors.background, Color(tone), .42f)
+            val halo = animateColorAsState(light, tween(320), label = "workLight")
             Column(Modifier.widthIn(max=640.dp).fillMaxSize().verticalScroll(scroll).padding(bottom=24.dp),
                 horizontalAlignment=Alignment.CenterHorizontally) {
                 Box(Modifier.fillMaxWidth().drawWithCache {
-                    val glow = Brush.radialGradient(listOf(light, light.copy(alpha=0f)), radius=size.height * .5f)
-                    onDrawBehind { drawRect(glow) }
+                    val glow = Brush.radialGradient(listOf(halo.value, halo.value.copy(alpha=0f)), radius=size.height * .5f)
+                    onDrawBehind { scale(1.6f, 1f) { drawRect(glow) } }
                 }.padding(vertical=if (compact) 10.dp else 20.dp), contentAlignment=Alignment.Center) {
                     LoadedPoster(video, art,
                         Modifier.height(height).aspectRatio(2f/3f).posterDestination()
@@ -67,7 +71,7 @@ import androidx.compose.ui.unit.dp
                     horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text(video.title, style=if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                         textAlign=TextAlign.Center, maxLines=3, overflow=TextOverflow.Ellipsis)
-                    if (detail.isNotBlank()) Text(detail, style=MaterialTheme.typography.bodyMedium, textAlign=TextAlign.Center,
+                    if (detail.isNotBlank()) Text(detail.replace(",", "、"), style=MaterialTheme.typography.bodyMedium, textAlign=TextAlign.Center,
                         color=colors.onSurfaceVariant, maxLines=3, overflow=TextOverflow.Ellipsis)
                     val provider = video.source == Recommendations.source
                     if (provider || video.rating != null) Row(Modifier.testTag("recommendRating:${video.id}"),
@@ -75,7 +79,7 @@ import androidx.compose.ui.unit.dp
                         video.rating?.let { rating ->
                             Icon(painterResource(R.drawable.ic_rating), null,
                                 Modifier.size(16.dp).testTag("recommendStar:${video.id}"), tint=RatingGold)
-                            Text(rating.toString(),style=MaterialTheme.typography.titleMedium)
+                            Text(rating.toString(),style=MaterialTheme.typography.titleMedium.copy(fontFeatureSettings="tnum"))
                         }
                         val source = listOfNotNull(ratingSource,
                             video.ratingCount?.let { "$it 人评分" }).joinToString("   ")
@@ -88,8 +92,9 @@ import androidx.compose.ui.unit.dp
                     verticalArrangement=Arrangement.spacedBy(14.dp),content=content)
             }
             GlassIconButton(onClick=close ?: back, modifier=Modifier.align(Alignment.TopStart).padding(6.dp),
+                shape = androidx.compose.foundation.shape.CircleShape,
                 colors=IconButtonDefaults.iconButtonColors(contentColor=colors.primary,
-                    containerColor=if (scroll.value > 0) colors.surfaceContainerLow else Color.Transparent)) {
+                    containerColor=colors.surfaceContainerLow.copy(alpha = .94f))) {
                 Icon(painterResource(R.drawable.ic_back),if (close != null) "关闭详情" else label)
             }
         }

@@ -56,7 +56,7 @@ internal enum class SettingsPage(val title:String) { ACCENT("自定义主题色"
     Box(Modifier.fillMaxSize(), contentAlignment=Alignment.TopCenter) {
     pages.SaveableStateProvider(page?.name ?: "root") {
     val sectionSpacing = when (page) {
-        null -> 8.dp
+        null -> 12.dp
         SettingsPage.RULES -> 0.dp
         else -> 12.dp
     }
@@ -228,10 +228,11 @@ internal enum class SettingsPage(val title:String) { ACCENT("自定义主题色"
             val underline = animateFloatAsState(if (active) 1f else 0f, tween(160), label = "themeSelection")
             Column(
                 Modifier.weight(1f).testTag("themeChoice:$mode").clip(MaterialTheme.shapes.medium)
+                    .background(if (active) colors.tertiaryContainer.copy(alpha = .55f) else androidx.compose.ui.graphics.Color.Transparent)
                     .selectable(active, interactionSource = interactions, indication = LocalIndication.current,
                         role = Role.RadioButton, onClick = { ThemePreference.write(context, mode) })
                     .semantics { contentDescription = mode.title }
-                    .heightIn(min = 48.dp).padding(top = 4.dp),
+                    .heightIn(min = 48.dp).padding(top = 8.dp, bottom = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(painterResource(mode.icon), null, Modifier.size(23.dp).pressFeedback(interactions), tint = ink)

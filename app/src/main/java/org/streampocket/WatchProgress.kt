@@ -57,9 +57,9 @@ internal fun episodeProgress(video:Video,history:List<History>):Map<String,Playb
     }
     val colors = MaterialTheme.colorScheme
     Surface(onClick=onClick,shadowElevation=0.dp,shape=MaterialTheme.shapes.medium,
-        color=if (selected) colors.primaryContainer else colors.surfaceContainerLow,
-        border=BorderStroke(1.dp, if(selected) colors.tertiary else colors.outlineVariant.copy(alpha=.45f)),
-        contentColor=if (selected) colors.onPrimaryContainer else colors.onSurface,
+        color=if (selected) colors.tertiaryContainer else colors.surfaceContainerLow,
+        border=if (selected) BorderStroke(1.dp, colors.tertiary) else null,
+        contentColor=if (selected) colors.onTertiaryContainer else colors.onSurface,
         modifier=modifier.semantics { this.selected=selected; if(label!=null) stateDescription=label }) {
         val secondary = label ?: if (selected) "当前集" else null
         val quality = episode.quality.takeIf { showQuality && it.evidence != QualityEvidence.UNKNOWN }
@@ -78,7 +78,7 @@ internal fun episodeProgress(video:Video,history:List<History>):Map<String,Playb
             if (info != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (selected) Icon(painterResource(R.drawable.ic_play), null, Modifier.size(13.dp), tint = colors.tertiary)
                 Text(info, modifier=Modifier.semantics { quality?.let { stateDescription=it.label } },
-                    style=MaterialTheme.typography.labelSmall,color=if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                    style=MaterialTheme.typography.labelSmall,color=if (selected) colors.onTertiaryContainer else colors.onSurfaceVariant,
                     maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }

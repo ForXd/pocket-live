@@ -112,7 +112,7 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
                     Text(if (total == 0) "点开订阅即可启用来源" else "点播 ${total - liveCount}  ·  直播 $liveCount",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (canShare) GlassButton(onClick = { rows.close(); onExport() }) {
+                if (canShare) GlassButton(onClick = { rows.close(); onExport() }, colors = sourceButtonColors()) {
                     Icon(painterResource(R.drawable.ic_share), null, Modifier.size(18.dp), tint = accentIcon)
                     Spacer(Modifier.width(ActionGap))
                     Text("分享片源")

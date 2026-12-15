@@ -104,12 +104,26 @@ class PosterFanDeviceTest {
         assertEquals("正片",model.state.value.playback?.episode?.name)
     }
 
+    @Test fun suggestedTitleStartsAnotherSearchOnlyOnTap() {
+        ui.onNodeWithTag("spotlightTitle").performClick()
+        ui.waitUntil(8000) { model.state.value.detail != null }
+        ui.onNodeWithTag("detailSearchSources").performScrollTo().performClick()
+        ui.waitUntil(10000) { !model.state.value.searching && model.state.value.results.isNotEmpty() }
+        ui.onNodeWithTag("searchResults").performScrollToNode(hasTestTag("suggestedSearchTitles"))
+        assertEquals("盗梦空间", model.state.value.searchQuery)
+        ui.onNodeWithTag("suggestedSearch:16").performScrollTo().performClick()
+        ui.waitUntil(8000) { model.state.value.searchQuery == "情书" }
+        assertNull(model.state.value.playback)
+        assertNull(model.state.value.detail)
+    }
+
     @Test fun detailSearchHistoryAndDisabledResume() {
         ui.onNodeWithTag("spotlightTitle").performClick()
         ui.waitUntil(8000) { model.state.value.detail!=null }
         snapshot("detail")
         ui.onNodeWithTag("detailSearchSources").performScrollTo().performClick()
         ui.waitUntil(10000) { model.state.value.results.isNotEmpty() }
+        snapshot("collapsed")
         ui.onNodeWithTag("searchVideo:42").performClick()
         ui.waitUntil(12000) { model.state.value.probes.isNotEmpty() && !model.state.value.probeRunning }
         snapshot("search")
@@ -119,9 +133,8 @@ class PosterFanDeviceTest {
         ui.runOnIdle { model.setContinueWatching(false) }
         ui.waitUntil(5000) { !model.state.value.saved.showContinueWatching }
         ui.onNodeWithTag("nav:0").performClick()
-        if (ui.onAllNodesWithContentDescription("返回推荐").fetchSemanticsNodes().isNotEmpty()) {
-            ui.onNodeWithContentDescription("返回推荐").performClick()
-        }
+        ui.onNodeWithContentDescription("返回推荐").assertIsDisplayed().performClick()
+        ui.waitUntil(5000) { ui.onAllNodesWithTag("spotlightTitle").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithTag("homeResume").assertDoesNotExist()
         ui.onNodeWithTag("spotlightTitle").assertTextContains("情书")
         snapshot("recommend")

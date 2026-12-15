@@ -118,11 +118,11 @@ internal val DayColors=lightColorScheme(
     secondary=Color(0xff494e5a),onSecondary=Color.White,secondaryContainer=Color(0xffe4e7ed),onSecondaryContainer=Color(0xff252731),
     inverseSurface=Color(0xff292c35),inverseOnSurface=Color.White,inversePrimary=Color(0xffd5dbe8),
     error=Color(0xffb0243a),onError=Color.White,errorContainer=Color(0xffffdadd),onErrorContainer=Color(0xff630f1c),
-    background=Color(0xffe7f0ff),onBackground=Color(0xff10151e),surface=Color.White,onSurface=Color(0xff10151e),
+    background=Color(0xffeff4fc),onBackground=Color(0xff10151e),surface=Color.White,onSurface=Color(0xff10151e),
     surfaceVariant=Color(0xffe0e3ea),onSurfaceVariant=Color(0xff576379),surfaceTint=Color.Transparent,
     surfaceContainerLowest=Color.White,surfaceContainerLow=Color.White,surfaceContainer=Color(0xffedeff4),
-    surfaceContainerHigh=Color(0xffecf0f8),surfaceContainerHighest=Color(0xffe0e3ea),surfaceDim=Color(0xffeff0f4),surfaceBright=Color.White,
-    outline=Color(0xff747987),outlineVariant=Color(0xffd4ddec))
+    surfaceContainerHigh=Color(0xffe4ebf6),surfaceContainerHighest=Color(0xffe0e3ea),surfaceDim=Color(0xffeff0f4),surfaceBright=Color.White,
+    outline=Color(0xff747987),outlineVariant=Color(0xffcbd6e8))
 
 @Composable fun PocketTheme(mode:ThemeMode?=null,content:@Composable ()->Unit) {
     val appearance = rememberAppearance()

@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -68,7 +69,8 @@ import androidx.compose.ui.unit.dp
         }
         val resume = recent != null && !recent.watchedToEnd && recent.position > 0 && detail.video.source.kind != SourceKind.LIVE
         val playLabel = primary?.let { episodeAction(detail.video,it,recent) } ?: "暂无可播放剧集"
-        val inlineSearch = film && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
+        val standardText = androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
+        val inlineSearch = standardText && (film || windowSizeDp().width >= 360.dp)
         val metadata = listOfNotNull(
             recent?.takeIf { resume }?.let { if (film) it.timeLabel() else HistoryGroups.breakpointLabel(it.position) },
             detail.video.source.name.takeIf { it.isNotBlank() && (!film || detail.video.rating == null) }, resolution
@@ -96,22 +98,36 @@ import androidx.compose.ui.unit.dp
                             color=MaterialTheme.colorScheme.onSurfaceVariant, maxLines=2, overflow=TextOverflow.Ellipsis)
                     }
                 }
-                if (inlineSearch) SourceSearch("搜索片源", Modifier.testTag("detailSearchSources")) { searchSources(detail.video.title) }
-                else if (!film) GlassButton(onClick={choosing=true}, modifier=Modifier.testTag("detailEpisodes"),
-                    colors=sourceButtonColors()) { Text("选集") }
+                if (!film) GlassButton(onClick = { choosing = true }, modifier = Modifier.testTag("detailEpisodes"),
+                    contentPadding = PaddingValues(horizontal = 12.dp), colors = sourceButtonColors()) {
+                    if (standardText) {
+                        Icon(painterResource(R.drawable.ic_episodes), null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text("选集")
+                }
+                if (inlineSearch) {
+                    if (film) SourceSearch("搜索片源", Modifier.testTag("detailSearchSources")) { searchSources(detail.video.title) }
+                    else GlassIconButton(onClick = { searchSources(detail.video.title) },
+                        modifier = Modifier.testTag("detailSearchSources"), accent = true,
+                        colors = accentButtonColors()) { Icon(painterResource(R.drawable.ic_search), "搜索片源") }
+                }
             }
-            if (!inlineSearch) SourceSearch("搜索片源", Modifier.testTag("detailSearchSources")) { searchSources(detail.video.title) }
+            if (!inlineSearch) SourceSearch("搜索片源", Modifier.fillMaxWidth().testTag("detailSearchSources")) {
+                searchSources(detail.video.title)
+            }
         }
         if(synopsis.isNotEmpty()) Column(Modifier.fillMaxWidth()) {
-            HorizontalDivider()
+            ContentDivider()
             var overflow by remember(synopsis) { mutableStateOf(false) }
             Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
-                Text("剧情简介",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+                Text("剧情简介",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
                 if(expanded || overflow) GlassTextButton(onClick={expanded=!expanded}) { Text(if(expanded) "收起简介" else "展开简介") }
             }
             Text(synopsis,
                 maxLines=if(expanded) Int.MAX_VALUE else 5,overflow=TextOverflow.Ellipsis,
-                onTextLayout={if(!expanded) overflow=it.hasVisualOverflow},style=MaterialTheme.typography.bodyLarge)
+                onTextLayout={if(!expanded) overflow=it.hasVisualOverflow},style=MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.secondary)
 
         }
     }

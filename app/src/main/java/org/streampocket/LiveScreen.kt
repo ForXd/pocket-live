@@ -112,7 +112,7 @@ import kotlinx.coroutines.launch
                         Text(channel.typeName.ifBlank { channel.source.name }, style=MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Icon(painterResource(R.drawable.ic_play), null, Modifier.size(24.dp), tint = accentIcon)
+                    PlayDisc(36.dp)
                 }
             } }
         }

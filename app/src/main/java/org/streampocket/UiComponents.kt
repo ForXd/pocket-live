@@ -144,7 +144,7 @@ internal val preferenceIndent
 
 @Composable fun ContentFilterChip(selected:Boolean,onClick:()->Unit,modifier:Modifier=Modifier,reserveSelectionSpace:Boolean=true,label:@Composable ()->Unit) {
     val check = animateFloatAsState(if (selected) 1f else 0f, tween(145), label = "filterCheck")
-    FilterChip(selected=selected,onClick=onClick,label=label,modifier=modifier.minimumInteractiveComponentSize(),shape=androidx.compose.foundation.shape.CircleShape,
+    FilterChip(selected=selected,onClick=onClick,label=label,modifier=modifier.minimumInteractiveComponentSize(),shape=MaterialTheme.shapes.medium,
         border=null,
         leadingIcon=if (selected || reserveSelectionSpace) { {
             if (selected) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(14.dp).graphicsLayer {
@@ -153,9 +153,9 @@ internal val preferenceIndent
                 scaleY = scaleX
             }) else Spacer(Modifier.size(14.dp))
         } } else null,
-        colors=FilterChipDefaults.filterChipColors(containerColor=androidx.compose.ui.graphics.Color.Transparent,
-            labelColor=MaterialTheme.colorScheme.onSurfaceVariant,selectedContainerColor=MaterialTheme.colorScheme.primaryContainer,
-            selectedLabelColor=MaterialTheme.colorScheme.onPrimaryContainer,selectedLeadingIconColor=MaterialTheme.colorScheme.primary))
+        colors=FilterChipDefaults.filterChipColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow,
+            labelColor=MaterialTheme.colorScheme.onSurfaceVariant,selectedContainerColor=MaterialTheme.colorScheme.primary,
+            selectedLabelColor=MaterialTheme.colorScheme.onPrimary,selectedLeadingIconColor=MaterialTheme.colorScheme.onPrimary))
 }
 
 /** Shared filled search surface used by home and history, without a decorative outline. */
@@ -173,7 +173,7 @@ internal val preferenceIndent
     androidx.compose.foundation.text.BasicTextField(value=value,onValueChange=onValueChange,modifier=modifier,
         singleLine=true,interactionSource=interactions,
         textStyle=MaterialTheme.typography.bodyMedium.copy(color=MaterialTheme.colorScheme.onSurface),
-        cursorBrush=androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+        cursorBrush=androidx.compose.ui.graphics.SolidColor(accentIcon),
         keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(imeAction=androidx.compose.ui.text.input.ImeAction.Search),
         keyboardActions=androidx.compose.foundation.text.KeyboardActions(onSearch={onSearch()}),
         decorationBox={input ->

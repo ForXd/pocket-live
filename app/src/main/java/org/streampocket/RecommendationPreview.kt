@@ -36,12 +36,12 @@ internal fun recommendationMetadata(json:String):String? {
     WorkPage(video, model, back, Modifier.testTag("recommendationPreview"), label = "返回推荐",
         detail = info.firstOrNull() ?: video.subtitle) {
         SourceSearch("搜索片源", Modifier.testTag("searchRecommendationSources")) { search(video.title) }
-        HorizontalDivider()
+        ContentDivider()
         Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("剧情简介", style=MaterialTheme.typography.titleLarge)
             when {
                 s.recommendPreviewLoading -> LoadingStatus("正在获取简介…", Modifier.fillMaxWidth())
-                s.recommendSynopsis != null -> Text(s.recommendSynopsis, style=MaterialTheme.typography.bodyLarge)
+                s.recommendSynopsis != null -> Text(s.recommendSynopsis, style=MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary)
                 else -> {
                     Text("暂未获取到简介。你可以重试，或继续搜索片源。", style=MaterialTheme.typography.bodyLarge)
                     GlassTextButton(onClick={ model.openRecommendation(video) }) { Text("重试简介") }

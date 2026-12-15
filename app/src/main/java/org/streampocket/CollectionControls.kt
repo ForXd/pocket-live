@@ -4,6 +4,7 @@ package org.streampocket
 import androidx.compose.ui.res.painterResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -11,6 +12,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -39,8 +42,8 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-private const val SourceOpenMillis = 190
-private const val SourceCloseMillis = 155
+private const val SourceOpenMillis = 255
+private const val SourceCloseMillis = 190
 
 @Composable internal fun SourceChevron(expanded:Boolean, modifier:Modifier=Modifier) {
     val angle = animateFloatAsState(if (expanded) 180f else 0f,
@@ -52,86 +55,138 @@ private const val SourceCloseMillis = 155
 }
 
 /** Keep the gap and divider inside the reveal. Never animate the new season's rows out with the old one. */
-@Composable internal fun SourceDisclosure(workKey:String, expanded:Boolean, content:@Composable ColumnScope.()->Unit) {
-    val panel: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth().padding(top=ActionGap),
-            verticalArrangement=Arrangement.spacedBy(ActionGap),content=content)
+@Composable internal fun SourceDisclosure(
+    workKey: String, expanded: Boolean, gap: Dp = ActionGap,
+    content: @Composable ColumnScope.(settled: Boolean) -> Unit
+) {
+    val panel: @Composable (Boolean) -> Unit = { settled ->
+        Column(Modifier.fillMaxWidth().padding(top = gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+            content(settled)
+        }
     }
     if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
-        if (expanded) panel()
+        if (expanded) panel(true)
     } else key(workKey) {
-        AnimatedVisibility(visible=expanded,
-            enter=expandVertically(tween(SourceOpenMillis),expandFrom=Alignment.Top)+fadeIn(tween(130)),
-            exit=shrinkVertically(tween(SourceCloseMillis),shrinkTowards=Alignment.Top)+fadeOut(tween(120))
-        ) { panel() }
+        val visibility = remember { MutableTransitionState(expanded) }
+        visibility.targetState = expanded
+        AnimatedVisibility(visibleState = visibility,
+            enter = expandVertically(tween(SourceOpenMillis), expandFrom = Alignment.Top) + fadeIn(tween(165, delayMillis = 35)),
+            exit = shrinkVertically(tween(SourceCloseMillis), shrinkTowards = Alignment.Top) + fadeOut(tween(115))
+        ) { panel(expanded && visibility.isIdle) }
     }
 }
 
 /** Shared source rows for search/detail and player; availability never inferred from metadata. */
-@Composable fun SourceChoices(videos:List<Video>,selected:Video?,probes:Map<String,ProbeStatus>,resolutions:Map<String,String>,choose:(Video)->Unit,limit:Int=Int.MAX_VALUE,rowInset:androidx.compose.ui.unit.Dp=12.dp,searchResults:Boolean=false,allowUncheckedDetails:Boolean=false,freshSearchTrials:Set<String> = emptySet(),interactive:Boolean=true,playbackInfo:(Video)->String?={null},playbackLabel:(Video)->String?={null}) {
+@Composable fun SourceChoices(
+    videos: List<Video>, selected: Video?, probes: Map<String, ProbeStatus>, resolutions: Map<String, String>,
+    choose: (Video) -> Unit, limit: Int = Int.MAX_VALUE, rowInset: Dp = 12.dp, searchResults: Boolean = false,
+    allowUncheckedDetails: Boolean = false, freshSearchTrials: Set<String> = emptySet(), interactive: Boolean = true,
+    playbackInfo: (Video) -> String? = { null }, playbackRecord: (Video) -> Playback? = { null },
+    playbackLabel: (Video, Playback?) -> String? = { _, _ -> null }
+) {
     val rows = videos.take(limit)
     val sourceRow: @Composable (Video) -> Unit = { video ->
         val key = video.probeKey()
         val status = probes[key]
-        SourceChoiceRow(video, status, resolutions[key]?.takeIf { status==ProbeStatus.READY },
-            selected?.probeKey()==key, searchResults, key in freshSearchTrials, allowUncheckedDetails && (status==null || status==ProbeStatus.UNCHECKED),
-            rowInset, playbackLabel(video),playbackInfo(video), interactive, choose)
+        val resolution = resolutions[key]?.takeIf { status == ProbeStatus.READY }
+        val quality = when {
+            resolution != null -> "实测 · $resolution"
+            video.quality.evidence == QualityEvidence.MEASURED -> "最近播放 · ${video.quality.label}"
+            video.quality.evidence != QualityEvidence.UNKNOWN -> video.quality.label
+            else -> null
+        }
+        val target = Modifier.fillMaxWidth().testTag("sourceChoice:${video.source.key}:${video.id}")
+        if (searchResults) {
+            val saved = playbackRecord(video)
+            SearchSourceRow(video, status, quality, resolution != null, key in freshSearchTrials,
+                allowUncheckedDetails && (status == null || status == ProbeStatus.UNCHECKED),
+                saved, playbackLabel(video, saved), playbackInfo(video), rowInset, interactive, target, choose)
+        } else {
+            val current = selected?.probeKey() == key
+            val label = if (current) "当前来源" else video.subtitle.split(" · ").map { it.trim() }
+                .filterNot { quality != null && SearchRules.qualityOnly.matches(it) }.joinToString(" · ")
+            Surface(onClick = { choose(video) }, enabled = interactive, modifier = target,
+                color = if (current) MaterialTheme.colorScheme.tertiaryContainer else Color.Transparent,
+                shape = MaterialTheme.shapes.medium) {
+                Row(Modifier.heightIn(min=56.dp).padding(horizontal = rowInset, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(video.source.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (resolution != null) Text("实测 · $resolution", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("probeResolution:${video.id}"))
+                        else if (quality != null) QualityBadge(video.quality, lastPlayback = true)
+                        if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    MediaProbeIndicator(status, textModifier = Modifier.testTag("probe:${video.id}"))
+                }
+            }
+        }
     }
-    if(searchResults || rows.size>3) {
+    if (searchResults || rows.size > 3) {
         // Keep the same keyed list when a fourth provider arrives during an open search.
-        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max=280.dp)) {
-            items(rows,key={it.probeKey()}) { video ->
-                if (searchResults && video != rows.first()) HorizontalDivider(Modifier.padding(horizontal=rowInset))
+        val maxHeight = if (LocalDensity.current.fontScale > 1.3f) 384.dp else 304.dp
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
+            items(rows, key = { it.probeKey() }) { video ->
+                if (searchResults && video != rows.first()) ContentDivider(Modifier.padding(horizontal = rowInset))
                 sourceRow(video)
             }
         }
     } else rows.forEach { video -> key(video.probeKey()) { sourceRow(video) } }
 }
 
-@Composable private fun SourceChoiceRow(video:Video,status:ProbeStatus?,resolution:String?,selected:Boolean,
-    searchResults:Boolean,freshSearchTrial:Boolean,uncheckedDetails:Boolean,rowInset:androidx.compose.ui.unit.Dp,playbackLabel:String?,playbackInfo:String?,interactive:Boolean,choose:(Video)->Unit) {
-    val enabled = !searchResults || status==ProbeStatus.READY || uncheckedDetails
-    val qualityText = when {
-        resolution!=null -> "实测 · $resolution"
-        video.quality.evidence==QualityEvidence.MEASURED -> "最近播放 · ${video.quality.label}"
-        video.quality.evidence!=QualityEvidence.UNKNOWN -> video.quality.label
-        else -> null
-    }
-    val label = if(selected) "当前来源" else playbackLabel ?: video.subtitle.split(" · ")
-        .map { it.trim() }.filterNot { qualityText!=null && SearchRules.qualityOnly.matches(it) }.joinToString(" · ")
-    Surface(onClick={choose(video)},enabled=enabled && interactive,color=if(selected) glassFill(true) else androidx.compose.ui.graphics.Color.Transparent,
-        shape=MaterialTheme.shapes.small,modifier=Modifier.fillMaxWidth().testTag("sourceChoice:${video.source.key}:${video.id}")) {
-        Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=rowInset,vertical=8.dp),
-            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                if (searchResults && LocalDensity.current.fontScale > 1.3f) {
-                    val style = MaterialTheme.typography.titleSmall
-                    Text(playbackLabel.orEmpty(), Modifier.heightIn(min=sourceTextHeight("第3集", style)), style=style)
+/** Reserve the action and status slots while a trial runs. A result never moves the next tap target. */
+@Composable private fun SearchSourceRow(
+    video: Video, status: ProbeStatus?, quality: String?, measured: Boolean, fresh: Boolean,
+    unchecked: Boolean, record: Playback?, action: String?, line: String?, inset: Dp,
+    interactive: Boolean, modifier: Modifier, choose: (Video) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val ready = status == ProbeStatus.READY
+    val interactions = remember { MutableInteractionSource() }
+    val progress = record?.takeIf { it.canResume }?.let { HistoryGroups.breakpointLabel(it.position) }
+    val track = line?.takeUnless { it == video.source.name || it.isBlank() }
+    val description = listOfNotNull(quality, track).joinToString(" · ")
+    Surface(onClick = { choose(video) }, enabled = interactive && (ready || unchecked),
+        color = Color.Transparent, interactionSource = interactions, modifier = modifier) {
+        BoxWithConstraints(Modifier.padding(horizontal = inset, vertical = 12.dp)) {
+            val stacked = maxWidth < 264.dp * LocalDensity.current.fontScale
+            val detail = listOfNotNull(progress, description.ifEmpty { null })
+                .joinToString(if (stacked) "\n" else " · ").ifEmpty { SearchRules.metadata(video) }
+            val nameStyle = MaterialTheme.typography.titleMedium
+            val actionStyle = MaterialTheme.typography.titleSmall
+            val infoStyle = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+            val info = Modifier.heightIn(min = sourceTextHeight("实测", infoStyle))
+            val badge: @Composable () -> Unit = {
+                SearchTrialBadge(status, fresh, unchecked, Modifier.testTag("probe:${video.id}"))
+            }
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (stacked) Text(action.orEmpty(), Modifier.heightIn(min = sourceTextHeight("继续第3集", actionStyle)),
+                        style = actionStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(video.source.name, style = nameStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(detail, if (measured) info.testTag("probeResolution:${video.id}") else info,
+                        style = infoStyle, color = colors.onSurfaceVariant, minLines = if (stacked) 2 else 1,
+                        maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
+                    if (stacked) badge()
                 }
-                Text(video.source.name,style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-                if(searchResults) {
-                    val info = listOfNotNull(qualityText, playbackInfo).joinToString(" · ")
-                    val style = MaterialTheme.typography.labelSmall
-                    val metadata = Modifier.heightIn(min=sourceTextHeight("已看到 01:12", style))
-                    Text(info, style=style, color=MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier=if(resolution!=null) metadata.testTag("probeResolution:${video.id}") else metadata)
-                } else {
-                    if(resolution!=null) Text("实测 · $resolution",style=MaterialTheme.typography.labelSmall,
-                        color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.testTag("probeResolution:${video.id}"))
-                    else if(qualityText!=null) QualityBadge(video.quality,lastPlayback=true)
-                    if(label.isNotEmpty()) Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines=1,overflow=TextOverflow.Ellipsis)
+                if (!stacked) Column(Modifier.widthIn(max = 108.dp), horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(action.orEmpty(), Modifier.heightIn(min = sourceTextHeight("继续第3集", actionStyle)),
+                        style = actionStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    badge()
+                }
+                Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        ready -> PlayDisc(36.dp, Modifier.pressFeedback(interactions), record,
+                            icon = if (record?.watchedToEnd == true) R.drawable.ic_replay else R.drawable.ic_play)
+                        unchecked -> Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                        status == ProbeStatus.CHECKING -> PocketLoading(compact = true)
+                        status == ProbeStatus.FAILED -> Icon(painterResource(R.drawable.ic_alert), null, Modifier.size(19.dp), tint = colors.error)
+                    }
                 }
             }
-            if (searchResults) Column(horizontalAlignment=Alignment.End, modifier=Modifier.widthIn(max=98.dp)) {
-                if (LocalDensity.current.fontScale <= 1.3f && playbackLabel != null) Text(playbackLabel,
-                    style=MaterialTheme.typography.titleSmall, maxLines=2, overflow=TextOverflow.Ellipsis)
-                SearchTrialBadge(status, freshSearchTrial, uncheckedDetails, Modifier.testTag("probe:${video.id}"))
-            }
-            else MediaProbeIndicator(status,textModifier=Modifier.testTag("probe:${video.id}"))
-            if (searchResults && enabled && status == ProbeStatus.READY) PlayDisc(30.dp)
-            else if(enabled) Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
-            else if (searchResults) Spacer(Modifier.size(30.dp))
         }
     }
 }
@@ -153,21 +208,17 @@ private const val SourceCloseMillis = 155
     )
     val label = when {
         uncheckedDetails -> "未试播"
-        status == null || status == ProbeStatus.UNCHECKED -> ""
+        status == null || status == ProbeStatus.UNCHECKED -> "未试播"
         else -> status.label
     }
     val style = MaterialTheme.typography.labelMedium
-    val measurer = rememberTextMeasurer()
-    val textWidth = with(LocalDensity.current) {
-        measurer.measure(ProbeStatus.FAILED.label, style).size.width.toDp()
-    }
     val activeTint = MaterialTheme.colorScheme.tertiary
     Row(Modifier.graphicsLayer { alpha = if (animate) reveal.value else 1f }
-        .padding(vertical=3.dp), verticalAlignment=Alignment.CenterVertically,
+        .heightIn(min=sourceTextHeight("试播中", style)), verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(3.dp)) {
         if (ready) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(12.dp), tint=activeTint)
         else Spacer(Modifier.size(12.dp))
-        Text(label, modifier.widthIn(min=textWidth), style=style,
+        Text(label, modifier, style=style,
             color=if (ready) activeTint else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines=1, overflow=TextOverflow.Ellipsis)
     }

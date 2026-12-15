@@ -695,14 +695,13 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
     val source = playback.video.source
     val quality = playback.episode.quality.takeUnless { it.evidence == QualityEvidence.UNKNOWN }?.label
     val metadata = listOfNotNull(line?.takeUnless { it.isBlank() || it == source.name }, quality).joinToString(" · ")
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainerLow,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .55f))) {
+    Surface(shape = ContentCardShape, color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .6f)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = IconTarget), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
                 if (LocalDensity.current.fontScale <= 1.3f) {
-                    Icon(painterResource(R.drawable.ic_library), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+                    Icon(painterResource(R.drawable.ic_library), null, Modifier.size(24.dp), tint = accentIcon)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(source.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -710,8 +709,7 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (canSwitch) GlassButton(onClick = onSwitch,
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primaryContainer,
-                        contentColor = colors.onPrimaryContainer)) {
+                    colors = sourceButtonColors()) {
                     if (LocalDensity.current.fontScale <= 1.12f) {
                         Icon(painterResource(R.drawable.ic_switch_source), null, Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
