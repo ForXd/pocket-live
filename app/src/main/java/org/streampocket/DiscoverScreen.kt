@@ -179,7 +179,6 @@ import androidx.compose.ui.text.style.LineBreak
     }
     val revealTop={ toolbarScroll.reveal();onTop() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    // Keep the same tab centers when the recommendation tools leave the row on page settle.
     val density = LocalDensity.current
     val inset = if (maxWidth < 360.dp) 12.dp else PageGutter
     val gap = if (maxWidth < 360.dp) 4.dp else ActionGap
@@ -189,8 +188,7 @@ import androidx.compose.ui.text.style.LineBreak
     val minTabs = maxOf(IconTarget, with(density) { tabStyle.fontSize.toDp() * 2 } + 6.dp) * 3
     val available = maxWidth - inset * 2 - IconTarget - gap - if (filterPane) IconTarget + gap else 0.dp
     val inlineTypes = available >= minTabs + typeWidth * 2 + gap
-    val tabsWidth = minOf(available - if (inlineTypes) typeWidth * 2 + gap else 0.dp,
-        if (density.fontScale > 1.3f) 236.dp else 192.dp)
+    val tabsWidth = if (density.fontScale > 1.3f) 236.dp else 192.dp
     val openCharts = { chartDirectoryOpen.value = true }
     val mediaTypes: @Composable () -> Unit = {
         RecommendationTypes(s.recommendType, typeWidth) { model.selectChart(it) }
@@ -209,9 +207,12 @@ import androidx.compose.ui.text.style.LineBreak
                             }
                         }
                     }
-                    if (selectedTab == 0) {
-                        if (inlineTypes) mediaTypes()
-                        if (filterPane) GlassIconButton(onClick = ::refreshRecommendations, accent = true,
+                    // Reserve the same measured width on every page, including at fractional densities.
+                    if (inlineTypes) Box(Modifier.width(typeWidth * 2)) {
+                        if (selectedTab == 0) mediaTypes()
+                    }
+                    if (selectedTab == 0 && filterPane) {
+                        GlassIconButton(onClick = ::refreshRecommendations, accent = true,
                             enabled = !s.recommendLoading, colors = accentButtonColors()) {
                             Icon(painterResource(R.drawable.ic_refresh), "刷新推荐")
                         }

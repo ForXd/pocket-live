@@ -20,7 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
@@ -80,7 +84,6 @@ internal fun AllChartsButton(sort: DiscoverySort, open: () -> Unit) {
 @Composable
 internal fun ChartStrip(type: String, tag: String, directoryOpen: Boolean, modifier: Modifier = Modifier, select: (String) -> Unit) {
     val scroll = rememberScrollState()
-    val colors = MaterialTheme.colorScheme
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var center by remember(type, tag) { mutableFloatStateOf(-1f) }
     val viewport = scroll.viewportSize
@@ -92,15 +95,17 @@ internal fun ChartStrip(type: String, tag: String, directoryOpen: Boolean, modif
         if (android.animation.ValueAnimator.areAnimatorsEnabled()) scroll.animateScrollTo(target, tween(210))
         else scroll.scrollTo(target)
     }
-    Row(modifier.testTag("recommendChartStrip").drawWithCache {
-        val edge = 12.dp.toPx()
-        val clear = colors.background.copy(alpha = 0f)
-        val left = Brush.horizontalGradient(listOf(colors.background, clear), endX = edge)
-        val right = Brush.horizontalGradient(listOf(clear, colors.background), startX = size.width - edge)
+    // Fade only the chips. The artwork tint behind this row varies with the current poster.
+    Row(modifier.testTag("recommendChartStrip").graphicsLayer {
+        compositingStrategy = CompositingStrategy.Offscreen
+    }.drawWithCache {
+        val edge = 8.dp.toPx()
+        val left = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), endX = edge)
+        val right = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - edge)
         onDrawWithContent {
             drawContent()
-            if (scroll.canScrollBackward) drawRect(if (rtl) right else left)
-            if (scroll.canScrollForward) drawRect(if (rtl) left else right)
+            if (scroll.canScrollBackward) drawRect(if (rtl) right else left, blendMode = BlendMode.DstIn)
+            if (scroll.canScrollForward) drawRect(if (rtl) left else right, blendMode = BlendMode.DstIn)
         }
     }.horizontalScroll(scroll).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(ActionGap),
         verticalAlignment = Alignment.CenterVertically) {
@@ -125,7 +130,7 @@ private fun ChartOption(label: String, selected: Boolean, modifier: Modifier, fi
         Box(face.pressFeedback(interactions)
             .background(if (selected) colors.tertiary else colors.surfaceContainerHigh, RoundedCornerShape(12.dp))
             .sizeIn(minWidth = IconTarget, minHeight = if (fillCell) IconFace else 32.dp)
-            .padding(horizontal = if (fillCell) 6.dp else 12.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+            .padding(horizontal = if (fillCell) 6.dp else 10.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
             Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = if (selected) colors.onTertiary else colors.onSurface)
