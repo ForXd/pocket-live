@@ -84,9 +84,11 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
     private val alternativeTrialLane = Mutex()
     private var recommendJob: Job? = null
     private var recommendSuccessAt=0L
+    private val recentCharts = RecentCharts()
+    private val lastChartTags = mutableMapOf<String, String>()
     fun discoveryForeground() {
         val s=state.value
-        if(!s.recommendLoading && (s.recommendations.isEmpty() || s.recommendError!=null || android.os.SystemClock.elapsedRealtime()-recommendSuccessAt>300_000)) recommend()
+        if(!s.recommendLoading && (s.recommendations.isEmpty() || s.recommendError!=null || android.os.SystemClock.elapsedRealtime()-recommendSuccessAt>RecentCharts.FRESH_MS)) recommend()
     }
     private var recommendOwner = 0L
     private var catalogJob: Job? = null
@@ -657,11 +659,6 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
     }
     fun openRecommendation(video:Video) {
         closeRecommendation()
-        // Bangumi includes the synopsis in the list. Its IDs are unrelated to Douban's.
-        if (video.source == Bangumi.source) {
-            _state.update { it.copy(recommendPreview = video, recommendSynopsis = video.synopsis) }
-            return
-        }
         val owner=synopsisOwner
         _state.update { it.copy(recommendPreview=video,recommendPreviewLoading=true) }
         synopsisJob=viewModelScope.launch {
@@ -688,6 +685,11 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
             }
         }
     }
+    fun selectChart(type: String, tag: String = lastChartTags[type] ?: "热门") {
+        val current = state.value
+        if (current.recommendType != type || current.recommendTag != tag) recommend(type, tag)
+    }
+
     fun recommend(type: String = state.value.recommendType, tag: String = if(type == state.value.recommendType) state.value.recommendTag else "热门", more: Boolean = false) {
         val before = state.value
         if(type !in listOf("tv", "movie") || tag !in Recommendations.tags(type)) return
@@ -696,10 +698,21 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
         if(page > Recommendations.MAX_PAGES) return
         recommendJob?.cancel(); val owner = ++recommendOwner
         val sameFeed = type == before.recommendType && tag == before.recommendTag
+        lastChartTags[type] = tag
+        if (!sameFeed) {
+            recentCharts.get(type, tag, android.os.SystemClock.elapsedRealtime())?.let { cached ->
+                recommendSuccessAt = cached.fetchedAt
+                _state.update { it.copy(recommendType = type, recommendTag = tag, recommendations = cached.page.videos,
+                    recommendLoading = false, recommendAppending = false, recommendError = null,
+                    recommendPage = cached.page.page, recommendMore = cached.page.more) }
+                return
+            }
+        } else if (!more) recentCharts.invalidate(type, tag)
         _state.update { it.copy(recommendType=type, recommendTag=tag, recommendLoading=true, recommendAppending=more,recommendError=null,
             recommendations=if(sameFeed) it.recommendations else emptyList(),
             recommendPage=if(sameFeed) it.recommendPage else 0, recommendMore=sameFeed && it.recommendMore,
             posterRefresh=it.posterRefresh+if(more) 0 else 1) }
+        val previous = if (more) before.recommendations else emptyList()
         recommendJob = viewModelScope.launch {
             try {
                 val result = withTimeout(22_000) { withContext(Dispatchers.Default) {
@@ -708,12 +721,11 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
                 ensureActive()
                 if(owner != recommendOwner) return@launch
                 recommendSuccessAt=android.os.SystemClock.elapsedRealtime()
-                _state.update {
-                    val previous = if (more) it.recommendations else emptyList()
-                    val videos = (previous + result.videos).distinctBy { video -> video.id }
-                    it.copy(recommendations=videos, recommendLoading=false, recommendPage=result.page,
-                        recommendMore=result.more && videos.size > previous.size)
-                }
+                val videos = (previous + result.videos).distinctBy { video -> video.id }
+                val hasMore = result.more && videos.size > previous.size
+                recentCharts.put(type, tag, RecommendationPage(videos, hasMore, result.page), recommendSuccessAt)
+                _state.update { it.copy(recommendations=videos, recommendLoading=false, recommendPage=result.page,
+                    recommendMore=hasMore, recommendAppending=false) }
             } catch(e: TimeoutCancellationException) { if(owner==recommendOwner) _state.update { it.copy(recommendLoading=false,recommendError="请求超时，请重试") } }
             catch(e: CancellationException) { throw e }
             catch(e: Exception) { if(owner == recommendOwner) _state.update { it.copy(recommendLoading=false, recommendError=safeError(e)) } }
@@ -1066,6 +1078,7 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
         }
     }
     fun clearCache(silent: Boolean = false) {
+        recentCharts.clear()
         decoderPreferences.clear()
         responseCache.invalidate(); posters.invalidate()
         if(cacheClearJob?.isActive == true) return
@@ -1078,6 +1091,7 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
         }
     }
     fun trimMemory() {
+        recentCharts.clear()
         decoderPreferences.clear()
         probeCache.clear()
         if(memoryTrimJob?.isActive != true) memoryTrimJob=viewModelScope.launch(Dispatchers.IO) { responseCache.trimMemory();posters.trimMemory() }

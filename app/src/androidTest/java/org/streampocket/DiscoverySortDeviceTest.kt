@@ -28,8 +28,8 @@ class DiscoverySortDeviceTest {
         }
         fun choose(label:String,grid:Boolean) {
             ui.onNodeWithTag(if(grid) "recommendCategoryPicker" else "discoverySort").performClick()
+            if (grid) ui.onNodeWithTag("recommendCategorySheet").performScrollToNode(hasText(label))
             ui.onNodeWithText(label).performScrollTo().performClick()
-            if(grid) ui.onNodeWithTag("applyRecommendCategory").performClick()
         }
         try {
             choose("评分最高",true)
@@ -51,7 +51,8 @@ class DiscoverySortDeviceTest {
             captureUi(ui,"discovery-sort-updated")
             ui.onNodeWithText("推荐").performClick()
             ui.onNodeWithTag("recommendCategoryPicker").performClick()
-            ui.onNodeWithText("评分最高").assertIsSelected()
+            ui.onNodeWithTag("recommendCategorySheet").performScrollToNode(hasText("评分最高"))
+            ui.onNodeWithText("评分最高").performScrollTo().assertIsSelected()
             captureUi(ui,"discovery-sort-rating")
         } finally { ui.runOnUiThread { ui.activity.viewModelStore.clear() } }
     }

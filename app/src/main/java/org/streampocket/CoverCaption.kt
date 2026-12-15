@@ -58,7 +58,7 @@ internal fun CoverCaption(video: Video, modifier: Modifier, featured: Boolean = 
             Column(Modifier.weight(1f).then(captionModifier), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (showFacts) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RecommendationRating(video, prefix = if (Recommendations.isSource(video.source)) "recommend" else "catalog")
+                        RecommendationRating(video, prefix = if (video.source == Recommendations.source) "recommend" else "catalog")
                         if (video.subtitle.isNotBlank()) {
                             val caption = if (compact && video.rating != null && featured)
                                 video.subtitle.substringBefore(" · ") else video.subtitle

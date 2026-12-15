@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package org.streampocket
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+
+@Composable
+internal fun RecommendationTypes(type: String, cell: Dp, onChange: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val style = MaterialTheme.typography.labelLarge
+    val face = maxOf(34.dp, with(LocalDensity.current) { style.lineHeight.toDp() } + 10.dp)
+    val thumb by animateDpAsState(if (type == "tv") 0.dp else cell, tween(180), label = "mediaType")
+    Box(Modifier.width(cell * 2).heightIn(min = IconTarget).testTag("recommendTypes"),
+        contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().height(face).background(colors.surfaceContainerHigh, CircleShape)) {
+            Box(Modifier.offset { IntOffset(thumb.roundToPx(), 0) }
+                .width(cell).fillMaxHeight().padding(3.dp).background(colors.surfaceContainerLowest, CircleShape))
+        }
+        Row(Modifier.selectableGroup()) {
+            for ((id, name) in listOf("tv" to "剧集", "movie" to "电影")) {
+                val selected = type == id
+                Box(Modifier.width(cell).height(maxOf(face, IconTarget)).clip(CircleShape)
+                    .testTag("recommendType:$id")
+                    .selectable(selected, role = Role.Tab, onClick = { if (!selected) onChange(id) }),
+                    contentAlignment = Alignment.Center) {
+                    Text(name, style = style, maxLines = 1, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) colors.onSurface else colors.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AllChartsButton(sort: DiscoverySort, open: () -> Unit) {
+    GlassTextButton(onClick = open, contentPadding = PaddingValues(0.dp),
+        modifier = Modifier.testTag("recommendCategoryPicker").semantics { stateDescription = sort.label }) {
+        Text("全部榜单", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Spacer(Modifier.width(2.dp))
+        Icon(painterResource(if (sort == DiscoverySort.DEFAULT) R.drawable.ic_chevron_down else R.drawable.ic_sort),
+            null, Modifier.size(18.dp), tint = accentIcon)
+    }
+}
+
+/** This row is a sibling of the pager, so even dragging past its ends cannot change channels. */
+@Composable
+internal fun ChartStrip(type: String, tag: String, directoryOpen: Boolean, modifier: Modifier = Modifier, select: (String) -> Unit) {
+    val scroll = rememberScrollState()
+    val colors = MaterialTheme.colorScheme
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    var center by remember(type, tag) { mutableFloatStateOf(-1f) }
+    val viewport = scroll.viewportSize
+    LaunchedEffect(type, tag, center, viewport, directoryOpen) {
+        if (directoryOpen || center < 0f || viewport == 0) return@LaunchedEffect
+        val fromStart = if (rtl) viewport + scroll.maxValue - center else center
+        val target = (fromStart - viewport / 2f).roundToInt().coerceIn(0, scroll.maxValue)
+        if (target == scroll.value) return@LaunchedEffect
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) scroll.animateScrollTo(target, tween(210))
+        else scroll.scrollTo(target)
+    }
+    Row(modifier.testTag("recommendChartStrip").drawWithCache {
+        val edge = 12.dp.toPx()
+        val clear = colors.background.copy(alpha = 0f)
+        val left = Brush.horizontalGradient(listOf(colors.background, clear), endX = edge)
+        val right = Brush.horizontalGradient(listOf(clear, colors.background), startX = size.width - edge)
+        onDrawWithContent {
+            drawContent()
+            if (scroll.canScrollBackward) drawRect(if (rtl) right else left)
+            if (scroll.canScrollForward) drawRect(if (rtl) left else right)
+        }
+    }.horizontalScroll(scroll).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(ActionGap),
+        verticalAlignment = Alignment.CenterVertically) {
+        for (label in Recommendations.tags(type)) {
+            val selected = tag == label
+            val measure = if (selected) Modifier.onPlaced {
+                center = it.positionInParent().x + it.size.width / 2f
+            } else Modifier
+            ChartOption(label, selected, measure.testTag("quickChart:$label")) { if (!selected) select(label) }
+        }
+    }
+}
+
+@Composable
+private fun ChartOption(label: String, selected: Boolean, modifier: Modifier, fillCell: Boolean = false, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val interactions = remember { MutableInteractionSource() }
+    Box(modifier.heightIn(min = IconTarget)
+        .selectable(selected, interactions, indication = null, role = Role.RadioButton, onClick = onClick),
+        contentAlignment = Alignment.Center) {
+        val face = if (fillCell) Modifier.fillMaxWidth() else Modifier
+        Box(face.pressFeedback(interactions)
+            .background(if (selected) colors.tertiary else colors.surfaceContainerHigh, RoundedCornerShape(12.dp))
+            .sizeIn(minWidth = IconTarget, minHeight = if (fillCell) IconFace else 32.dp)
+            .padding(horizontal = if (fillCell) 6.dp else 12.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+            Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) colors.onTertiary else colors.onSurface)
+        }
+    }
+}
+
+private data class ChartSection(val title: String, val type: String, val tags: List<String>, val hint: String? = null)
+private val chartSections = listOf(
+    ChartSection("高分剧集", "tv", SeriesChart.tags, "8 分起 · 至少 ${SeriesChart.MIN_VOTES} 人评分"),
+    ChartSection("剧集分类", "tv", Recommendations.tvCategories),
+    ChartSection("电影分类", "movie", Recommendations.tags("movie"))
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ChartDirectory(
+    state: UiState, sort: DiscoverySort, changeSort: (DiscoverySort) -> Unit,
+    choose: (String, String) -> Unit, refresh: () -> Unit, close: (() -> Unit)?
+) {
+    val inset = if (windowSizeDp().width < 376.dp) 16.dp else PageGutter
+    val scroll = rememberLazyListState()
+    // Put the current type first on opening the sheet. Keep targets stationary in the permanent pane.
+    val sections = remember(close == null, state.recommendType) {
+        if (close == null) chartSections else chartSections.sortedByDescending { it.type == state.recommendType }
+    }
+    if (close == null) LaunchedEffect(state.recommendType, state.recommendTag) {
+        val index = sections.indexOfFirst { it.type == state.recommendType && state.recommendTag in it.tags }
+        val layout = scroll.layoutInfo
+        val section = layout.visibleItemsInfo.find { it.index == index }
+        if (index >= 0 && (section == null || section.offset < 0 || section.offset + section.size > layout.viewportEndOffset)) {
+            scroll.scrollToItem(index)
+        }
+    }
+    fun select(type: String, tag: String) {
+        close?.invoke()
+        choose(type, tag)
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = inset)) {
+        Row(Modifier.fillMaxWidth().padding(top = if (close == null) 8.dp else 0.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("全部榜单", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            if (close != null) {
+                GlassIconButton(onClick = { close(); refresh() }, enabled = !state.recommendLoading,
+                    colors = accentButtonColors()) {
+                    Icon(painterResource(R.drawable.ic_refresh), "刷新推荐")
+                }
+                PocketClose(close)
+            }
+        }
+        LazyColumn(Modifier.fillMaxWidth().testTag("recommendCategorySheet"), state = scroll,
+            contentPadding = PaddingValues(bottom = 12.dp)) {
+            for (section in sections) item(key = section.title) {
+                val active = state.recommendTag.takeIf { section.type == state.recommendType }
+                ChartGroup(section, active) { tag -> select(section.type, tag) }
+            }
+            item {
+                ContentDivider(Modifier.padding(top = 12.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("排序", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+                    GlassTextButton(onClick = {
+                        changeSort(DiscoverySort.DEFAULT)
+                        select(state.recommendType, "热门")
+                    }) { Text("重置") }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
+                    for (option in DiscoverySort.entries.filter { it != DiscoverySort.UPDATED }) {
+                        ContentFilterChip(selected = sort == option, onClick = {
+                            close?.invoke()
+                            changeSort(option)
+                        }, label = { Text(option.label) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChartGroup(section: ChartSection, active: String?, select: (String) -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(section.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+        section.hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+        val longest = section.tags.maxOf { it.length }
+        val minWidth = with(LocalDensity.current) { MaterialTheme.typography.labelLarge.fontSize.toDp() * longest } + 18.dp
+        val capacity = ((maxWidth + ActionGap) / (minWidth + ActionGap)).toInt().coerceAtLeast(1)
+        // Keep groups of six and ten balanced when three or five columns fit.
+        val count = section.tags.size
+        val columns = if (capacity >= count) count else minOf(capacity, (count + 1) / 2)
+        Column {
+            for (row in section.tags.chunked(columns)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
+                    for (label in row) {
+                        ChartOption(label, label == active, Modifier.weight(1f)
+                            .testTag("recommendCategory:${section.type}:$label"), fillCell = true) { select(label) }
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}

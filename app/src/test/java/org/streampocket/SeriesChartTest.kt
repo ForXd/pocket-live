@@ -12,54 +12,52 @@ class SeriesChartTest {
         """{"id":"$id","title":"$name","type":"$type","card_subtitle":"2023 / 中国大陆 / $genres / 导演",
         "rating":{"value":$score,"count":$votes}}"""
 
-    private fun bangumi(id: Int, score: String = "8.5", votes: Int = 100, title: String = "中文名$id",
-        platform: String = "华语剧", type: Int = 6, eps: Int = 12, nsfw: Boolean = false) =
-        """{"id":$id,"type":$type,"name_cn":"$title","name":"原名$id","platform":"$platform","date":"2022-03-01",
-        "nsfw":$nsfw,"eps":$eps,"summary":" 剧情简介$id ","rating":{"score":$score,"total":$votes},
-        "images":{"common":"https://lain.bgm.tv/r/400/$id.jpg","large":"https://lain.bgm.tv/$id.jpg"}}"""
+    private fun page(tag: String, vararg rows: String, number: Int = 1) =
+        Recommendations.parse("""{"items":[${rows.joinToString(",")}]}""", number, "tv", tag)
 
-    private fun page(tag: String, vararg rows: String, number: Int = 1): RecommendationPage {
-        val key = if (tag in SeriesChart.bangumiTags) "data" else "items"
-        return Recommendations.parse("""{"$key":[${rows.joinToString(",")}]}""", number, "tv", tag)
+    @Test fun allHomeChartsUseDoubanAndStartWithTheProminentChoices() {
+        val series = Recommendations.tags("tv")
+        assertEquals(listOf("热门", "豆瓣高分", "9分佳作"), series.take(3))
+        assertEquals(16, series.size)
+        assertEquals((Recommendations.tvCategories + SeriesChart.tags).toSet(), series.toSet())
+        assertEquals(listOf("热门", "最新", "豆瓣高分"), Recommendations.tags("movie").take(3))
+        assertEquals(10, Recommendations.tags("movie").size)
+        for (type in listOf("tv", "movie")) {
+            val tags = Recommendations.tags(type)
+            assertEquals(tags.distinct(), tags)
+            for (tag in tags) {
+                val url = Recommendations.url(type, tag, 1).toHttpUrl()
+                assertTrue(url.isHttps)
+                assertEquals("m.douban.com", url.host)
+            }
+        }
     }
 
-    @Test fun eachTagRoutesToItsOwnProviderWithTheUnfilteredOffset() {
-        assertEquals(Recommendations.tags("tv").size, Recommendations.tags("tv").distinct().size)
+    @Test fun highRatedSeriesUseScoreFiltersAndTheUnfilteredOffset() {
         for (chart in SeriesChart.entries) {
             val url = Recommendations.url("tv", chart.tag, 3).toHttpUrl()
             assertTrue(url.isHttps)
-            if (chart.fromBangumi) {
-                assertEquals("api.bgm.tv", url.host)
-                assertEquals("/v0/subjects", url.encodedPath)
-                assertEquals("40", url.queryParameter("offset"))
-                assertEquals("20", url.queryParameter("limit"))
-                assertEquals("rank", url.queryParameter("sort"))
-                assertEquals(if (chart == SeriesChart.ANIME) "2" else "6", url.queryParameter("type"))
-                assertEquals(if (chart == SeriesChart.ANIME) "1" else null, url.queryParameter("cat"))
-            } else {
-                assertEquals("m.douban.com", url.host)
-                assertEquals("/rexxar/api/v2/tv/recommend", url.encodedPath)
-                assertEquals("40", url.queryParameter("start"))
-                assertEquals("20", url.queryParameter("count"))
-                assertEquals(if (chart == SeriesChart.NINE) "9,10" else "8,10", url.queryParameter("score_range"))
-                assertEquals(if (chart == SeriesChart.TRENDING) "U" else "T", url.queryParameter("sort"))
-                val filter = JsonData.parse(url.queryParameter("selected_categories")!!).asJsonObject
-                val expected = when (chart) {
-                    SeriesChart.DOMESTIC -> "地区" to "中国大陆"
-                    SeriesChart.MYSTERY -> "类型" to "悬疑"
-                    SeriesChart.COMEDY -> "类型" to "喜剧"
-                    else -> null
-                }
-                assertEquals("电视剧", filter.scalar("形式"))
-                if (expected != null) assertEquals(expected.second, filter.scalar(expected.first))
-                assertEquals(listOfNotNull("电视剧", expected?.second).joinToString(","), url.queryParameter("tags"))
+            assertEquals("/rexxar/api/v2/tv/recommend", url.encodedPath)
+            assertEquals("40", url.queryParameter("start"))
+            assertEquals("20", url.queryParameter("count"))
+            assertEquals(if (chart == SeriesChart.NINE) "9,10" else "8,10", url.queryParameter("score_range"))
+            assertEquals(if (chart == SeriesChart.TRENDING) "U" else "T", url.queryParameter("sort"))
+            val filter = JsonData.parse(url.queryParameter("selected_categories")!!).asJsonObject
+            val expected = when (chart) {
+                SeriesChart.DOMESTIC -> "地区" to "中国大陆"
+                SeriesChart.MYSTERY -> "类型" to "悬疑"
+                SeriesChart.COMEDY -> "类型" to "喜剧"
+                else -> null
             }
+            assertEquals("电视剧", filter.scalar("形式"))
+            if (expected != null) assertEquals(expected.second, filter.scalar(expected.first))
+            assertEquals(listOfNotNull("电视剧", expected?.second).joinToString(","), url.queryParameter("tags"))
         }
         val movie = Recommendations.url("movie", "豆瓣高分", 1).toHttpUrl()
         assertEquals("/rexxar/api/v2/subject/recent_hot/movie", movie.encodedPath)
         assertNull(movie.queryParameter("score_range"))
-        assertFalse("剧集榜" in Recommendations.tags("movie"))
-        assertThrows(IllegalArgumentException::class.java) { Recommendations.url("tv", "剧集榜", 11) }
+        assertFalse("9分佳作" in Recommendations.tags("movie"))
+        assertThrows(IllegalArgumentException::class.java) { Recommendations.url("tv", "豆瓣高分", 11) }
     }
 
     @Test fun popularPromotesThreeWellRatedSeriesWithoutLosingOtherSeasonsOrUnratedShows() {
@@ -91,51 +89,55 @@ class SeriesChartTest {
         assertEquals((1..8).map { it.toString() }, page("9分佳作", *rows, number = 2).videos.map { it.id })
     }
 
-    @Test fun bangumiKeepsOnlyRatedMultiEpisodeSeriesAndSuppliesItsOwnSynopsis() {
-        val result = page("剧集榜", bangumi(1), bangumi(1), bangumi(2, title = "", platform = "日剧"),
-            bangumi(3, platform = "电影"), bangumi(4, platform = "演出"), bangumi(5, type = 2, platform = "TV"),
-            bangumi(6, eps = 1), bangumi(7, nsfw = true), bangumi(8, score = "7.9"), bangumi(9, votes = 99),
-            bangumi(-1), bangumi(10, platform = "电视剧", eps = 0).replace("\"eps\":0","\"total_episodes\":3"),
-            bangumi(11, platform = "欧美剧").replace("lain.bgm.tv", "lain.bgm.tv.example"),
-            bangumi(12).replace("\"nsfw\":false", "\"locked\":true,\"nsfw\":false"))
-        assertEquals(listOf("中文名1","原名2","中文名10","中文名11"), result.videos.map { it.title })
-        val first = result.videos.first()
-        assertEquals(Bangumi.source, first.source)
-        assertEquals("2022 · 华语剧 · 12集", first.subtitle)
-        assertEquals("剧情简介1", first.synopsis)
-        assertEquals(100, first.ratingCount)
-        assertEquals("https://lain.bgm.tv/r/400/1.jpg", first.poster)
-        assertNull(result.videos.last().poster)
-        assertFalse(result.more)
+    @Test fun recentChartsKeepDistinctMediaAndPaginationAndExpireWithoutExtendingOnRead() {
+        val recent = RecentCharts()
+        val first = page("热门", douban(1, "9.1")).copy(more = true, page = 3)
+        val other = page("热门", douban(2, "8.2"))
+        recent.put("tv", "热门", first, 7)
+        recent.put("movie", "热门", other, 10)
+        assertEquals(first, recent.get("tv", "热门", 50)?.page)
+        assertEquals(other, recent.get("movie", "热门", 50)?.page)
+        assertNull(recent.get("tv", "热门", 6))
+        assertEquals(first, recent.get("tv", "热门", 300_007)?.page)
+        assertNull(recent.get("tv", "热门", 300_008))
+        recent.invalidate("movie", "热门")
+        assertNull(recent.get("movie", "热门", 55))
     }
 
-    @Test fun animationChartRejectsFilmsAndDoesNotConfuseTheSubjectTypes() {
-        val result = page("动画榜", bangumi(1, type=2, platform="TV"), bangumi(2, type=2, platform="剧场版"),
-            bangumi(3, type=6, platform="TV"), bangumi(4, type=2, platform="TV", eps=1))
-        assertEquals("1", result.videos.single().id)
-        assertThrows(UserError::class.java) { Recommendations.parse("""{"items":[]}""",1,"tv","动画榜") }
-        assertThrows(UserError::class.java) { Recommendations.parse("""{"data":[]}""",1,"tv","豆瓣高分") }
+    @Test fun recentChartsEvictTheLeastRecentlyUsedFeedAndSkipEmptyResults() {
+        val recent = RecentCharts()
+        val result = page("热门", douban(1, "9.1"))
+        val tags = Recommendations.tags("tv")
+        for (tag in tags.take(4)) recent.put("tv", tag, result, 1)
+        assertNotNull(recent.get("tv", tags.first(), 2))
+        recent.put("tv", tags[4], result, 3)
+        recent.put("tv", tags[5], page("热门"), 4)
+        assertNull(recent.get("tv", tags[1], 5))
+        assertNull(recent.get("tv", tags[5], 5))
+        assertEquals(4, tags.count { recent.get("tv", it, 5) != null })
+        recent.clear()
+        assertTrue(tags.none { recent.get("tv", it, 6) != null })
     }
 
     @Test fun filteredPagingUsesRawRowsAndSkipsOneEmptyPageWithinTheExistingLimit() = runBlocking {
-        val low = List(20) { bangumi(it + 1, score = "7.7") }
-        val first = page("剧集榜", *(low.drop(1) + bangumi(30)).toTypedArray())
+        val low = List(20) { douban(it + 1, "7.7") }
+        val first = page("豆瓣高分", *(low.drop(1) + douban(30, "8.9")).toTypedArray())
         assertTrue(first.more)
         assertEquals("30", first.videos.single().id)
         val calls = mutableListOf<Int>()
-        val next = Recommendations.load("tv", "剧集榜", 2) { n ->
+        val next = Recommendations.load("tv", "豆瓣高分", 2) { n ->
             calls += n
-            val rows = if (n == 2) low.joinToString(",") else bangumi(44)
-            """{"data":[$rows],"total":41}"""
+            val rows = if (n == 2) low.joinToString(",") else douban(44, "8.5")
+            """{"items":[$rows],"total":41}"""
         }
         assertEquals(listOf(2,3), calls)
         assertEquals(3, next.page)
         assertFalse(next.more)
         assertEquals("44", next.videos.single().id)
         calls.clear()
-        val last = Recommendations.load("tv", "剧集榜", 10) { n ->
+        val last = Recommendations.load("tv", "豆瓣高分", 10) { n ->
             calls += n
-            """{"data":[${low.joinToString(",")}]}"""
+            """{"items":[${low.joinToString(",")}]}"""
         }
         assertEquals(listOf(10), calls)
         assertFalse(last.more)

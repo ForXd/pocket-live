@@ -254,7 +254,7 @@ internal data class PosterArtwork(val bitmap: Bitmap?, val thumbnail: Bitmap?, v
     shape: androidx.compose.ui.graphics.Shape, containerColor: androidx.compose.ui.graphics.Color,
     contentScale: ContentScale, frosted: Boolean = false) {
     val launchPosters = LocalFirstViewportPosters.current
-    if (launchPosters != null && Recommendations.isSource(video.source) && (artwork.bitmap != null || artwork.finished || video.poster.isNullOrBlank())) {
+    if (launchPosters != null && video.source == Recommendations.source && (artwork.bitmap != null || artwork.finished || video.poster.isNullOrBlank())) {
         SideEffect { launchPosters.settled(video.id) }
     }
     key(video.poster, frosted) {

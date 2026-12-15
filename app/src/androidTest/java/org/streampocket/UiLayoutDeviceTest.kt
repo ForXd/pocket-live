@@ -266,17 +266,18 @@ class UiLayoutDeviceTest {
                     assertEquals(hero.left.value,firstPoster.left.value,1f)
                     assertEquals(hero.right.value,ui.onNodeWithTag("recommendation:3").getUnclippedBoundsInRoot().right.value,1f)
                     ui.onNodeWithTag("recommendType:movie").performClick()
-                    ui.onNodeWithTag("recommendCategorySheet").performScrollToNode(hasTestTag("recommendCategory:经典"))
-                    ui.onNodeWithTag("recommendCategory:经典").performClick()
-                    assertEquals("tv",model.state.value.recommendType)
-                    ui.onNodeWithTag("applyRecommendCategory").performClick()
+                    ui.onNodeWithTag("recommendCategorySheet").performScrollToNode(hasTestTag("recommendCategory:movie:经典"))
+                    ui.onNodeWithTag("recommendCategory:movie:经典").performClick()
+                    assertEquals("movie",model.state.value.recommendType)
                     ui.waitUntil(10000) { !model.state.value.recommendLoading && model.state.value.recommendTag=="经典" }
-                    ui.onNodeWithTag("recommendCategory:经典").assertIsSelected()
+                    ui.onNodeWithTag("recommendCategory:movie:经典").assertIsSelected()
                     if(InstrumentationRegistry.getArguments().getString("homeOnly")=="true") return
                 } else {
                     val filterTarget=ui.onNodeWithTag("recommendCategoryPicker").assertWidthIsAtLeast(48.dp).getUnclippedBoundsInRoot()
-                    assertTrue("Home actions have separate hit areas",filterTarget.right<=searchTarget.left)
-                    assertEquals("Home actions share a row",filterTarget.top.value,searchTarget.top.value,1f)
+                    assertTrue("Chart directory is below search", filterTarget.top >= searchTarget.bottom)
+                    val strip = ui.onNodeWithTag("recommendChartStrip").getUnclippedBoundsInRoot()
+                    assertTrue("Charts have a separate hit area", strip.right <= filterTarget.left || strip.top >= filterTarget.bottom)
+                    ui.onNodeWithTag("quickChart:热门").assertIsDisplayed().assertIsSelected()
                     ui.onNodeWithText("口袋片源").assertDoesNotExist()
                     noHomeBack()
                     if(InstrumentationRegistry.getArguments().getString("homeOnly")=="true") return

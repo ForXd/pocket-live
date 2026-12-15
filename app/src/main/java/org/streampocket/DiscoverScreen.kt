@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.*
@@ -52,7 +51,7 @@ import androidx.compose.ui.text.style.LineBreak
     recommendations:MutableState<Boolean> = rememberSaveable { mutableStateOf(true) },catalogQuery:String=s.catalogQuery,liveTab:MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },liveQuery:String="",onTop:()->Unit={},
     manageSources:()->Unit=addSource,clearLiveSearch:()->Unit={},onOpenSearch:()->Unit={},showHeader:Boolean=true,trialVisible:Boolean=true) {
     val sources = remember(s.saved.subscriptions, s.saved.disabled) { s.saved.enabledSources(SourceKind.VOD) }
-    val recommendationFilters=rememberSaveable { mutableStateOf(false) }
+    val chartDirectoryOpen=rememberSaveable { mutableStateOf(false) }
     val recommendationDemand = remember(s.recommendType,s.recommendTag) { mutableIntStateOf(-1) }
     fun refreshRecommendations() {
         if (!s.recommendLoading) {
@@ -181,23 +180,26 @@ import androidx.compose.ui.text.style.LineBreak
     val revealTop={ toolbarScroll.reveal();onTop() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
     // Keep the same tab centers when the recommendation tools leave the row on page settle.
-    val toolGap=4.dp
-    val toolbarSpace=maxWidth-PageGutter*2-(IconTarget+toolGap)*2
-    // Allow for four full-width glyphs and the dropdown arrow even with larger system text.
-    val styles = MaterialTheme.typography
     val density = LocalDensity.current
-    val normalTag = with(density) { styles.labelLarge.fontSize.toDp() * 4 } + 18.dp
-    val smallTag = with(density) { styles.labelMedium.fontSize.toDp() * 4 } + 18.dp
-    val tagWidth=(toolbarSpace-IconTarget*3-toolGap).coerceIn(IconTarget,normalTag+10.dp)
-    val compactTools=maxWidth < 360.dp || density.fontScale>1.3f || tagWidth < smallTag
-    val filterPane = !compactTools && maxWidth >= 960.dp && maxHeight >= 500.dp
-    val tabsWidth=(toolbarSpace - if(compactTools || filterPane) 0.dp else tagWidth+toolGap)
-        .coerceIn(IconTarget*3,if(LocalDensity.current.fontScale>1.3f) 236.dp else 198.dp)
+    val inset = if (maxWidth < 360.dp) 12.dp else PageGutter
+    val gap = if (maxWidth < 360.dp) 4.dp else ActionGap
+    val filterPane = maxWidth >= 960.dp && maxHeight >= 500.dp && density.fontScale <= 1.3f
+    val typeWidth = maxOf(IconTarget, with(density) { MaterialTheme.typography.labelLarge.fontSize.toDp() * 2 } + 20.dp)
+    val tabStyle = if (density.fontScale > 1.3f) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium
+    val minTabs = maxOf(IconTarget, with(density) { tabStyle.fontSize.toDp() * 2 } + 6.dp) * 3
+    val available = maxWidth - inset * 2 - IconTarget - gap - if (filterPane) IconTarget + gap else 0.dp
+    val inlineTypes = available >= minTabs + typeWidth * 2 + gap
+    val tabsWidth = minOf(available - if (inlineTypes) typeWidth * 2 + gap else 0.dp,
+        if (density.fontScale > 1.3f) 236.dp else 192.dp)
+    val openCharts = { chartDirectoryOpen.value = true }
+    val mediaTypes: @Composable () -> Unit = {
+        RecommendationTypes(s.recommendType, typeWidth) { model.selectChart(it) }
+    }
     Column(Modifier.fillMaxSize().nestedScroll(connection)) {
         val header:@Composable ()->Unit = {
             Column(Modifier.fillMaxWidth()) {
-                if(showHeader) Row(Modifier.fillMaxWidth().padding(horizontal=PageGutter).testTag("recommendToolbar"),
-                    horizontalArrangement=Arrangement.spacedBy(toolGap),verticalAlignment=Alignment.CenterVertically) {
+                if(showHeader) Row(Modifier.fillMaxWidth().padding(horizontal=inset).testTag("recommendToolbar"),
+                    horizontalArrangement=Arrangement.spacedBy(gap),verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
                         SlidingTabs({ pager.currentPage + pager.currentPageOffsetFraction },3,Modifier.width(tabsWidth)) {
                             listOf("推荐","分类","直播").forEachIndexed { index,label ->
@@ -207,32 +209,33 @@ import androidx.compose.ui.text.style.LineBreak
                             }
                         }
                     }
-                    if(selectedTab==0) {
-                        val picker=Modifier.testTag("recommendCategoryPicker").semantics {
-                            contentDescription="筛选推荐"
-                            stateDescription=s.recommendTag
-                        }
-                        if (compactTools) {
-                            GlassIconButton(onClick={recommendationFilters.value=true},modifier=picker) {
-                                Icon(painterResource(R.drawable.ic_sort),null,tint=accentIcon)
-                            }
-                        } else {
-                            if (!filterPane) GlassTextButton(onClick={recommendationFilters.value=true},modifier=picker.widthIn(max=tagWidth),
-                                contentPadding=PaddingValues(horizontal=if(tagWidth >= normalTag+8.dp) 4.dp else 0.dp)) {
-                                val tight = s.recommendTag.length >= 4 && tagWidth < normalTag
-                                Text(s.recommendTag,Modifier.weight(1f,fill=false),style=if(tight) styles.labelMedium else styles.labelLarge,
-                                    maxLines=1,overflow=TextOverflow.Ellipsis)
-                                Icon(painterResource(R.drawable.ic_chevron_down),null,Modifier.size(16.dp))
-                            }
-                            GlassIconButton(onClick=::refreshRecommendations,accent=true,enabled=!s.recommendLoading,
-                                colors=accentButtonColors()) {
-                                Icon(painterResource(R.drawable.ic_refresh),"刷新推荐")
-                            }
+                    if (selectedTab == 0) {
+                        if (inlineTypes) mediaTypes()
+                        if (filterPane) GlassIconButton(onClick = ::refreshRecommendations, accent = true,
+                            enabled = !s.recommendLoading, colors = accentButtonColors()) {
+                            Icon(painterResource(R.drawable.ic_refresh), "刷新推荐")
                         }
                     }
                     GlassIconButton(onClick=onOpenSearch,accent=true,modifier=Modifier.testTag("openSearch"),
                         colors=accentButtonColors()) {
                         Icon(painterResource(R.drawable.ic_search),"搜索")
+                    }
+                }
+                if (showHeader && selectedTab == 0 && !filterPane) {
+                    if (!inlineTypes) Row(Modifier.fillMaxWidth().padding(horizontal = inset),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        mediaTypes()
+                        AllChartsButton(recommendationSort, openCharts)
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = inset),
+                        horizontalArrangement = Arrangement.spacedBy(ActionGap), verticalAlignment = Alignment.CenterVertically) {
+                        ChartStrip(s.recommendType, s.recommendTag, chartDirectoryOpen.value, Modifier.weight(1f)) { tag ->
+                            model.selectChart(s.recommendType, tag)
+                        }
+                        if (inlineTypes) {
+                            VerticalDivider(Modifier.height(18.dp))
+                            AllChartsButton(recommendationSort, openCharts)
+                        }
                     }
                 }
                 if(selectedTab==2) LiveFilters(s,model,liveGroup,recent) { liveGroup=it }
@@ -244,7 +247,7 @@ import androidx.compose.ui.text.style.LineBreak
         if(showHeader) CollapsingHomeSearch(toolbarScroll,statusBars=false,content=header) else header()
         val pageContent:@Composable (Int)->Unit = { page ->
             when(page) {
-                0 -> RecommendationList(s,model,recommendationSort,{recommendationSort=it},revealTop,recommendationFilters,compactTools,filterPane,recommendationDemand,::refreshRecommendations)
+                0 -> RecommendationList(s,model,recommendationSort,{recommendationSort=it},revealTop,chartDirectoryOpen,filterPane,recommendationDemand,::refreshRecommendations)
                 2 -> LiveScreen(s,model,liveQuery,liveGroup,recent,manageSources,addSource,{liveGroup="";clearLiveSearch()},searchTitle,revealTop)
                 else -> CatalogList(s,model,sources,catalogVideos,catalogState,addSource,manageSources,searchTitle,::openPicker,{catalogSort=DiscoverySort.DEFAULT},revealTop)
             }
@@ -364,7 +367,7 @@ import androidx.compose.ui.text.style.LineBreak
 }
 
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
-@Composable private fun RecommendationList(s:UiState,model:AppModel,sort:DiscoverySort,onSort:(DiscoverySort)->Unit,onTop:()->Unit,categoryPicker:MutableState<Boolean>,compactTools:Boolean,filterPane:Boolean,
+@Composable private fun RecommendationList(s:UiState,model:AppModel,sort:DiscoverySort,onSort:(DiscoverySort)->Unit,onTop:()->Unit,chartDirectoryOpen:MutableState<Boolean>,filterPane:Boolean,
     recommendationDemand:MutableIntState,refresh:()->Unit) {
     val videos=remember(s.recommendations,sort) { sort.apply(s.recommendations) }
     val spotlightCount = minOf(5, videos.size)
@@ -389,7 +392,10 @@ import androidx.compose.ui.text.style.LineBreak
     }
     val scope=rememberCoroutineScope()
     val latest by rememberUpdatedState(s)
-    ScrollToTopOnChange(s.recommendType,s.recommendTag,sort.name) { grid.scrollToItem(0) }
+    ScrollToTopOnChange(s.recommendType, s.recommendTag, sort.name) {
+        onTop()
+        grid.scrollToItem(0)
+    }
     LaunchedEffect(s.recommendations.size,s.recommendLoading,s.recommendType,s.recommendTag) {
         if(s.recommendations.isNotEmpty()) snapshotFlow {
             grid.firstVisibleItemIndex>0 && (grid.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: 0)>=grid.layoutInfo.totalItemsCount-5
@@ -400,11 +406,11 @@ import androidx.compose.ui.text.style.LineBreak
             }
         }
     }
-    val closePicker = { categoryPicker.value=false }
+    val closePicker = { chartDirectoryOpen.value=false }
     val filters: @Composable () -> Unit = {
-        RecommendationFilters(s, model, sort, onSort, compactTools, filterPane, refresh, closePicker)
+        ChartDirectory(s, sort, onSort, model::selectChart, refresh, if (filterPane) null else closePicker)
     }
-    if (!filterPane && categoryPicker.value) HandleOnlySheet(onDismissRequest=closePicker) {
+    if (!filterPane && chartDirectoryOpen.value) HandleOnlySheet(onDismissRequest=closePicker) {
         SheetSystemBars()
         filters()
     }
@@ -438,12 +444,12 @@ import androidx.compose.ui.text.style.LineBreak
                         val error = s.recommendError
                         Column(Modifier.fillMaxWidth(), horizontalAlignment=Alignment.CenterHorizontally) {
                             if (error == null) {
-                                EmptyPanel("暂无推荐", "当前分类暂无推荐，请切换分类。", R.drawable.ic_poster)
+                                EmptyPanel("暂无推荐", "这个榜单暂无内容，可以看看其他榜单。", R.drawable.ic_poster)
                             } else {
                                 EmptyPanel("推荐加载失败", error, R.drawable.ic_home)
-                                GlassButton(onClick=refresh) { Text("重试推荐") }
+                                GlassButton(onClick = { onTop(); refresh() }) { Text("重试推荐") }
                             }
-                            if (!filterPane) GlassTextButton(onClick={ categoryPicker.value=true }) { Text("切换分类") }
+                            if (!filterPane) GlassTextButton(onClick={ chartDirectoryOpen.value=true }) { Text("切换榜单") }
                         }
                     }
                     // Keep a stable full-width slot so swapping the feature never scrolls to its old grid position.
@@ -488,78 +494,6 @@ import androidx.compose.ui.text.style.LineBreak
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable private fun RecommendationFilters(
-    s: UiState, model: AppModel, sort: DiscoverySort, onSort: (DiscoverySort) -> Unit,
-    compactTools: Boolean, filterPane: Boolean, refresh: () -> Unit, close: () -> Unit
-) {
-    var draftType by rememberSaveable { mutableStateOf(s.recommendType) }
-    var draftTag by rememberSaveable { mutableStateOf(s.recommendTag) }
-    var draftSort by rememberSaveable { mutableStateOf(sort) }
-    val gutter = if (windowSizeDp().width < 376.dp) 16.dp else PageGutter
-    Column(Modifier.fillMaxWidth()) {
-        LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false).testTag("recommendCategorySheet"),contentPadding=PaddingValues(horizontal=gutter,vertical=12.dp)) {
-            item { Row(verticalAlignment=Alignment.CenterVertically) {
-                Text("推荐分类",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
-                if (compactTools) GlassIconButton(onClick={close();refresh()},enabled=!s.recommendLoading,
-                    colors=accentButtonColors()) {
-                    Icon(painterResource(R.drawable.ic_refresh),"刷新推荐")
-                }
-                if (!filterPane) PocketClose(close)
-            } }
-            item { Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                listOf("tv" to "剧集","movie" to "电影").forEach { (type,label) -> ContentFilterChip(selected=draftType==type,onClick={if(draftType!=type) { draftType=type;draftTag="热门" }},modifier=Modifier.testTag("recommendType:$type"),label={Text(label)}) }
-            } }
-            item { Text("排序",Modifier.padding(top=8.dp),style=MaterialTheme.typography.titleSmall) }
-            item { FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                DiscoverySort.entries.filter { it!=DiscoverySort.UPDATED }.forEach { option ->
-                    ContentFilterChip(selected=draftSort==option,onClick={draftSort=option},label={Text(option.label)})
-                }
-            } }
-            if (draftType == "tv") {
-                item {
-                    RecommendationTagGroup("豆瓣高分剧集", SeriesChart.doubanTags, draftTag, ranked = true) { draftTag = it }
-                }
-                item {
-                    RecommendationTagGroup("Bangumi 高分榜", SeriesChart.bangumiTags, draftTag, ranked = true) { draftTag = it }
-                }
-            }
-            item {
-                val tags = if (draftType == "tv") Recommendations.tvCategories else Recommendations.tags(draftType)
-                RecommendationTagGroup("地区与类型", tags, draftTag) { draftTag = it }
-            }
-        }
-        ContentDivider()
-        Row(Modifier.fillMaxWidth().padding(horizontal=gutter,vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
-            GlassTextButton(onClick={draftTag="热门";draftSort=DiscoverySort.DEFAULT}) { Text("重置") }
-            GlassButton(shape=MaterialTheme.shapes.medium,onClick={
-                close()
-                onSort(draftSort)
-                if(draftType!=s.recommendType || draftTag!=s.recommendTag) model.recommend(draftType,draftTag)
-            },modifier=Modifier.weight(1f).testTag("applyRecommendCategory")) { Text("应用") }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable private fun RecommendationTagGroup(title: String, tags: List<String>, selected: String,
-    ranked: Boolean = false, onSelect: (String) -> Unit) {
-    FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall)
-        if (ranked) {
-            val minimum = SeriesChart.find("tv", selected)?.takeIf { it.tag in tags }?.minimum ?: SeriesChart.POPULAR.minimum
-            Text("$minimum 分起 · 至少 ${SeriesChart.MIN_VOTES} 人评分", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
-        tags.forEach { tag ->
-            ContentFilterChip(selected = selected == tag, onClick = { onSelect(tag) },
-                modifier = Modifier.testTag("recommendCategory:$tag"), label = { Text(tag) })
-        }
-    }
-}
-
 @Composable internal fun BackToTop(visible:Boolean,modifier:Modifier=Modifier,onClick:()->Unit) {
     AnimatedVisibility(visible,modifier.padding(bottom=LocalDockInset.current).padding(16.dp),
         enter=fadeIn(tween(120))+scaleIn(tween(160),initialScale=.9f),
@@ -596,11 +530,7 @@ import androidx.compose.ui.text.style.LineBreak
 
 @Composable internal fun RecommendationRating(video:Video,modifier:Modifier=Modifier,prefix:String="recommend") {
     val rating=video.rating?.toString()
-    val provider = when (video.source) {
-        Recommendations.source -> "豆瓣"
-        Bangumi.source -> "Bangumi"
-        else -> "来源"
-    }
+    val provider = if (video.source == Recommendations.source) "豆瓣" else "来源"
     if(rating!=null) Surface(modifier=modifier.testTag("${prefix}Rating:${video.id}").semantics { contentDescription="${provider}评分 $rating 分" },
         shape=RoundedCornerShape(50),color=Color(0xd9050a0f),contentColor=Color.White) {
         Row(Modifier.padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {

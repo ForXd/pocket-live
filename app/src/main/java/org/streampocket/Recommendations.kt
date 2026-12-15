@@ -5,15 +5,34 @@ import com.google.gson.JsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 data class RecommendationPage(val videos: List<Video>, val more: Boolean, val page: Int)
+
+/** Recently viewed feeds live only as long as this screen's model. No poster data is retained. */
+internal class RecentCharts {
+    data class Snapshot(val page: RecommendationPage, val fetchedAt: Long)
+    private val feeds = LinkedHashMap<Pair<String, String>, Snapshot>(4, .75f, true)
+
+    fun get(type: String, tag: String, now: Long): Snapshot? =
+        feeds[type to tag]?.takeIf { now - it.fetchedAt in 0..FRESH_MS }
+
+    fun put(type: String, tag: String, page: RecommendationPage, now: Long) {
+        if (page.videos.isEmpty()) return
+        feeds[type to tag] = Snapshot(page, now)
+        if (feeds.size > 4) feeds.remove(feeds.keys.first())
+    }
+
+    fun invalidate(type: String, tag: String) { feeds.remove(type to tag) }
+    fun clear() = feeds.clear()
+    companion object { const val FRESH_MS = 300_000L }
+}
+
 object Recommendations {
     const val PAGE_SIZE = 20
     const val MAX_PAGES = 10
     // Keep the source identity of previously opened titles across feed migrations.
     val source = Source("豆瓣推荐", "https://movie.douban.com/j/search_subjects")
-    internal fun isSource(value: Source) = value == source || value == Bangumi.source
-    private val movieTags = listOf("热门", "最新", "经典", "豆瓣高分", "冷门佳片", "华语", "欧美", "韩国", "日本", "动画")
+    private val movieTags = listOf("热门", "最新", "豆瓣高分", "经典", "冷门佳片", "华语", "欧美", "韩国", "日本", "动画")
     internal val tvCategories = listOf("热门", "美剧", "英剧", "韩剧", "日剧", "国产剧", "港剧", "日本动画", "综艺", "纪录片")
-    private val tvTags = tvCategories + SeriesChart.entries.map { it.tag }
+    private val tvTags = listOf("热门") + SeriesChart.tags + tvCategories.drop(1)
     fun tags(type: String) = if(type == "tv") tvTags else movieTags
     private const val API = "https://m.douban.com/rexxar/api/v2"
     private val tvCharts = mapOf("热门" to "tv", "国产剧" to "tv_domestic", "日剧" to "tv_japanese",
@@ -24,7 +43,6 @@ object Recommendations {
         require(type in listOf("movie", "tv") && tag in tags(type) && page in 1..MAX_PAGES)
         val start = ((page-1)*PAGE_SIZE).toString()
         val series = SeriesChart.find(type, tag)
-        if (series?.fromBangumi == true) return Bangumi.url(series, start)
         val tvChart = tvCharts[tag]
         if ((type == "tv" && tvChart != null) || (type == "movie" && tag !in listOf("经典","动画"))) {
             val (category, chart) = when {
@@ -59,7 +77,7 @@ object Recommendations {
 
     internal suspend fun load(type: String, tag: String, page: Int, fetch: suspend (Int) -> String): RecommendationPage {
         val result = parse(fetch(page), page, type, tag)
-        // A mixed ranking can occasionally have a full page of non-series entries.
+        // An entire page can fall below the rating or voter threshold.
         // Look ahead once, within the same timeout, without crawling the entire chart.
         if (result.videos.isNotEmpty() || !result.more) return result
         return parse(fetch(page + 1), page + 1, type, tag)
@@ -68,13 +86,11 @@ object Recommendations {
     fun parse(text: String, page: Int, type: String = "", tag: String = ""): RecommendationPage {
         val root = JsonData.parse(text).obj() ?: throw UserError("推荐数据格式错误")
         val series = SeriesChart.find(type, tag)
-        val bangumi = series?.fromBangumi == true
-        val rows = if (bangumi) root.get("data") else root.get("items") ?: root.get("subjects")
+        val rows = root.get("items") ?: root.get("subjects")
         val raw = rows?.takeIf { it.isJsonArray }?.asJsonArray ?: throw UserError("推荐来源暂不可用，请稍后重试")
         val videos = raw.take(PAGE_SIZE).mapNotNull { element ->
             val item = element.obj() ?: return@mapNotNull null
-            if (series?.fromBangumi == true) Bangumi.video(item, series)
-            else doubanVideo(item, series != null)
+            doubanVideo(item, series != null)
         }.filter { series == null || series.accepts(it) }.distinctBy { it.id }
         if (raw.size() > 0 && videos.isEmpty() && series == null) throw UserError("推荐数据格式错误")
         // Filtered-out rows still occupy positions in the provider's offset.

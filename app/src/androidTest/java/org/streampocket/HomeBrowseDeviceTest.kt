@@ -413,25 +413,25 @@ class HomeBrowseDeviceTest {
         ui.waitUntil(10000) { model.state.value.catalogQuery.isEmpty() && !model.state.value.catalogLoading }
     }
 
-    @Test fun recommendationCategoryUsesDraftSheetAndResetsForType() {
-        ui.onNodeWithTag("recommendCategoryPicker").performClick()
-        ui.onNodeWithTag("recommendType:movie").performClick()
-        assertEquals("tv",model.state.value.recommendType)
-
-        ui.onNodeWithTag("recommendCategory:经典").performClick()
-        assertEquals("热门",model.state.value.recommendTag)
+    @Test fun chartDirectorySwitchesImmediatelyAndBothTypesRememberTheirChoices() {
+        ui.onNodeWithTag("recommendCategoryPicker").assertTextContains("全部榜单").performClick()
+        ui.onNodeWithTag("recommendCategory:tv:热门").assertIsSelected()
         captureUi(ui,"recommend-category-sheet")
         ui.onNodeWithContentDescription("关闭").performClick()
         assertEquals("热门",model.state.value.recommendTag)
+        ui.onNodeWithTag("quickChart:美剧").performScrollTo().performClick()
         ui.onNodeWithTag("recommendCategoryPicker").performClick()
-        ui.onNodeWithTag("recommendType:movie").performClick()
-        ui.onNodeWithTag("recommendCategory:经典").performClick()
-        ui.onNodeWithTag("applyRecommendCategory").performClick()
-        ui.waitUntil(10000) { model.state.value.recommendTag=="经典" && !model.state.value.recommendLoading }
-        ui.onNodeWithTag("recommendCategoryPicker").assertContentDescriptionContains("筛选推荐")
-        ui.onNodeWithTag("recommendCategoryPicker").performClick()
+        val movieChart = "recommendCategory:movie:经典"
+        ui.onNodeWithTag("recommendCategorySheet").performScrollToNode(hasTestTag(movieChart))
+        ui.onNodeWithTag(movieChart).performScrollTo().performClick()
+        ui.onNodeWithTag("recommendCategorySheet").assertDoesNotExist()
+        ui.waitUntil(10000) { model.state.value.recommendTag == "经典" && !model.state.value.recommendLoading }
+        ui.onNodeWithTag("recommendType:movie").assertIsSelected()
+        ui.onNodeWithTag("quickChart:经典").assertIsSelected().assertIsDisplayed()
         ui.onNodeWithTag("recommendType:tv").performClick()
-        ui.onNodeWithTag("recommendCategory:热门").assertIsSelected()
+        ui.onNodeWithTag("quickChart:美剧").assertIsSelected().assertIsDisplayed()
+        ui.onNodeWithTag("recommendType:movie").performClick()
+        ui.onNodeWithTag("quickChart:经典").assertIsSelected().assertIsDisplayed()
         val tv=ui.onNodeWithTag("recommendType:tv").getUnclippedBoundsInRoot()
         val movie=ui.onNodeWithTag("recommendType:movie").getUnclippedBoundsInRoot()
         assertEquals(tv.top.value,movie.top.value,1f)
@@ -475,8 +475,12 @@ class HomeBrowseDeviceTest {
         }
         val search=ui.onNodeWithTag("openSearch").fetchSemanticsNode().boundsInWindow
         val filter=ui.onNodeWithTag("recommendCategoryPicker").fetchSemanticsNode().boundsInWindow
-        assertEquals(search.center.y,filter.center.y,1f)
-        assertTrue(filter.right<=search.left)
+        assertTrue(filter.top >= search.bottom)
+        val strip = ui.onNodeWithTag("recommendChartStrip")
+        strip.performTouchInput { swipeLeft() }
+        ui.onNodeWithText("推荐").assertIsSelected()
+        strip.performTouchInput { swipeRight() }
+        ui.onNodeWithText("推荐").assertIsSelected()
         val recommended=ui.onNodeWithTag("recommendationGrid")
         recommended.performTouchInput { swipeUp() }
         ui.onNodeWithTag("openSearch").assertIsNotDisplayed()

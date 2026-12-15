@@ -24,11 +24,8 @@ class RecommendationLiveDeviceTest {
                         chartTitles += page.videos.map { it.title }
                         assertTrue("$tag has a below-threshold title", page.videos.all(chart::accepts))
                         assertNotNull("$tag poster did not decode", covers.load(page.videos.first { it.poster != null }.poster, network))
-                        if (chart.fromBangumi) {
-                            assertTrue(page.videos.all { it.source == Bangumi.source })
-                            assertTrue(page.videos.any { !it.synopsis.isNullOrBlank() })
-                        }
                     }
+                    assertTrue(page.videos.all { it.source == Recommendations.source })
                     val ids=page.videos.map { it.id }.toSet()
                     var count = ids.size
                     if (page.more && (chart != null || tag in listOf("热门","美剧","经典"))) {
@@ -46,7 +43,7 @@ class RecommendationLiveDeviceTest {
                 }
             }
             InstrumentationRegistry.getInstrumentation().sendStatus(0,android.os.Bundle().apply {
-                putString("stream","High-rated charts: ${chartTitles.size} distinct titles across providers\n")
+                putString("stream","High-rated charts: ${chartTitles.size} distinct titles\n")
             })
         } finally { covers.clear(); network.close() }
     }

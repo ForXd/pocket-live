@@ -126,7 +126,7 @@ class ColdRecommendationDeviceTest {
     @Test fun emptyPageRevealsTheEmptyState() {
         server.enqueue(MockResponse().setBody("""{"subjects":[]}"""))
         awaitHome()
-        ui.onNodeWithText("当前分类暂无推荐，请切换分类。").assertIsDisplayed()
+        ui.onNodeWithText("这个榜单暂无内容，可以看看其他榜单。").assertIsDisplayed()
         assertEquals(1, server.requestCount)
     }
 

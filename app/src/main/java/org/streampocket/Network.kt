@@ -65,9 +65,6 @@ class Network(private val allowHttp: () -> Boolean, dns: Dns = PublicNetwork.dns
                 if(url.host == "m.douban.com" || url.host == "movie.douban.com" || url.host.endsWith(".doubanio.com")) {
                     request = request.newBuilder().header("User-Agent", "Mozilla/5.0")
                         .header("Referer", if(url.host=="m.douban.com") "https://m.douban.com/" else "https://movie.douban.com/").build()
-                } else if (url.host == "api.bgm.tv" || url.host == "lain.bgm.tv") {
-                    request = request.newBuilder().header("User-Agent",
-                        "ForXd/pocket-live/${BuildConfig.VERSION_NAME} (Android) (https://github.com/ForXd/pocket-live)").build()
                 }
                 val response = chain.proceed(request)
                 if(response.code !in listOf(301,302,303,307,308)) return@addInterceptor response

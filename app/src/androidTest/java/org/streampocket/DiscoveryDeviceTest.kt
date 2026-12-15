@@ -73,14 +73,10 @@ class DiscoveryDeviceTest {
             ui.runOnIdle { model.recommend(more=true) }
             ui.waitUntil(15000) { model.state.value.recommendations.size==21 }
             assertFalse(model.state.value.recommendMore)
-            ui.onNodeWithTag("recommendCategoryPicker").performClick()
             ui.onNodeWithTag("recommendType:movie").performClick()
-            ui.onNodeWithTag("applyRecommendCategory").performClick()
             ui.waitUntil(15000) { model.state.value.recommendations.firstOrNull()?.title=="movie 推荐 1-1" }
             fail.set(true)
-            ui.onNodeWithTag("recommendCategoryPicker").performClick()
-            ui.onNodeWithTag("recommendCategory:最新").performClick()
-            ui.onNodeWithTag("applyRecommendCategory").performClick()
+            ui.onNodeWithTag("quickChart:最新").performClick()
             ui.waitUntil(15000) { model.state.value.recommendError!=null }
             ui.onNodeWithText("重试推荐").assertExists()
             fail.set(false);ui.onNodeWithText("重试推荐").performClick()

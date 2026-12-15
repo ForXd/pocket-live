@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class SeriesChartDeviceTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
-    @Test fun chartsApplyOnDemandKeepProviderDetailsSeparateAndSearchOnlyOnRequest() {
+    @Test fun visibleChartsSwitchImmediatelyPreserveChoicesAndSearchOnlyOnRequest() {
         val server = MockWebServer()
         val paths = CopyOnWriteArrayList<String>()
         val fail = AtomicBoolean()
@@ -40,11 +40,13 @@ class SeriesChartDeviceTest {
                     "/high" -> MockResponse().setBody("""{"items":[
                         {"id":"1","title":"九分剧场","rating":{"count":1520,"value":9.2}},
                         {"id":"2","title":"不足九分","rating":{"count":502,"value":8.8}}]}""")
-                    "/bangumi" -> MockResponse().setBody("""{"data":[
-                        {"type":6,"platform":"日剧","nsfw":false,"id":1,"name_cn":"海边来信","eps":12,
-                         "date":"2020-03-12","rating":{"score":8.4,"total":315},"summary":"跨越十二年的一封信。"},
-                        {"type":6,"platform":"电影","nsfw":false,"id":2,"name_cn":"电影","eps":1,
-                         "rating":{"score":9.9,"total":1000}}]}""")
+                    "/movie" -> MockResponse().setBody("""{"items":[{"id":"3","title":"热门影片"}]}""")
+                    "/classic" -> MockResponse().setBody("""{"items":[{"id":"4","title":"经典影片"}]}""")
+                    "/doc" -> MockResponse().setBody("""{"items":[{"id":"5","title":"山河纪实"}]}""")
+                    "/slow" -> MockResponse().setBody("""{"items":[{"id":"6","title":"慢请求",
+                        "rating":{"count":182,"value":8.8}}]}""").setBodyDelay(1, java.util.concurrent.TimeUnit.SECONDS)
+                    "/douban/1" -> MockResponse().setBody(if (url.queryParameter("abstract") != null)
+                        """{"subject":{"release_year":"2025"}}""" else """<span property="v:summary">跨越十二年的一封信。</span>""")
                     "/search" -> MockResponse().setBody("""{"list":[]}""")
                     "/hot" -> MockResponse().setBody("""{"items":[{"id":"1","title":"热门剧场"}]}""")
                     else -> MockResponse().setResponseCode(404)
@@ -68,10 +70,12 @@ class SeriesChartDeviceTest {
                     @Suppress("UNCHECKED_CAST")
                     override fun <T : ViewModel> create(modelClass: Class<T>): T = AppModel(app,
                         object : Dns { override fun lookup(hostname: String) = listOf(InetAddress.getByName("127.0.0.1")) },
-                        { _, tag, _ -> base + when (tag) {
-                            "9分佳作" -> "/high"
-                            "剧集榜" -> "/bangumi"
-                            else -> "/hot"
+                        { type, tag, _ -> base + when (tag) {
+                            "9分佳作", "豆瓣高分" -> "/high"
+                            "近期高分" -> "/slow"
+                            "纪录片" -> "/doc"
+                            "经典" -> "/classic"
+                            else -> if (type == "movie") "/movie" else "/hot"
                         } }, synopsisUrl = { "$base/douban/$it" }) as T
                 }
                 val instance = ViewModelProvider(ui.activity, factory)[AppModel::class.java]
@@ -83,69 +87,144 @@ class SeriesChartDeviceTest {
                 val current = model.state.value
                 !current.recommendLoading && current.recommendations.singleOrNull()?.title == title
             }
-            fun choose(tag: String) {
-                if (ui.onAllNodesWithTag("recommendFilterPane").fetchSemanticsNodes().isEmpty()) {
-                    ui.onNodeWithTag("recommendCategoryPicker").performClick()
-                }
-                val target = "recommendCategory:$tag"
-                ui.onNodeWithTag("recommendCategorySheet").performScrollToNode(hasTestTag(target))
-                ui.onNodeWithTag(target).performScrollTo().assertIsDisplayed().assertTouchHeightIsEqualTo(48.dp).performClick()
-                ui.onNodeWithTag(target).assertIsSelected()
-            }
-            fun apply() = ui.onNodeWithTag("applyRecommendCategory").assertIsDisplayed().performClick()
             awaitTitle("热门剧场")
-            choose("9分佳作")
-            assertEquals("热门", model.state.value.recommendTag)
-            assertEquals(listOf("/hot"), paths.toList())
-            ui.onNodeWithText("9 分起 · 至少 100 人评分").assertExists()
-            captureUi(ui, "chart-options")
-            apply()
-            awaitTitle("九分剧场")
-            ui.onNodeWithText("不足九分").assertDoesNotExist()
-            val label = hasText("9分佳作") and hasAnyAncestor(hasTestTag("recommendCategoryPicker"))
-            if (ui.onAllNodes(label, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) {
-                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-                ui.onNode(label, useUnmergedTree = true)
-                    .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
-                assertFalse("Chart label was truncated", layouts.single().isLineEllipsized(0))
+            val pane = ui.onAllNodesWithTag("recommendFilterPane").fetchSemanticsNodes().isNotEmpty()
+            val directory = ui.onNodeWithTag("recommendCategorySheet")
+            val all = ui.onNodeWithTag("recommendCategoryPicker")
+            val rail = ui.onNodeWithTag("recommendChartStrip")
+            fun open() {
+                if (!pane) all.assertIsDisplayed().assertTextContains("全部榜单").performClick()
+                directory.assertIsDisplayed()
             }
+            fun checkLabel(target: String, label: String) {
+                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                ui.onNode(hasText(label) and hasAnyAncestor(hasTestTag(target)), useUnmergedTree = true)
+                    .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                val text = layouts.single()
+                val last = text.getBoundingBox(label.lastIndex)
+                val report = "$label ${text.size} (${text.lineCount} lines, last=$last)"
+                assertTrue(report, text.lineCount == 1 && !text.isLineEllipsized(0) && text.getLineEnd(0, true) == label.length &&
+                    last.right <= text.size.width + 1 && last.bottom <= text.size.height + 1)
+            }
+            fun choose(type: String, tag: String) {
+                val target = "recommendCategory:$type:$tag"
+                directory.performScrollToNode(hasTestTag(target))
+                val choice = ui.onNodeWithTag(target).performScrollTo().assertIsDisplayed().assertTouchHeightIsEqualTo(48.dp)
+                checkLabel(target, tag)
+                choice.performClick()
+                if (!pane) directory.assertDoesNotExist()
+            }
+            fun quick(tag: String) {
+                if (pane) choose("tv", tag)
+                else ui.onNodeWithTag("quickChart:$tag").performScrollTo().assertIsDisplayed()
+                    .assertTouchHeightIsEqualTo(48.dp).performClick()
+            }
+            fun selected(type: String, tag: String) {
+                ui.onNodeWithTag("recommendType:$type").assertIsDisplayed().assertIsSelected()
+                if (pane) {
+                    ui.onNodeWithTag("recommendCategory:$type:$tag").assertIsSelected().assertIsDisplayed()
+                } else {
+                    val choice = ui.onNodeWithTag("quickChart:$tag").assertIsSelected().assertIsDisplayed()
+                    checkLabel("quickChart:$tag", tag)
+                    val box = choice.getUnclippedBoundsInRoot()
+                    val strip = rail.getUnclippedBoundsInRoot()
+                    assertTrue("Full label for $tag must be visible ($box in $strip)",
+                        box.left >= strip.left - 1.dp && box.right <= strip.right + 1.dp)
+                }
+            }
+            selected("tv", "热门")
+            ui.onNodeWithTag("recommendType:movie").assertTouchHeightIsEqualTo(48.dp)
+            if (!pane) {
+                ui.onNodeWithTag("quickChart:豆瓣高分").assertIsDisplayed()
+                all.assertIsDisplayed().assertTouchHeightIsEqualTo(48.dp)
+                checkLabel("recommendCategoryPicker", "全部榜单")
+            }
+            checkLabel("recommendType:tv", "剧集")
+            checkLabel("recommendType:movie", "电影")
+            captureUi(ui, "chart-home")
+            quick("9分佳作")
+            awaitTitle("九分剧场")
+            selected("tv", "9分佳作")
+            ui.onNodeWithText("不足九分").assertDoesNotExist()
             captureUi(ui, "chart-selected")
-            choose("剧集榜")
-            assertEquals("9分佳作", model.state.value.recommendTag)
-            captureUi(ui, "chart-bangumi")
+            quick("9分佳作")
+            assertEquals(listOf("/hot", "/high"), paths.toList())
+            ui.onNodeWithTag("recommendType:movie").performClick()
+            awaitTitle("热门影片")
+            selected("movie", "热门")
+            open()
+            choose("movie", "经典")
+            awaitTitle("经典影片")
+            selected("movie", "经典")
+            captureUi(ui, "chart-movie")
+            ui.onNodeWithTag("recommendType:tv").performClick()
+            awaitTitle("九分剧场")
+            selected("tv", "9分佳作")
+            ui.onNodeWithTag("recommendType:movie").performClick()
+            awaitTitle("经典影片")
+            selected("movie", "经典")
+            ui.onNodeWithTag("recommendType:tv").performClick()
+            awaitTitle("九分剧场")
+            assertEquals(listOf("/hot", "/high", "/movie", "/classic"), paths.toList())
+            open()
+            if (!pane) ui.onNodeWithText("8 分起 · 至少 100 人评分").assertExists()
+            captureUi(ui, "chart-options")
+            ui.onNodeWithContentDescription("刷新推荐").assertIsDisplayed().performClick()
+            awaitTitle("九分剧场")
+            assertEquals(2, paths.count { it == "/high" })
+            open()
             fail.set(true)
-            apply()
+            choose("tv", "纪录片")
             ui.waitUntil(10_000) { model.state.value.recommendError != null }
+            selected("tv", "纪录片")
             assertTrue(model.state.value.recommendations.isEmpty())
             assertEquals(0, model.state.value.recommendPage)
             assertFalse(model.state.value.recommendMore)
             fail.set(false)
-            if (ui.onAllNodesWithTag("recommendFilterPane").fetchSemanticsNodes().isEmpty()) {
-                ui.onNodeWithTag("recommendationGrid").performScrollToNode(hasText("切换分类"))
-                ui.onNodeWithText("切换分类").assertIsDisplayed().performClick()
-                ui.onNodeWithTag("recommendCategorySheet").assertIsDisplayed()
-                apply()
-                assertEquals(3, paths.size)
+            if (!pane) {
+                ui.onNodeWithTag("recommendationGrid").performScrollToNode(hasText("切换榜单"))
+                ui.onNodeWithText("切换榜单").assertIsDisplayed().performClick()
+                directory.assertIsDisplayed()
+                ui.onNodeWithContentDescription("关闭").performClick()
             }
             ui.onNodeWithTag("recommendationGrid").performScrollToNode(hasText("重试推荐"))
             ui.onNodeWithText("重试推荐").performClick()
-            awaitTitle("海边来信")
+            awaitTitle("山河纪实")
+            selected("tv", "纪录片")
+            if (!pane) {
+                rail.performTouchInput { swipeLeft() }
+                ui.onNodeWithText("推荐").assertIsSelected()
+                rail.performTouchInput { swipeRight() }
+                ui.onNodeWithText("推荐").assertIsSelected()
+                assertEquals("纪录片", model.state.value.recommendTag)
+            }
+            quick("近期高分")
+            ui.waitUntil(5_000) { "/slow" in paths }
+            quick("豆瓣高分")
+            ui.waitUntil(10_000) { !model.state.value.recommendLoading && model.state.value.recommendations.size == 2 }
+            selected("tv", "豆瓣高分")
+            quick("9分佳作")
+            awaitTitle("九分剧场")
+            assertEquals(3, paths.count { it == "/high" })
             ui.onNodeWithTag("recommendRating:1", useUnmergedTree = true)
-                .assertContentDescriptionEquals("Bangumi评分 8.4 分")
-            ui.onNodeWithTag("recommendation:1").performClick()
+                .assertContentDescriptionEquals("豆瓣评分 9.2 分")
+            // The bottom navigation floats over the center of a partially visible landscape card.
+            ui.onNodeWithTag("recommendation:1").assertIsDisplayed()
+                .performTouchInput { click(percentOffset(.2f, .2f)) }
+            ui.waitUntil(10_000) {
+                model.state.value.recommendPreview?.id == "1" && !model.state.value.recommendPreviewLoading
+            }
             ui.onNodeWithText("跨越十二年的一封信。").performScrollTo().assertIsDisplayed()
-            ui.onNodeWithText("Bangumi 番组计划 · 315 人评分").assertExists()
-            ui.onNodeWithText("CC BY-SA 3.0", substring = true).assertExists()
-            assertEquals(listOf("/hot", "/high", "/bangumi", "/bangumi"), paths.toList())
+            assertFalse(paths.any { it.startsWith("/search/") })
             captureUi(ui, "chart-preview")
             ui.onNodeWithTag("searchRecommendationSources").assertIsDisplayed().performClick()
-            ui.waitUntil(10_000) { "/search/海边来信" in paths && !model.state.value.searching }
-            ui.onNodeWithTag("searchInput").assertTextContains("海边来信")
+            ui.waitUntil(10_000) { "/search/九分剧场" in paths && !model.state.value.searching }
+            ui.onNodeWithTag("searchInput").assertTextContains("九分剧场")
             ui.onNodeWithContentDescription("返回推荐").performClick()
             ui.onNodeWithTag("recommendationPreview").assertDoesNotExist()
             ui.onNodeWithTag("recommendation:1").assertIsDisplayed()
-            assertEquals("剧集榜", model.state.value.recommendTag)
-            assertFalse(paths.any { it.startsWith("/douban/") })
+            assertEquals("9分佳作", model.state.value.recommendTag)
+            assertEquals("九分剧场", model.state.value.recommendations.single().title)
         } finally {
             ui.runOnUiThread { ui.activity.viewModelStore.clear() }
             server.shutdown()
