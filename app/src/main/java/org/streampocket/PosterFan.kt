@@ -3,6 +3,7 @@ package org.streampocket
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,6 +14,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,7 +54,8 @@ internal fun fanTarget(cursor: Float, origin: Int, count: Int): Int {
 }
 
 @Composable internal fun PosterFan(
-    items: List<Spotlight>, index: Int, model: AppModel, searchTitle: (String) -> Unit, select: (Int) -> Unit
+    items: List<Spotlight>, index: Int, model: AppModel, searchTitle: (String) -> Unit,
+    chartControls: @Composable () -> Unit, select: (Int) -> Unit
 ) {
     val current = items[index]
     val video = current.video
@@ -96,10 +103,23 @@ internal fun fanTarget(cursor: Float, origin: Int, count: Int): Int {
     }
     val window = windowSizeDp()
     val colors = MaterialTheme.colorScheme
+    val dark = LocalPocketDark.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val landscape = window.height < 480.dp && maxWidth >= 440.dp
-        val width = if (landscape) minOf(maxWidth * .42f, window.height * .65f, 264.dp)
-            else minOf(maxWidth + PageGutter * 2, 462.dp, window.height * .56f)
+        // Reserve room for both chart rows even while closed, so toggling them never resizes a cover.
+        val caption = with(LocalDensity.current) {
+            maxOf(54.dp, MaterialTheme.typography.headlineMedium.lineHeight.toDp() +
+                MaterialTheme.typography.bodyMedium.lineHeight.toDp())
+        }
+        val usable = window.height - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() - LocalDockInset.current
+        val chartHeight = IconTarget * 2 + 9.dp
+        val captionHeight = 15.dp + caption + 24.dp
+        val reelHeight = usable - HomeHeadingHeight - 12.dp - chartHeight - captionHeight - 8.dp
+        val minReel = 160.dp
+        val tight = !landscape && reelHeight < minReel * .74f
+        val maxReel = (reelHeight / .74f).coerceAtLeast(minReel)
+        val width = if (landscape) minOf(maxWidth * .40f, window.height * .62f, 264.dp)
+            else minOf(maxWidth + PageGutter * 2, 462.dp, maxReel)
         val cover = width * .445f
         val stride = with(LocalDensity.current) { width.toPx() * .34f }
         val shape = MaterialTheme.shapes.medium
@@ -129,6 +149,23 @@ internal fun fanTarget(cursor: Float, origin: Int, count: Int): Int {
                 }
             }
             Box(Modifier.width(width).height(width * .74f).then(drag).testTag("posterFan")
+                .drawWithCache {
+                    // Lift only the wall behind the covers. The light follows the reel in split layouts.
+                    val center = Offset(size.width * .5f, size.height * .72f)
+                    val radius = size.width * .64f
+                    val tone = if (dark) Color(0xffb1c5e0) else Color.White
+                    val light = Brush.radialGradient(
+                        listOf(tone.copy(alpha = if (dark) .31f else .46f), tone.copy(alpha = 0f)), center, radius)
+                    val contact = Offset(size.width * .5f, size.height * .91f)
+                    val spread = size.width * .30f
+                    val ink = if (dark) Color.Black else Color(0xff152944)
+                    val shadow = Brush.radialGradient(
+                        listOf(ink.copy(alpha = if (dark) .72f else .28f), ink.copy(alpha = 0f)), contact, spread)
+                    onDrawBehind {
+                        drawCircle(light, radius, center)
+                        scale(1f, .18f, contact) { drawCircle(shadow, spread, contact) }
+                    }
+                }
                 .onPreviewKeyEvent {
                     if (it.type != KeyEventType.KeyDown) false else when (it.key) {
                         Key.DirectionRight -> step(1)
@@ -163,7 +200,9 @@ internal fun fanTarget(cursor: Float, origin: Int, count: Int): Int {
                                 scaleX = 1f - .118f * t - .058f * spread
                                 scaleY = scaleX
                                 alpha = if (count < 3) 1f else (count - 2f * t).coerceIn(0f, 1f)
-                                shadowElevation = (14f - min(t, 2f) * 4f).dp.toPx()
+                                shadowElevation = (19f - min(t, 2f) * 5f).dp.toPx()
+                                ambientShadowColor = if (dark) Color.Black else Color(0xff344566)
+                                spotShadowColor = if (dark) Color.Black else Color(0xff0a1931)
                                 this.shape = shape
                                 clip = true
                             }
@@ -175,6 +214,7 @@ internal fun fanTarget(cursor: Float, origin: Int, count: Int): Int {
                             }) {
                             LoadedPoster(entry.video, anchors[i].artwork,
                                 Modifier.fillMaxSize().pressFeedback(interactions)
+                                    .border(.7.dp, Color.White.copy(alpha = if (dark) .20f else .13f), shape)
                                     .then(if (active) Modifier.testTag("spotlightPoster") else Modifier),
                                 shape, colors.surfaceContainer, ContentScale.Crop)
                         }
@@ -192,7 +232,8 @@ internal fun fanTarget(cursor: Float, origin: Int, count: Int): Int {
             }
         }
         val controls: @Composable () -> Unit = {
-            Row(Modifier.fillMaxWidth().padding(top=8.dp, bottom=16.dp),
+            Row(Modifier.fillMaxWidth().padding(top = if (landscape || tight) 0.dp else 8.dp,
+                bottom = if (landscape || tight) 4.dp else 16.dp),
                 horizontalArrangement=Arrangement.spacedBy(8.dp), verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).heightIn(min=48.dp).clip(shape).clickable(onClickLabel="查看详情", onClick=open)
                     .testTag("spotlightTitle"), verticalArrangement=Arrangement.Center) {
@@ -230,14 +271,20 @@ internal fun fanTarget(cursor: Float, origin: Int, count: Int): Int {
         }
         Column(Modifier.fillMaxWidth(), horizontalAlignment=Alignment.CenterHorizontally) {
             if (landscape) Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
-                horizontalArrangement=Arrangement.spacedBy(18.dp)) {
+                horizontalArrangement=Arrangement.spacedBy(32.dp)) {
                 Column(horizontalAlignment=Alignment.CenterHorizontally) { reel() }
-                Box(Modifier.weight(1f)) { controls() }
+                Column(Modifier.weight(1f)) {
+                    controls()
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = .74f))
+                    chartControls()
+                }
             } else {
                 reel()
                 controls()
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = .74f))
+                if (!tight) Spacer(Modifier.height(8.dp))
+                chartControls()
             }
-            HorizontalDivider(color=colors.outlineVariant.copy(alpha=.74f))
         }
     }
 }

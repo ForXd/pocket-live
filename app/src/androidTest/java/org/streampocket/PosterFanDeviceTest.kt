@@ -85,6 +85,50 @@ class PosterFanDeviceTest {
 
     private fun snapshot(name: String) { if (capture) captureUi(ui, name) }
 
+    @Test fun openChannelControlsAndReturnToSamePoster() {
+        val poster = ui.onNodeWithTag("spotlightPoster", useUnmergedTree = true)
+        val search = ui.onNodeWithTag("openSearch")
+        val open = ui.onNodeWithTag("browseChannels")
+        val coverBounds = poster.getUnclippedBoundsInRoot()
+        val searchBounds = search.getUnclippedBoundsInRoot()
+        snapshot("home")
+        open.assertIsDisplayed().performClick()
+        val channel = ui.onNodeWithText("推荐").assertIsSelected().getUnclippedBoundsInRoot()
+        assertEquals(coverBounds, poster.getUnclippedBoundsInRoot())
+        assertEquals(searchBounds, search.getUnclippedBoundsInRoot())
+        ui.onNodeWithTag("recommendType:tv").assertIsDisplayed().assertIsSelected()
+        val strip = ui.onNodeWithTag("recommendChartStrip")
+        if (ui.onAllNodesWithTag("recommendFilterPane").fetchSemanticsNodes().isEmpty()) {
+            val title = ui.onNodeWithTag("spotlightTitle").getUnclippedBoundsInRoot()
+            val types = ui.onNodeWithTag("recommendTypes").getUnclippedBoundsInRoot()
+            val quick = strip.assertIsDisplayed().getUnclippedBoundsInRoot()
+            val dock = ui.onNodeWithTag("mainNavigation").getUnclippedBoundsInRoot()
+            assertTrue("Channels stay above the poster", channel.bottom <= coverBounds.top)
+            assertTrue("Types follow the title", title.bottom <= types.top)
+            assertTrue("Separate the quick charts from the types", types.bottom <= quick.top)
+            if (dock.top > channel.bottom) {
+                assertTrue("Charts $quick must clear the dock $dock", quick.bottom <= dock.top)
+            }
+        } else {
+            strip.assertDoesNotExist()
+        }
+        snapshot("channels")
+        ui.onNodeWithTag("closeChannels").performClick()
+        ui.onNodeWithTag("recommendTypes").assertDoesNotExist()
+        open.performClick()
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        open.assertIsDisplayed()
+        assertEquals(coverBounds, poster.getUnclippedBoundsInRoot())
+        ui.onNodeWithTag("spotlightTitle").assertTextContains("盗梦空间")
+        assertNull(model.state.value.playback)
+        if (capture) {
+            ui.onNodeWithTag("posterFan").performTouchInput { swipeLeft() }
+            snapshot("secondary")
+            ui.onNodeWithTag("recommendationGrid").performTouchInput { swipeUp() }
+            snapshot("grid")
+        }
+    }
+
     @Test fun changeCoverCancelAndResumeTheSelectedWork() {
         val fan=ui.onNodeWithTag("posterFan")
         val title=ui.onNodeWithTag("spotlightTitle")

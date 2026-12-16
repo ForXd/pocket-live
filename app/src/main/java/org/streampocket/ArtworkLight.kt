@@ -5,7 +5,6 @@ import android.animation.ValueAnimator
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
@@ -44,7 +43,8 @@ private fun FilmHue.ink(dark: Boolean) = when (this) {
 internal fun ArtworkLight(glow: State<ArtworkGlow?>, modifier: Modifier) {
     val colors = glow.value
     val dark = LocalPocketDark.current
-    val base = if (dark) MaterialTheme.colorScheme.background else Color(0xfffafbfe)
+    // Keep the feed slightly above black at night so the black contact shadows have room to fall off.
+    val base = if (dark) Color(0xff191f2b) else Color(0xfff3f6fb)
     val duration = if (ValueAnimator.areAnimatorsEnabled()) 390 else 0
     // Keep poster colour at the edges faint enough for the toolbar to read as one surface.
     fun reflection(hue: FilmHue?) = if (hue == null) base else lerp(base, hue.ink(dark), .52f)

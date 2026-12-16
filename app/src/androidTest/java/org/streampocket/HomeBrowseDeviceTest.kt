@@ -444,6 +444,58 @@ class HomeBrowseDeviceTest {
     }
 
 
+    @Test fun channelRowsExpandWithoutCoveringGridPosters() {
+        val heading = ui.onNodeWithTag("chartHeading")
+        val poster = ui.onNodeWithTag("recommendation:2")
+        val fan = ui.onNodeWithTag("posterFan")
+        val initial = fan.getUnclippedBoundsInRoot()
+        val closed = poster.getUnclippedBoundsInRoot()
+        fun step(ms: Long) {
+            ui.mainClock.advanceTimeBy(ms)
+            val bottom = heading.getUnclippedBoundsInRoot().bottom
+            val top = poster.getUnclippedBoundsInRoot().top
+            assertEquals(initial, fan.getUnclippedBoundsInRoot())
+            assertTrue("Chart bottom $bottom must clear card at $top", bottom <= top)
+        }
+        ui.mainClock.autoAdvance = false
+        try {
+            ui.onNodeWithTag("browseChannels").performClick()
+            step(96)
+            step(80)
+            ui.onNodeWithTag("closeChannels").performClick()
+            step(80)
+            ui.onNodeWithTag("browseChannels").performClick()
+            step(96)
+            step(600)
+            assertTrue(poster.getUnclippedBoundsInRoot().top > closed.top)
+            ui.onNodeWithTag("closeChannels").performClick()
+            step(600)
+            assertEquals(closed, poster.getUnclippedBoundsInRoot())
+        } finally {
+            ui.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test fun channelControlsReachCurrentRowsWithoutLosingScroll() {
+        val grid = ui.onNodeWithTag("recommendationGrid")
+        val open = ui.onNodeWithTag("browseChannels")
+        val strip = ui.onNodeWithTag("recommendChartStrip")
+        grid.performScrollToIndex(7)
+        val card = ui.onNodeWithTag("recommendation:8").assertIsDisplayed()
+        val original = card.getUnclippedBoundsInRoot()
+        open.performClick()
+        strip.assertIsDisplayed()
+        card.assertIsDisplayed()
+        ui.onNodeWithTag("closeChannels").performClick()
+        strip.assertDoesNotExist()
+        assertEquals(original, card.getUnclippedBoundsInRoot())
+        open.performClick()
+        ui.onNodeWithTag("quickChart:美剧").performScrollTo().performClick()
+        ui.waitUntil(10000) { model.state.value.recommendTag == "美剧" && !model.state.value.recommendLoading }
+        ui.onNodeWithTag("posterFan").assertIsDisplayed()
+        ui.onNodeWithTag("quickChart:美剧").assertIsSelected().assertIsDisplayed()
+    }
+
     @Test fun channelUnderlineTracksAndReversesBeforeFingerLifts() {
         val pages=ui.onNodeWithTag("discoveryPages")
         val grid=ui.onNodeWithTag("recommendationGrid")

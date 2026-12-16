@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -15,12 +18,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -33,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -47,6 +51,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.LineBreak
@@ -184,74 +189,25 @@ import androidx.compose.ui.text.style.LineBreak
     }
     val revealTop={ toolbarScroll.reveal();onTop() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val density = LocalDensity.current
-    val inset = if (maxWidth < 360.dp) 12.dp else PageGutter
-    val gap = if (maxWidth < 360.dp) 4.dp else ActionGap
-    val filterPane = maxWidth >= 960.dp && maxHeight >= 500.dp && density.fontScale <= 1.3f
-    val typeWidth = maxOf(IconTarget, with(density) { MaterialTheme.typography.labelLarge.fontSize.toDp() * 2 } + 20.dp)
-    val tabStyle = if (density.fontScale > 1.3f) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium
-    val minTabs = maxOf(IconTarget, with(density) { tabStyle.fontSize.toDp() * 2 } + 6.dp) * 3
-    val available = maxWidth - inset * 2 - (IconTarget + gap) * 2 - if (filterPane) IconTarget + gap else 0.dp
-    val short = maxHeight < 440.dp
-    val inlineTypes = available >= minTabs + typeWidth * 2 + gap
-    val tabsWidth = if (density.fontScale > 1.3f) 236.dp else 192.dp
+    val filterPane = maxWidth >= 960.dp && maxHeight >= 500.dp && LocalDensity.current.fontScale <= 1.3f
     var navigationOpen by rememberSaveable { mutableStateOf(false) }
-    val mediaTypes: @Composable () -> Unit = {
-        RecommendationTypes(s.recommendType, typeWidth) { model.selectChart(it) }
+    fun toggleChannels() {
+        toolbarScroll.reveal()
+        navigationOpen = !navigationOpen
+    }
+    BackHandler(enabled = showHeader && trialVisible && selectedTab == 0 && navigationOpen && !chartDirectoryOpen.value) {
+        toggleChannels()
     }
     Column(Modifier.fillMaxSize().nestedScroll(connection)) {
         val header:@Composable ()->Unit = {
             Column(Modifier.fillMaxWidth()) {
-                if (showHeader && selectedTab == 0 && !navigationOpen) {
-                    DiscoveryHeading(onOpenSearch) { navigationOpen = true }
-                }
-                if(showHeader && (selectedTab != 0 || navigationOpen)) Row(Modifier.fillMaxWidth().padding(horizontal=inset).testTag("recommendToolbar"),
-                    horizontalArrangement=Arrangement.spacedBy(gap),verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        SlidingTabs({ pager.currentPage + pager.currentPageOffsetFraction },3,Modifier.width(tabsWidth)) {
-                            listOf("推荐","分类","直播").forEachIndexed { index,label ->
-                                DiscoveryTab(label,selectedTab==index,if(index==2) Modifier.testTag("liveTab") else Modifier) {
-                                    scope.launch { pager.animateScrollToPage(index) }
-                                }
-                            }
-                        }
-                    }
-                    // Reserve the same measured width on every page, including at fractional densities.
-                    if (inlineTypes) Box(Modifier.width(typeWidth * 2)) {
-                        if (selectedTab == 0) mediaTypes()
-                    }
-                    if (selectedTab == 0 && filterPane) {
-                        GlassIconButton(onClick = ::refreshRecommendations, accent = true,
-                            enabled = !s.recommendLoading, colors = accentButtonColors()) {
-                            Icon(painterResource(R.drawable.ic_refresh), "刷新推荐")
-                        }
-                    }
-                    GlassIconButton(onClick=onOpenSearch,accent=true,
-                        modifier=Modifier.testTag("openSearch"),colors=accentButtonColors()) {
-                        Icon(painterResource(R.drawable.ic_search),"搜索")
-                    }
-                    if (selectedTab == 0) GlassIconButton(onClick={navigationOpen=false}, modifier=Modifier.testTag("closeChannels")) {
-                        Icon(painterResource(R.drawable.ic_close),"收起频道与榜单")
-                    }
-                }
-                if (showHeader && navigationOpen && selectedTab == 0 && !filterPane) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = inset), verticalAlignment=Alignment.CenterVertically,
-                        horizontalArrangement=Arrangement.SpaceBetween) {
-                        if (!inlineTypes) mediaTypes()
-                        if (inlineTypes || short) {
-                            ChartStrip(s.recommendType,s.recommendTag,chartDirectoryOpen.value, Modifier.weight(1f)) {
-                                model.selectChart(s.recommendType,it)
-                            }
-                        }
-                        AllChartsButton(recommendationSort) { chartDirectoryOpen.value = true }
-                    }
-                    if (!inlineTypes && !short) {
-                        ChartStrip(s.recommendType, s.recommendTag, chartDirectoryOpen.value,
-                            Modifier.fillMaxWidth().padding(horizontal = inset)) { tag ->
-                            model.selectChart(s.recommendType, tag)
-                        }
-                    }
-                }
+                if (showHeader) DiscoveryHeading(
+                    selected = selectedTab, expanded = navigationOpen, availableWidth = this@BoxWithConstraints.maxWidth,
+                    position = { pager.currentPage + pager.currentPageOffsetFraction },
+                    select = { scope.launch { pager.animateScrollToPage(it) } },
+                    search = onOpenSearch,
+                    toggle = ::toggleChannels
+                )
                 if(selectedTab==2) LiveFilters(s,model,liveGroup,recent) { liveGroup=it }
                 if(selectedTab==1 && s.catalogSource!=null) {
                     CatalogFilters(s,model,sources,catalogQuery,catalogVideos,catalogSort,{catalogSort=it},::openPicker)
@@ -392,6 +348,18 @@ import androidx.compose.ui.text.style.LineBreak
     val skip = if (featured != null && featured.history == null) videos.indexOf(featured.video) else -1
     fun gridVideo(i: Int) = videos[if (skip < 0 || i < skip) i else i + 1]
     val grid=rememberLazyStaggeredGridState()
+    // Opening channels deep in the feed must not send the reader back to the first poster.
+    // Put the same chart controls directly over the current rows until the reel returns.
+    val showQuickCharts = navigationOpen && !filterPane
+    var aboveGrid by remember(showQuickCharts) {
+        mutableStateOf(showQuickCharts && grid.firstVisibleItemIndex > 0)
+    }
+    LaunchedEffect(aboveGrid) {
+        if (aboveGrid) {
+            snapshotFlow { grid.firstVisibleItemIndex }.first { it == 0 }
+            aboveGrid = false
+        }
+    }
     val launchPosters = LocalFirstViewportPosters.current
     if (launchPosters != null) {
         LaunchedEffect(launchPosters, grid, spotlight) {
@@ -425,7 +393,19 @@ import androidx.compose.ui.text.style.LineBreak
     }
     val closePicker = { chartDirectoryOpen.value=false }
     val filters: @Composable () -> Unit = {
-        ChartDirectory(s, sort, onSort, model::selectChart, refresh, if (filterPane) null else closePicker)
+        ChartDirectory(s, sort, onSort, model::selectChart, refresh, if (filterPane) null else closePicker,
+            changeType = if (filterPane && navigationOpen) ({ model.selectChart(it) }) else null)
+    }
+    val chartVisibility = updateTransition(showQuickCharts, label = "quickCharts")
+    // While the heading grows or shrinks, the grid follows its measured edge each frame.
+    // A second placement tween would leave the first row drifting over the chart labels.
+    val movingCharts = chartVisibility.isRunning || chartVisibility.currentState != chartVisibility.targetState
+    val charts: @Composable () -> Unit = {
+        RecommendationHeading(
+            s, sort, chartVisibility, hasPane = filterPane,
+            directoryOpen = chartDirectoryOpen.value, open = { chartDirectoryOpen.value = true },
+            onType = { model.selectChart(it) }, onChart = { model.selectChart(s.recommendType, it) }
+        )
     }
     if (!filterPane && chartDirectoryOpen.value) HandleOnlySheet(onDismissRequest=closePicker) {
         SheetSystemBars()
@@ -441,8 +421,9 @@ import androidx.compose.ui.text.style.LineBreak
             }
         }
         Column(Modifier.widthIn(max=760.dp).fillMaxSize()) {
+            if (aboveGrid) Box(Modifier.fillMaxWidth().padding(horizontal = PageGutter)) { charts() }
             val firstLoad = s.recommendLoading && videos.isEmpty()
-            if(firstLoad && spotlight.isEmpty()) {
+            if(firstLoad && spotlight.isEmpty() && !navigationOpen) {
                 PageLoading("正在加载推荐…", Modifier.padding(bottom=LocalDockInset.current).testTag("recommendFirstLoad"))
                 return@Column
             }
@@ -457,20 +438,11 @@ import androidx.compose.ui.text.style.LineBreak
                     // The empty, retry and loaded states share the same leading key. Otherwise
                     // a lazy grid pins the chart title and scrolls the newly inserted fan offscreen.
                     item(key="home:spotlight", span=StaggeredGridItemSpan.FullLine, contentType="featured") {
-                        Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                            if (featured != null) key(spotlight.map { it.key }, newest, sort, s.recommendTag, s.recommendType) {
-                                PosterFan(spotlight, index, model, searchTitle) { spotlightId = spotlight[it].key }
-                            }
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                val tag = s.recommendTag
-                                val label = when {
-                                    tag in listOf("热门","经典","最新","豆瓣高分") ->
-                                        tag + if (s.recommendType == "tv") "剧集" else "电影"
-                                    else -> tag
-                                }
-                                Text(label, Modifier.weight(1f).semantics { heading() },
-                                    style=MaterialTheme.typography.titleLarge, maxLines=2, overflow=TextOverflow.Ellipsis)
-                                if (!filterPane && !navigationOpen) AllChartsButton(sort) { chartDirectoryOpen.value = true }
+                        if (featured == null) {
+                            if (!aboveGrid) charts()
+                        } else key(spotlight.map { it.key }, newest, sort, s.recommendTag, s.recommendType) {
+                            PosterFan(spotlight, index, model, searchTitle, chartControls = { if (!aboveGrid) charts() }) {
+                                spotlightId = spotlight[it].key
                             }
                         }
                     }
@@ -490,8 +462,10 @@ import androidx.compose.ui.text.style.LineBreak
                     }
                     items(videos.size - if (skip >= 0) 1 else 0, key = { gridVideo(it).id }, contentType = { "recommendation" }) { i ->
                         val video = gridVideo(i)
-                        PosterGridCard(video,model,Modifier.animateItem(fadeInSpec=tween(200),placementSpec=tween(290),
-                            fadeOutSpec=tween(140)).testTag("recommendation:${video.id}"),"recommend") { model.openRecommendation(video) }
+                        PosterGridCard(video,model,Modifier.animateItem(
+                            fadeInSpec = tween(200), placementSpec = if (movingCharts) null else tween(290),
+                            fadeOutSpec = tween(140)
+                        ).testTag("recommendation:${video.id}"),"recommend") { model.openRecommendation(video) }
                     }
 
                     if(s.recommendLoading && s.recommendAppending) item(span=StaggeredGridItemSpan.FullLine) { LoadingStatus("正在加载更多…",Modifier.fillMaxWidth()) }
@@ -549,9 +523,14 @@ import androidx.compose.ui.text.style.LineBreak
 /** The artwork and its caption share the card outline. */
 @Composable private fun DiscoveryCard(modifier:Modifier=Modifier,onClick:()->Unit,content:@Composable ColumnScope.()->Unit) {
     val interaction=remember { MutableInteractionSource() }
-    Card(onClick=onClick,modifier=modifier.pressFeedback(interaction),interactionSource=interaction,
-        shape=MaterialTheme.shapes.medium,
-        colors=CardDefaults.cardColors(containerColor=Color.Transparent),
+    val shape = MaterialTheme.shapes.medium
+    val dark = LocalPocketDark.current
+    val shade = if (dark) Color.Black else Color(0xff1b3152)
+    Card(onClick=onClick, modifier=modifier.pressFeedback(interaction)
+        .shadow(if (dark) 10.dp else 5.dp, shape, clip = false, ambientColor = shade, spotColor = shade),
+        interactionSource=interaction, shape=shape,
+        border = if (dark) BorderStroke(.6.dp, Color.White.copy(alpha = .11f)) else null,
+        colors=CardDefaults.cardColors(containerColor=if (dark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface),
         elevation=CardDefaults.cardElevation(defaultElevation=0.dp,pressedElevation=0.dp),content=content)
 }
 
@@ -618,12 +597,12 @@ import androidx.compose.ui.text.style.LineBreak
 @Composable private fun PosterGridCard(video:Video,model:AppModel,modifier:Modifier,prefix:String,probe:ProbeStatus?=null,showProbe:Boolean=false,onClick:()->Unit) {
     val anchor = rememberPosterAnchor(video, model)
     DiscoveryCard(onClick={ if(!showProbe || !model.playVerifiedSource(video)) anchor.open(video, onClick) },modifier=modifier.fillMaxWidth()) {
-        Box(anchor.modifier.clip(MaterialTheme.shapes.medium)) {
+        Box(anchor.modifier) {
             LoadedPoster(video,anchor.artwork,Modifier.fillMaxWidth().aspectRatio(2f / 3f).testTag("${prefix}Poster:${video.id}"),shape=RectangleShape,containerColor=MaterialTheme.colorScheme.surfaceContainer,contentScale=ContentScale.Crop)
             // Leave the trailing edge clear for the floating return-to-top control.
             RecommendationRating(video,Modifier.align(Alignment.TopStart).padding(8.dp),prefix)
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal=2.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
             if(showProbe) MediaProbeIndicator(probe)
             Text(video.title,modifier=Modifier.testTag("${prefix}Title:${video.id}"),
                 style=MaterialTheme.typography.titleMedium.copy(lineBreak=LineBreak.Heading),
@@ -636,23 +615,54 @@ import androidx.compose.ui.text.style.LineBreak
     }
 }
 
-@Composable private fun DiscoveryHeading(search: () -> Unit, toggle: () -> Unit) {
+internal val HomeHeadingHeight = 56.dp
+
+/** The channel switcher occupies the wordmark slot. Opening it never moves the reel or the search target. */
+@Composable private fun DiscoveryHeading(
+    selected: Int, expanded: Boolean, availableWidth: Dp, position: () -> Float,
+    select: (Int) -> Unit, search: () -> Unit, toggle: () -> Unit
+) {
     val ink = MaterialTheme.colorScheme.onSurface
     val accent = accentIcon
-    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(start=PageGutter, end=8.dp),
+    val channels = selected != 0 || expanded
+    // Reserve both action slots across pages, including those with only a search icon.
+    val tabsWidth = minOf(availableWidth - 16.dp - IconTarget * 2,
+        if (LocalDensity.current.fontScale > 1.3f) 236.dp else 192.dp)
+    Row(Modifier.fillMaxWidth().heightIn(min = HomeHeadingHeight)
+        .padding(start = 8.dp, end = if (selected == 0) 8.dp else PageGutter)
+        .then(if (channels) Modifier.testTag("recommendToolbar") else Modifier),
         verticalAlignment=Alignment.CenterVertically) {
-        Box(Modifier.size(29.dp).clip(RoundedCornerShape(7.dp))) {
-            Image(painterResource(R.drawable.pocket_background), null, Modifier.fillMaxSize())
-            Image(painterResource(R.drawable.pocket_mark), null,
-                Modifier.fillMaxSize().graphicsLayer { scaleX=1.28f; scaleY=1.28f })
+        Crossfade(channels, Modifier.weight(1f), animationSpec = tween(160), label = "homeChannels") { visible ->
+            if (visible) {
+                SlidingTabs(position, 3, Modifier.width(tabsWidth)) {
+                    listOf("推荐", "分类", "直播").forEachIndexed { index, label ->
+                        DiscoveryTab(label, selected == index, if (index == 2) Modifier.testTag("liveTab") else Modifier) {
+                            select(index)
+                        }
+                    }
+                }
+            } else Row(Modifier.padding(start = PageGutter - 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(29.dp).clip(RoundedCornerShape(7.dp))) {
+                    Image(painterResource(R.drawable.pocket_background), null, Modifier.fillMaxSize())
+                    Image(painterResource(R.drawable.pocket_mark), null,
+                        Modifier.fillMaxSize().graphicsLayer { scaleX=1.28f; scaleY=1.28f })
+                }
+                Spacer(Modifier.width(9.dp))
+                Text("口袋片源", style=MaterialTheme.typography.titleLarge,
+                    maxLines=1, overflow=TextOverflow.Ellipsis, fontWeight=FontWeight.Bold)
+            }
         }
-        Spacer(Modifier.width(9.dp))
-        Text("口袋片源", Modifier.weight(1f), style=MaterialTheme.typography.titleLarge,
-            maxLines=1, overflow=TextOverflow.Ellipsis, fontWeight=FontWeight.Bold)
         GlassIconButton(onClick=search, accent=true, modifier=Modifier.testTag("openSearch")) {
             Icon(painterResource(R.drawable.ic_search),"搜索")
         }
-        GlassIconButton(onClick=toggle, modifier=Modifier.testTag("browseChannels").semantics {
+        if (selected != 0) return@Row
+        if (expanded) {
+            GlassIconButton(onClick = toggle, modifier = Modifier.testTag("closeChannels").semantics {
+                stateDescription = "已展开"
+            }, colors = IconButtonDefaults.iconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                Icon(painterResource(R.drawable.ic_close), "收起频道与榜单")
+            }
+        } else GlassIconButton(onClick=toggle, modifier=Modifier.testTag("browseChannels").semantics {
             stateDescription="已收起"
             contentDescription="频道与榜单"
         }) {
