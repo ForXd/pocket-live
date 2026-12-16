@@ -54,14 +54,15 @@ class LiveDeviceTest {
         }
         try {
             ui.waitUntil(10000) { !model.state.value.loading }
-            ui.onNodeWithTag("browseChannels").performClick()
-            ui.onNodeWithTag("liveTab").performClick()
+            ui.onNodeWithText("直播").assertDoesNotExist()
+            ui.onNodeWithTag("nav:1").performClick()
+            ui.onNodeWithTag("openLive").assertIsDisplayed().performClick()
             ui.waitUntil(10000) { !model.state.value.liveLoading && model.state.value.liveChannels.size==2 }
             ui.onNodeWithTag("liveChannel:新闻频道").assertIsDisplayed()
-            val tabs = ui.onNodeWithTag("recommendToolbar").fetchSemanticsNode().boundsInRoot
+            val heading = ui.onNodeWithTag("liveHeading").fetchSemanticsNode().boundsInRoot
             val picker = ui.onNodeWithTag("liveSourcePicker").fetchSemanticsNode().boundsInRoot
             val refresh = ui.onNodeWithTag("liveRefresh").fetchSemanticsNode().boundsInRoot
-            assertTrue("Live actions must clear the tabs", tabs.bottom < refresh.top)
+            assertTrue("Live actions must clear the title", heading.bottom < refresh.top)
             assertTrue("Source and refresh targets must be separate", picker.right < refresh.left)
             captureUi(ui,"live-channels")
             ui.onNodeWithTag("openSearch").performClick()
@@ -152,7 +153,9 @@ class LiveDeviceTest {
             assertFalse(calls.contains("/disabled.m3u"))
             ui.onNodeWithTag("liveSourcePicker").performClick();ui.onNodeWithTag("liveSource:${slow.key}").performClick()
             ui.waitUntil(5000) { calls.contains("/slow.m3u") && model.state.value.liveLoading }
-            ui.onNodeWithTag("nav:1").performClick()
+            ui.onNodeWithContentDescription("返回直播").performClick()
+            ui.onNodeWithContentDescription("返回订阅").performClick()
+            ui.onNodeWithTag("openLive").assertIsDisplayed()
             ui.waitUntil(5000) { !model.state.value.liveLoading && model.activeSearchCalls()==0 }
         } finally { ui.runOnUiThread { model.stopPlayback();ui.activity.viewModelStore.clear() };server.shutdown() }
     }

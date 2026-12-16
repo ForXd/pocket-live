@@ -73,7 +73,6 @@ class DiscoveryDeviceTest {
             ui.runOnIdle { model.recommend(more=true) }
             ui.waitUntil(15000) { model.state.value.recommendations.size==21 }
             assertFalse(model.state.value.recommendMore)
-            ui.onNodeWithTag("browseChannels").performClick()
             ui.onNodeWithTag("recommendType:movie").performClick()
             ui.waitUntil(15000) { model.state.value.recommendations.firstOrNull()?.title=="movie 推荐 1-1" }
             fail.set(true)

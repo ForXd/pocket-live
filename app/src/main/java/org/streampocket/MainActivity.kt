@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.streampocket
 
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.lazy.grid.*
@@ -17,12 +10,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,9 +23,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -104,7 +95,7 @@ class MainActivity : ComponentActivity() {
 @Composable fun Pocket(model: AppModel, coldStart: Boolean = false) {
     val s by model.state.collectAsStateWithLifecycle()
     val imeVisible=WindowInsets.isImeVisible
-    val compact=windowSizeDp().height.value<500 || WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0
+    val compact=windowSizeDp().height.value<500 || WindowInsets.ime.getBottom(LocalDensity.current)>0
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -140,14 +131,13 @@ class MainActivity : ComponentActivity() {
     var query by rememberSaveable { mutableStateOf("") }
     var focusSearch by remember { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
-    val liveTab=rememberSaveable { mutableStateOf(false) }
-    var liveQuery by rememberSaveable { mutableStateOf("") }
+    var liveOpen by rememberSaveable { mutableStateOf(false) }
+    val liveSearch = rememberSaveable { mutableStateOf(false) }
     val recommendations=rememberSaveable { mutableStateOf(true) }
     var catalogQuery by rememberSaveable { mutableStateOf("") }
     var submittedQuery by rememberSaveable { mutableStateOf("") }
     val searchMode=searchOpen && submittedQuery.isNotEmpty()
-    val inLive=liveTab.value && !searchMode
-    val inCatalog=!liveTab.value && !recommendations.value && !searchMode
+    val inCatalog=!recommendations.value && !searchMode
     val resultScroll=rememberSaveable(saver=HomeSearchScroll.Saver) { HomeSearchScroll() }
     val expansion = rememberSaveable(saver=PosterExpansion.Saver) { PosterExpansion() }
     fun search(text:String) {
@@ -192,7 +182,7 @@ class MainActivity : ComponentActivity() {
         if(inCatalog && s.catalogQuery.isNotEmpty()) {
             model.browseSources(s.catalogSourceKeys,s.catalogCategory,"",genres=s.catalogGenres)
         }
-        searchOpen=false;focusSearch=false;query="";submittedQuery="";liveQuery="";catalogQuery=""
+        searchOpen=false;focusSearch=false;query="";submittedQuery="";catalogQuery=""
         focusManager.clearFocus();keyboard?.hide()
     }
     fun openSearch() {
@@ -230,15 +220,19 @@ class MainActivity : ComponentActivity() {
         try { jsonPicker.launch(arrayOf("*/*")) }
         catch(_:android.content.ActivityNotFoundException) { fileTargetId=null;model.reportImportError("未找到文件选择器，可使用粘贴 JSON",existing) }
     }
-    if(addingSubscription && jsonDialog) GlassAlertDialog(dismissOnOutside=false,onDismissRequest={model.cancelImport("new");jsonDialog=false;model.clearImportFeedback()},title={Text("粘贴 JSON")},text={
-        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("粘贴订阅配置，支持与链接导入相同的格式。最多 2 MiB。")
+    if (addingSubscription && jsonDialog) GlassAlertDialog("粘贴 JSON", "导入",
+        onDismissRequest = { model.cancelImport("new"); jsonDialog = false; model.clearImportFeedback() },
+        onConfirm = { model.message(null); model.importJson(jsonText) },
+        enabled = jsonText.isNotBlank() && "new" !in s.importing, editor = true) {
+        Column(verticalArrangement=Arrangement.spacedBy(ActionGap)) {
+            if (!WindowInsets.isImeVisible) Text("粘贴订阅配置，支持与链接导入相同的格式。最多 2 MiB。")
             OutlinedTextField(shape=MaterialTheme.shapes.medium,value=jsonText,onValueChange={ if(it.length<=JsonData.LIMIT) { jsonText=it;model.clearImportFeedback() } else model.reportImportError("JSON 内容超过 2 MiB 上限") },
-                modifier=Modifier.fillMaxWidth().heightIn(max=280.dp).testTag("subscriptionJsonInput"),label={Text("JSON 内容")},minLines=5,maxLines=10,enabled="new" !in s.importing)
+                modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)
+                    .testTag("subscriptionJsonInput"), label = { Text("JSON 内容") }, minLines = 5, maxLines = 10,
+                enabled = "new" !in s.importing)
             if("new" in s.importing) LoadingStatus("正在导入…") else s.importError?.let { Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall) }
         }
-    },confirmButton={GlassTextButton(enabled=jsonText.isNotBlank() && "new" !in s.importing,onClick={model.message(null);model.importJson(jsonText)}) { Text("导入") }},
-        dismissButton={GlassTextButton(onClick={model.cancelImport("new");jsonDialog=false;model.clearImportFeedback()}) { Text("取消") }})
+    }
     var deleteSubscriptionId by rememberSaveable { mutableStateOf<String?>(null) }
     var subscriptionId by rememberSaveable { mutableStateOf<String?>(null) }
     val activeSubscription by remember { derivedStateOf { s.saved.subscriptions.find { it.id == subscriptionId } } }
@@ -248,6 +242,9 @@ class MainActivity : ComponentActivity() {
         if (!s.loading && activeSubscription == null) subscriptionId = null
     }
     fun openSubscriptions() {
+        liveOpen = false
+        liveSearch.value = false
+        homeState.removeState("live")
         subscriptionId = null
         tab = 1
     }
@@ -263,7 +260,7 @@ class MainActivity : ComponentActivity() {
             url=""; jsonText=""; showLink=false; addingSubscription=false; jsonDialog=false
             openSubscriptions()
             val index=s.saved.subscriptions.indexOfFirst { it.id==added }
-            if(index>=0) subscriptionListState.scrollToItem(index+2)
+            if(index>=0) subscriptionListState.scrollToItem(index+1)
             model.clearImportFeedback()
         }
     }
@@ -304,7 +301,7 @@ class MainActivity : ComponentActivity() {
     }
     val playback = s.playback
     val showingDiscovery = tab == 0 && playback == null && (inline || !s.detailLoading && s.detail == null) &&
-        !searchMode && (!searchOpen || inLive || inCatalog)
+        !searchMode && (!searchOpen || inCatalog)
     if (showingDiscovery && !s.loading && !s.loadFailed) {
         // Start the same request while the launch animation is still covering the screen.
         androidx.lifecycle.compose.LifecycleStartEffect(model) {
@@ -312,19 +309,17 @@ class MainActivity : ComponentActivity() {
             onStopOrDispose {}
         }
     }
-    val showingRecommendations = showingDiscovery && !inLive && !inCatalog
+    val showingRecommendations = showingDiscovery && !inCatalog
     val awaitingRecommendations = showingRecommendations && !s.loadFailed && s.recommendPage == 0 && s.recommendError == null
     ColdLaunch(loading = s.loading, enabled = coldStart, waitingForFeed = awaitingRecommendations,
         waitForPosters = showingRecommendations && s.recommendations.isNotEmpty()) {
     // Read navigation state in this composition so the route host observes the visible page.
-    val discoveryRoute = when {
-        liveTab.value -> "live"
-        recommendations.value -> "recommend"
-        else -> "catalog"
-    }
+    val discoveryRoute = if (recommendations.value) "recommend" else "catalog"
     val routes = listOfNotNull(
         if (tab == 0) discoveryRoute else "tab:$tab",
         "search".takeIf { tab == 0 && searchOpen },
+        "live".takeIf { tab == 1 && liveOpen },
+        "live-search".takeIf { tab == 1 && liveOpen && liveSearch.value },
         "history-search".takeIf { tab == 2 && historySearch.value },
         activeSubscription?.takeIf { tab == 1 }?.let { "subscription:${it.id}" },
         settingsPage?.takeIf { tab == 3 }?.let { "settings:${it.name}" },
@@ -341,33 +336,42 @@ class MainActivity : ComponentActivity() {
     }
     if(exportOpen) SourceExportSheet(model) { exportOpen=false }
     if(addingSubscription && !jsonDialog) HandleOnlySheet(onDismissRequest=::closeImport) {
-        SheetSystemBars()
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            SheetHeading("添加订阅", ::closeImport)
-            OutlinedTextField(url,{url=it.take(4096);model.clearImportFeedback()},modifier=Modifier.fillMaxWidth().testTag("subscriptionInput"),label={Text("粘贴订阅链接")},singleLine=true,shape=MaterialTheme.shapes.medium,visualTransformation=if(showLink) androidx.compose.ui.text.input.VisualTransformation.None else MaskSubscriptionAddress,
-                isError=s.importError!=null, keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
-            if(url.isNotEmpty()) GlassTextButton(onClick={showLink=!showLink}) { Text(if(showLink) "隐藏链接" else "显示链接") }
-            s.importError?.let { problem ->
-                Text(problem, color=MaterialTheme.colorScheme.error)
-                if(url.trim().startsWith("http://",true) && !s.saved.allowHttp) GlassTextButton(onClick={
-                    addingSubscription=false; showLink=false; returnToImport=true; tab=3; settingsPage=SettingsPage.NETWORK
-                }) { Text("前往播放与网络") }
-            }
-            GlassButton(shape=MaterialTheme.shapes.medium,onClick={model.importSubscription(url)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=url.isNotBlank() && "new" !in s.importing) {
-                if("new" in s.importing) LoadingStatus("正在导入…") else {
-                    Icon(painterResource(R.drawable.ic_add),null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("添加订阅")
+        SheetFrame("添加订阅", ::closeImport) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(url,{url=it.take(4096);model.clearImportFeedback()},modifier=Modifier.fillMaxWidth().testTag("subscriptionInput"),label={Text("粘贴订阅链接")},singleLine=true,shape=MaterialTheme.shapes.medium,visualTransformation=if(showLink) androidx.compose.ui.text.input.VisualTransformation.None else MaskSubscriptionAddress,
+                    isError=s.importError!=null, keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
+                if(url.isNotEmpty()) GlassTextButton(onClick={showLink=!showLink}) { Text(if(showLink) "隐藏链接" else "显示链接") }
+                s.importError?.let { problem ->
+                    Text(problem, color=MaterialTheme.colorScheme.error)
+                    if(url.trim().startsWith("http://",true) && !s.saved.allowHttp) GlassTextButton(onClick={
+                        addingSubscription=false; showLink=false; returnToImport=true; tab=3; settingsPage=SettingsPage.NETWORK
+                    }) { Text("前往播放与网络") }
+                }
+                GlassButton(colors=accentActionColors(),onClick={model.importSubscription(url)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=url.isNotBlank() && "new" !in s.importing) {
+                    if("new" in s.importing) LoadingStatus("正在导入…") else {
+                        Icon(painterResource(R.drawable.ic_add),null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("添加订阅")
+                    }
+                }
+                if ("new" in s.importing) GlassTextButton(onClick = { model.cancelImport("new") }) { Text("取消导入") }
+                SheetSection("从 JSON 导入", "文件上限 2 MiB")
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val stack = maxWidth < 252.dp * LocalDensity.current.fontScale
+                    FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (stack) 1 else 2,
+                        horizontalArrangement = Arrangement.spacedBy(ActionGap), verticalArrangement = Arrangement.spacedBy(ActionGap)) {
+                        GlassButton(onClick = { chooseJson() }, enabled = "new" !in s.importing, modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(8.dp)) { Text("选择 JSON 文件") }
+                        GlassButton(onClick = { showLink = false; model.clearImportFeedback(); jsonDialog = true },
+                            enabled = "new" !in s.importing, modifier = Modifier.weight(1f), contentPadding = PaddingValues(8.dp)) { Text("粘贴 JSON") }
+                    }
                 }
             }
-            GlassButton(shape=MaterialTheme.shapes.medium,onClick={chooseJson()},enabled="new" !in s.importing,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("选择 JSON 文件") }
-            GlassTextButton(onClick={showLink=false;model.clearImportFeedback();jsonDialog=true},enabled="new" !in s.importing,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("粘贴 JSON") }
-            if("new" in s.importing) GlassTextButton(onClick={model.cancelImport("new")}) { Text("取消导入") }
-            Text("JSON 文件上限 2 MiB",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if(updatesOpen) UpdateDialog(s,model) { updatesOpen=false }
     CardBackHandler(!inline && (s.detail != null || s.detailLoading || searchOpen || tab!=0)) {
         when {
             s.detail!=null || s.detailLoading -> model.closeDetail()
+            tab==1 && liveOpen -> openSubscriptions()
             tab==1 && activeSubscription!=null -> subscriptionId=null
             tab==3 && settingsPage!=null -> backFromSettings()
             tab!=0 -> tab=0
@@ -391,6 +395,7 @@ class MainActivity : ComponentActivity() {
         previousSourceQuery=null
         // Returning from another tab may restore a scrolled list with its search bar off screen.
         if (index == 0 && searchOpen) resultScroll.reveal()
+        if (index == 1 && tab == 1 && liveOpen) openSubscriptions()
         tab=index
         model.closeDetail()
     }
@@ -410,17 +415,16 @@ class MainActivity : ComponentActivity() {
                 }
                 CollapsingHomeSearch(resultScroll) {
                     Column {
-                    if (inLive || inCatalog) Text(if (inLive) "当前直播源" else "当前片库",
+                    if (inCatalog) Text("当前片库",
                         modifier=Modifier.padding(horizontal=PageGutter),style=MaterialTheme.typography.labelMedium,
                         color=MaterialTheme.colorScheme.onSurfaceVariant)
                     SearchHeader(back={ motion.commit { closeSearch() } },
-                        backLabel=when { inLive -> "返回直播"; inCatalog -> "返回分类"; else -> "返回推荐" }) {
+                        backLabel=if (inCatalog) "返回分类" else "返回推荐") {
                         HomeSearchBar(
-                            query=when { inLive -> liveQuery; inCatalog -> catalogQuery; else -> query },
+                            query=if (inCatalog) catalogQuery else query,
                             onQuery={ text ->
                                 val value=text.take(100)
                                 when {
-                                    inLive -> liveQuery=value
                                     inCatalog -> catalogQuery=value
                                     value.isEmpty() && searchMode -> clearSubmittedSearch()
                                     else -> query=value
@@ -429,25 +433,22 @@ class MainActivity : ComponentActivity() {
                             searchMode=searchMode,
                             submit={
                                 when {
-                                    inLive -> { focusManager.clearFocus();keyboard?.hide() }
                                     inCatalog -> browseQuery(catalogQuery)
                                     else -> { model.recordSearch(query);search(query) }
                                 }
                             },
                             clear={
                                 when {
-                                    inLive -> liveQuery=""
                                     inCatalog -> browseQuery("")
                                     else -> clearSubmittedSearch()
                                 }
                             },
                             placeholder=when {
-                                inLive -> "搜索当前来源的直播频道"
                                 inCatalog -> if(s.catalogSourceKeys.isEmpty()) "搜索所有来源" else "搜索所选来源"
                                 else -> "搜索影片、剧集或频道"
                             },
-                            clearLabel=when { inLive -> "清空频道搜索"; inCatalog -> "清空分类关键词"; else -> "清除输入" },
-                            allowEmpty=inCatalog || inLive,focusOnOpen=focusSearch,onFocused={focusSearch=false},
+                            clearLabel=if (inCatalog) "清空分类关键词" else "清除输入",
+                            allowEmpty=inCatalog,focusOnOpen=focusSearch,onFocused={focusSearch=false},
                             cancelSearch=if(searchMode && s.searching) model::cancelSearch else null)
                     }
                     }
@@ -492,9 +493,9 @@ class MainActivity : ComponentActivity() {
                 0 -> homeState.SaveableStateProvider(if(searchOpen) "search" else "recommendations") {
                     when {
                         searchMode -> key(submittedQuery) { SearchResultsScreen(s,model,submittedQuery,compact,::clearSubmittedSearch,::openSubscriptions,addSubscription=::openAddSubscription,searchBar=resultScroll,trialVisible=!inline,searchSuggestion=::searchSuggestedTitle) }
-                        searchOpen && !inLive && !inCatalog -> SearchLanding(s,query,model.posters,::searchSuggestedTitle)
-                        else -> DiscoverScreen(s,model,::openAddSubscription,::search,recommendations,catalogQuery,liveTab,liveQuery,
-                            manageSources=::openSubscriptions,clearLiveSearch={liveQuery=""},onOpenSearch=::openSearch,showHeader=!searchOpen,trialVisible=!inline)
+                        searchOpen && !inCatalog -> SearchLanding(s,query,model.posters,::searchSuggestedTitle)
+                        else -> DiscoverScreen(s,model,::openAddSubscription,::search,recommendations,catalogQuery,
+                            manageSources=::openSubscriptions,onOpenSearch=::openSearch,showHeader=!searchOpen,trialVisible=!inline)
                     }
                 }
                 3 -> SettingsScreen(s,model,settingsPage,{if(it==null) backFromSettings() else settingsPage=it},{
@@ -502,8 +503,16 @@ class MainActivity : ComponentActivity() {
                     if (!model.updater.state.value.busy) model.checkUpdates(force = true)
                 },
                     { source -> ruleSource=source;ruleText=s.saved.adRules[source.key].orEmpty().joinToString("\n") }, accentDraft)
-                1 -> if (activeSubscription == null) {
-                    SubscriptionList(s, subscriptionListState, onOpen = { subscriptionId = it.id },
+                1 -> if (liveOpen) {
+                    homeState.SaveableStateProvider("live") {
+                        LiveDirectory(s, model, liveSearch, ::openSubscriptions, ::openAddSubscription) { term ->
+                            previousSourceQuery = ""
+                            sourceReturnTab = 1
+                            search(term)
+                        }
+                    }
+                } else if (activeSubscription == null) {
+                    SubscriptionList(s, subscriptionListState, onOpen = { subscriptionId = it.id }, onLive = { liveOpen = true },
                         onAdd = ::openAddSubscription, addedId = newSubscription, onExport = { exportOpen = true }, canShare = model.verifiedSources().isNotEmpty(),
                         onUpdate = ::updateSubscription, onCancel = model::cancelImport, onDelete = { deleteSubscriptionId = it.id })
                 } else key(subscriptionId) {
@@ -536,15 +545,27 @@ class MainActivity : ComponentActivity() {
         }
     }
     } // Poster expansion
-    ruleSource?.let { source -> GlassAlertDialog(dismissOnOutside=false,onDismissRequest={ruleSource=null},title={Text("当前源的广告精确路径")},text={Column(Modifier.verticalScroll(rememberScrollState())) { Text("每行一个完整路径，不填域名或查询参数。补充自动识别规则；请仅添加你确认的广告路径。")
-        OutlinedTextField(shape=MaterialTheme.shapes.medium,value=ruleText,onValueChange={ruleText=it.take(16416)},minLines=3,maxLines=7) }},confirmButton={GlassTextButton(onClick={model.adPaths(source,ruleText);ruleSource=null}) { Text("保存") }},dismissButton={GlassTextButton(onClick={ruleSource=null}) { Text("取消") }}) }
+    ruleSource?.let { source ->
+        GlassAlertDialog("当前源的广告精确路径", "保存", { ruleSource = null }, {
+            model.adPaths(source, ruleText)
+            ruleSource = null
+        }, editor = true) {
+            if (!WindowInsets.isImeVisible) {
+                Text("每行一个完整路径，不填域名或查询参数。补充自动识别规则，请仅添加你确认的广告路径。")
+                Spacer(Modifier.height(12.dp))
+            }
+            OutlinedTextField(shape = MaterialTheme.shapes.medium, value = ruleText, onValueChange = { ruleText = it.take(16416) },
+                label = { Text("广告路径") }, modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                minLines = 3, maxLines = 7)
+        }
+    }
     deleteSubscriptionId?.let { id ->
         val target = s.saved.subscriptions.find { it.id == id }
         if (target != null) {
-            GlassAlertDialog(onDismissRequest = { deleteSubscriptionId = null }, title = { Text("删除此订阅？") },
-                text = { Text("将移除「${target.name}」及其来源。") },
-                confirmButton = { GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick = { model.delete(id); deleteSubscriptionId = null }) { Text("删除") } },
-                dismissButton = { GlassTextButton(onClick = { deleteSubscriptionId = null }) { Text("取消") } })
+            GlassAlertDialog("删除此订阅？", "删除", { deleteSubscriptionId = null },
+                { model.delete(id); deleteSubscriptionId = null }, destructive = true) {
+                Text("将移除「${target.name}」及其来源。")
+            }
         } else if (!s.loading) {
             LaunchedEffect(id) { deleteSubscriptionId = null }
         }

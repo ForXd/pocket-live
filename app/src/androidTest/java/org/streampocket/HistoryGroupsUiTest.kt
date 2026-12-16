@@ -31,7 +31,7 @@ class HistoryGroupsUiTest {
         filter.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
         ui.onNodeWithTag("historyPeriod:WEEK").performClick()
         ui.onNodeWithTag("historySource:${source.key}").performClick()
-        ui.onNodeWithText("应用").performScrollTo().performClick()
+        ui.onNodeWithText("应用").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         filter.assert(applied)
 
         ui.onNodeWithContentDescription("搜索历史").performClick()
@@ -58,6 +58,50 @@ class HistoryGroupsUiTest {
         reset.performTouchInput { click() }
         filter.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,"未筛选"))
         ui.onNodeWithText("星海").assertExists()
+    }
+
+    @Test fun longSourceListScrollsBetweenFixedHeadingAndActions() {
+        val records = List(25) { i ->
+            val source = Source("影片与剧集高清片库 $i", "https://history.example/api/$i")
+            History(Playback(Video(source, "$i", "候鸟$i"), Episode("正片", "https://history.example/$i")), i.toLong())
+        }
+        ui.runOnUiThread {
+            ui.activity.setContent {
+                PocketTheme {
+                    androidx.compose.material3.Surface(Modifier.safeDrawingPadding()) {
+                        HistoryScreen(records, {}, {}, {})
+                    }
+                }
+            }
+        }
+        val filter = ui.onNodeWithContentDescription("筛选历史")
+        filter.performClick()
+        val close = ui.onNodeWithContentDescription("关闭")
+        val apply = ui.onNodeWithText("应用")
+        val reset = ui.onNodeWithText("重置")
+        val top = close.assertIsDisplayed().assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
+        val bottom = apply.assertIsDisplayed().assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
+        val secondary = reset.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(bottom.top, secondary.top)
+        assertEquals(bottom.bottom, secondary.bottom)
+        assertEquals(8f, (bottom.left - secondary.right).value, .6f)
+        val selected = records[12].playback.video.source
+        val tag = "historySource:${selected.key}"
+        val list = ui.onNodeWithTag("historyFilterOptions")
+        list.performScrollToNode(hasTestTag(tag))
+        val row = ui.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        row.performTouchInput { click() }
+        row.assertIsSelected()
+        assertEquals(top, close.getUnclippedBoundsInRoot())
+        assertEquals(bottom, apply.getUnclippedBoundsInRoot())
+        captureUi(ui, "history-filter-scrolled")
+        close.performClick()
+        filter.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "未筛选"))
+        filter.performClick()
+        list.performScrollToNode(hasTestTag(tag))
+        row.assertIsNotSelected().performScrollTo().performClick()
+        apply.performTouchInput { click() }
+        filter.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, selected.name))
     }
 
     @Test fun remainingHistoryMovesIntoTheRemovedRowsPlace() {

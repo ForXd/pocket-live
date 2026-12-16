@@ -22,9 +22,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInteropFilter
@@ -101,6 +103,9 @@ private class PanelMotion(
         if (backStart != null) return true
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // Dispatch the handle's physical samples directly instead of extrapolating
+                // the first short movement to the next display frame.
+                layer.requestUnbufferedDispatch(event)
                 settle?.cancel()
                 dragOrigin = event.rawY - layer.translationY
                 velocity.resetTracking()
@@ -167,16 +172,19 @@ private class PanelMotion(
     val width=when(placement) { GlassPlacement.SIDE->(windowSize.width.value*sideFraction).dp;GlassPlacement.BOTTOM->minOf(windowSize.width,640.dp) }
     val density=LocalDensity.current
     val widthPx=with(density) { width.roundToPx() }
-    val maxHeight by rememberUpdatedState(windowSize.height * .88f)
+    val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+    val maxHeight by rememberUpdatedState(if (windowSize.height < 480.dp)
+        windowSize.height - topInset else windowSize.height * .88f)
     val side = placement == GlassPlacement.SIDE
     val scope = rememberCoroutineScope()
     val radius=with(density) { 20.dp.toPx() }
     val tint=MaterialTheme.colorScheme.surface
     val dark=tint.luminance()<.5f
-    val stroke=MaterialTheme.colorScheme.onSurface.copy(alpha=if(dark) .26f else .16f).toArgb()
+    val lower = lerp(tint, MaterialTheme.colorScheme.background, .45f)
+    val stroke = MaterialTheme.colorScheme.onSurface.copy(alpha = if (dark) .12f else .07f).toArgb()
     val dismiss by rememberUpdatedState(onDismissRequest)
     val body by rememberUpdatedState(content)
-    val dialog=remember(context,composition,radius,tint,stroke,placement,immersive) { ComponentDialog(context,R.style.PocketFrostedDialogTheme) }
+    val dialog=remember(context,composition,radius,tint,lower,stroke,placement,immersive) { ComponentDialog(context,R.style.PocketFrostedDialogTheme) }
     DisposableEffect(dialog) {
         val window=checkNotNull(dialog.window)
         // DecorView owns the window background, including Android's background blur drawable.
@@ -189,14 +197,16 @@ private class PanelMotion(
                 val size = if (side) Modifier.fillMaxSize() else Modifier.fillMaxWidth().heightIn(max = maxHeight)
                 Surface(size.testTag(tag), color=Color.Transparent, contentColor=MaterialTheme.colorScheme.onSurface) {
                     Column {
-                        if (!side) {
+                        if (!side && !shortSheetInput) {
                             Box(Modifier.fillMaxWidth().height(48.dp).testTag("pickerDragHandle")
                                 .semantics { contentDescription="向下拖动关闭面板";customActions=listOf(CustomAccessibilityAction("关闭") { dismiss();true }) }
                                 .pointerInteropFilter(onTouchEvent = motion::handleTouch), contentAlignment=androidx.compose.ui.Alignment.Center) {
                                 Spacer(Modifier.size(36.dp,4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.4f),androidx.compose.foundation.shape.CircleShape))
                             }
                         }
-                        Box(Modifier.windowInsetsPadding(if(immersive) WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal) else WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))) { body() }
+                        val insets = if (immersive) WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                            else WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                        Box(Modifier.windowInsetsPadding(insets)) { body() }
                     }
                 }
             }
@@ -208,9 +218,12 @@ private class PanelMotion(
         dialog.onBackPressedDispatcher.addCallback(dialog, motion)
         dialog.setContentView(host)
         dialog.setOnCancelListener { dismiss() }
-        val colors = if(dark) intArrayOf(0xf53c3c3c.toInt(), 0xf71a1a1a.toInt())
-            else intArrayOf(0xf7fafafa.toInt(), 0xf3e8e8e8.toInt())
-        val background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+        // Use the same surfaces as cards and controls, including dark fullscreen overlays.
+        fun panelColors(blur: Boolean) = intArrayOf(
+            tint.copy(alpha = if (blur) .91f else .97f).toArgb(),
+            lower.copy(alpha = if (blur) .95f else .99f).toArgb()
+        )
+        val background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, panelColors(false)).apply {
             // Android reads a uniform round-rect outline for the compositor's blur radius.
             cornerRadius=radius
             setStroke(with(density) { 1.dp.roundToPx() }, stroke)
@@ -222,11 +235,7 @@ private class PanelMotion(
         val blurListener = if(Build.VERSION.SDK_INT >= 31) {
             window.setBackgroundBlurRadius(with(density) { 18.dp.roundToPx() })
             java.util.function.Consumer<Boolean> { enabled ->
-                background.colors = when {
-                    !enabled -> colors
-                    dark -> intArrayOf(0xd13c3c3c.toInt(),0xd91a1a1a.toInt())
-                    else -> intArrayOf(0xd9fafafa.toInt(),0xd9e8e8e8.toInt())
-                }
+                background.colors = panelColors(enabled)
             }.also { windowManager.addCrossWindowBlurEnabledListener(it) }
         } else null
         window.setGravity(when(placement) { GlassPlacement.SIDE->Gravity.END or Gravity.CENTER_VERTICAL;GlassPlacement.BOTTOM->Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL })
@@ -236,7 +245,7 @@ private class PanelMotion(
             else -> R.style.PocketDrawerAnimation
         })
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        WindowCompat.setDecorFitsSystemWindows(window,!immersive)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.setDimAmount(dim)
         dialog.show()
         WindowCompat.getInsetsController(window,view).apply {
@@ -259,36 +268,53 @@ private class PanelMotion(
     SideEffect {
         dialog.setCanceledOnTouchOutside(dismissOnOutside)
         val window = checkNotNull(dialog.window)
-        val height = if (side) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+        // WRAP_CONTENT is already capped at the system-bar-free height. In
+        // landscape use the full height below the status bar and inset once.
+        val height = when {
+            side -> ViewGroup.LayoutParams.MATCH_PARENT
+            windowSize.height < 480.dp && !immersive -> with(density) { maxHeight.roundToPx() }
+            else -> ViewGroup.LayoutParams.WRAP_CONTENT
+        }
         if (window.attributes.width != widthPx || window.attributes.height != height) window.setLayout(widthPx, height)
     }
 }
 
-@Composable internal fun FrostedSidePanel(onDismiss:()->Unit,content:@Composable ColumnScope.()->Unit) {
-    FrostedDialog(onDismiss,GlassPlacement.SIDE,immersive=true,tag="fullscreenEpisodePanel") {
-        Column(Modifier.fillMaxSize().padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
-    }
-}
-
-@Composable internal fun GlassAlertDialog(onDismissRequest:()->Unit,title:@Composable ()->Unit,text:@Composable ()->Unit,
-    confirmButton:@Composable ()->Unit,dismissButton:(@Composable ()->Unit)?=null,dismissOnOutside:Boolean=true) {
-    FrostedDialog(onDismissRequest,dismissOnOutside=dismissOnOutside) {
-        Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { ProvideTextStyle(MaterialTheme.typography.titleLarge,content=title) }
-                PocketClose(onDismissRequest)
+@OptIn(ExperimentalLayoutApi::class)
+@Composable internal fun GlassAlertDialog(
+    title: String, confirm: String, onDismissRequest: () -> Unit, onConfirm: () -> Unit,
+    destructive: Boolean = false, enabled: Boolean = true, editor: Boolean = false,
+    text: @Composable () -> Unit
+) {
+    val window = windowSizeDp()
+    val inline = editor && window.height < 480.dp && window.width >= 440.dp
+    FrostedDialog(onDismissRequest, dismissOnOutside = !editor) {
+        val focus = LocalFocusManager.current
+        val buttons: @Composable () -> Unit = {
+            SheetActions(confirm, {
+                if (editor) focus.clearFocus()
+                onConfirm()
+            }, "取消", onDismissRequest, enabled = enabled, destructive = destructive)
+        }
+        SheetFrame(title, onDismissRequest, modifier = Modifier.imePadding(), footer = if (inline) null else buttons) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                // While typing, bound the field to the visible area so only its text
+                // scrolls. Otherwise a large font can scroll the label and cursor away.
+                val viewport = Modifier.weight(1f)
+                val scroll = rememberScrollState()
+                Column(if (editor && WindowInsets.isImeVisible) viewport else viewport.verticalScroll(scroll)) {
+                    ProvideTextStyle(MaterialTheme.typography.bodyMedium, content = text)
+                }
+                if (inline) Box(Modifier.width(192.dp)) { buttons() }
             }
-            Box(Modifier.weight(1f,false)) { ProvideTextStyle(MaterialTheme.typography.bodyMedium,content=text) }
-            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp,androidx.compose.ui.Alignment.End)) { dismissButton?.invoke();confirmButton() }
         }
     }
 }
 
 @Composable internal fun GlassMenu(expanded:Boolean,onDismissRequest:()->Unit,title:String="选项",content:@Composable ColumnScope.()->Unit) {
-    if(expanded) FrostedDialog(onDismissRequest) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
-            SheetHeading(title, onDismissRequest)
-            content()
+    if (expanded) FrostedDialog(onDismissRequest) {
+        SheetFrame(title, onDismissRequest) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), content = content)
         }
     }
 }

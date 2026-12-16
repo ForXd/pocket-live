@@ -87,79 +87,86 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
     addedId: String?,
     onUpdate: (Subscription) -> Unit,
     onCancel: (String) -> Unit,
-    onDelete: (Subscription) -> Unit
+    onDelete: (Subscription) -> Unit,
+    onLive: () -> Unit
 ) {
     val rows = rememberSwipeRows(listState)
     val activeSources = remember(state.saved.subscriptions, state.saved.disabled) { state.saved.enabledSources() }
     val liveCount = remember(activeSources) { activeSources.count { it.kind == SourceKind.LIVE } }
-    LazyColumn(
-        modifier = Modifier.listPage().testTag("subscriptionsList").dismissSwipeOnBlankTap(rows),
-        state = listState,
-        contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 20.dp + LocalDockInset.current)
-    ) {
-        item(key = "header") {
-            PageHeading("订阅", inset = 0.dp) {
-                GlassIconButton(onClick = { rows.close(); onAdd() },
-                    accent = true, colors = accentButtonColors()) { Icon(painterResource(R.drawable.ic_add), "添加订阅") }
+    Column(Modifier.listPage()) {
+        PageHeading("订阅") {
+            if (liveCount > 0) GlassTextButton(onClick = { rows.close(); onLive() },
+                modifier = Modifier.testTag("openLive"), colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.tertiary)) {
+                Icon(painterResource(R.drawable.ic_live), null, Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("直播")
             }
+            GlassIconButton(onClick = { rows.close(); onAdd() },
+                accent = true, colors = accentButtonColors()) { Icon(painterResource(R.drawable.ic_add), "添加订阅") }
         }
-        if (state.saved.subscriptions.isNotEmpty()) item(key = "actions") {
-            FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(ActionGap)) {
-                Column(Modifier.padding(end = ActionGap), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val total = activeSources.size
-                    Text("已启用 $total 个源", style = MaterialTheme.typography.titleLarge)
-                    Text(if (total == 0) "点开订阅即可启用来源" else "点播 ${total - liveCount}  ·  直播 $liveCount",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (canShare) GlassButton(onClick = { rows.close(); onExport() }, colors = sourceButtonColors()) {
-                    Icon(painterResource(R.drawable.ic_share), null, Modifier.size(18.dp), tint = accentIcon)
-                    Spacer(Modifier.width(ActionGap))
-                    Text("分享片源")
-                }
-            }
-        }
-        if (state.saved.subscriptions.isEmpty()) item {
-            Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.fillMaxWidth()) {
-                EmptyPanel("还没有订阅", "添加订阅后，在首页搜索或浏览内容。", R.drawable.ic_library)
-                GlassButton(onClick=onAdd, colors=accentActionColors()) { Text("添加订阅") }
-            }
-        }
-        itemsIndexed(state.saved.subscriptions, key = { _, sub -> "subscription:${sub.id}" }) { index, sub ->
-            val lastIndex = state.saved.subscriptions.lastIndex
-            val shape = groupRowShape(index, lastIndex)
-            val importing = sub.id in state.importing
-            GroupRow(shape, index < lastIndex, Modifier.rowPlacement(this), dividerInset = preferenceIndent) {
-                SwipeActionCard(
-                    "swipeSubscription:${sub.id}", rows.openId == sub.id, { rows.setOpen(sub.id, it) },
-                    SwipeSlot * 2 + ActionGap, if (importing) "显示取消和删除" else "显示更新和删除",
-                    onDragStart = { if (rows.openId != sub.id) rows.close() },
-                    actions = { enabled ->
-                        SwipeTile(enabled, grouped = true, onClick = { rows.close(); if (importing) onCancel(sub.id) else onUpdate(sub) }) {
-                            if (importing) Icon(painterResource(R.drawable.ic_close), "取消更新") else Icon(painterResource(R.drawable.ic_refresh), sub.updateLabel, tint = accentIcon)
-                        }
-                        SwipeTile(enabled, grouped = true, modifier = Modifier.padding(end = ActionGap),
-                            onClick = { rows.close(); onDelete(sub) }, destructive = true) {
-                            Icon(painterResource(R.drawable.ic_delete), "删除订阅")
-                        }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().testTag("subscriptionsList").dismissSwipeOnBlankTap(rows),
+            state = listState,
+            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 20.dp + LocalDockInset.current)
+        ) {
+            if (state.saved.subscriptions.isNotEmpty()) item(key = "actions") {
+                FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(ActionGap)) {
+                    Column(Modifier.padding(end = ActionGap), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val total = activeSources.size
+                        Text("已启用 $total 个源", style = MaterialTheme.typography.titleLarge)
+                        Text(if (total == 0) "点开订阅即可启用来源" else "点播 ${total - liveCount}  ·  直播 $liveCount",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                ) { reveal ->
-                    val summary = when {
-                        importing -> "正在更新订阅…"
-                        sub.id == addedId -> "刚刚添加 · ${sub.listSummary(state.saved.disabled)}"
-                        else -> sub.listSummary(state.saved.disabled)
+                    if (canShare) GlassButton(onClick = { rows.close(); onExport() }, colors = sourceButtonColors()) {
+                        Icon(painterResource(R.drawable.ic_share), null, Modifier.size(18.dp), tint = accentIcon)
+                        Spacer(Modifier.width(ActionGap))
+                        Text("分享片源")
                     }
-                    PreferenceRow(sub.name, summary, { rows.activate { onOpen(sub) } },
-                        Modifier.testTag("subscription:${sub.id}"), reveal, leading = {
-                            val kind = sub.sources.firstOrNull()?.kind
-                            when {
-                                sub.sources.any { it.kind != kind } -> LibraryGlyph(R.drawable.ic_library)
-                                kind == SourceKind.LIVE -> LibraryGlyph(R.drawable.ic_live)
-                                else -> LibraryGlyph(R.drawable.ic_vod)
+                }
+            }
+            if (state.saved.subscriptions.isEmpty()) item {
+                Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.fillMaxWidth()) {
+                    EmptyPanel("还没有订阅", "添加订阅后，在首页搜索或浏览内容。", R.drawable.ic_library)
+                    GlassButton(onClick=onAdd, colors=accentActionColors()) { Text("添加订阅") }
+                }
+            }
+            itemsIndexed(state.saved.subscriptions, key = { _, sub -> "subscription:${sub.id}" }) { index, sub ->
+                val lastIndex = state.saved.subscriptions.lastIndex
+                val shape = groupRowShape(index, lastIndex)
+                val importing = sub.id in state.importing
+                GroupRow(shape, index < lastIndex, Modifier.rowPlacement(this), dividerInset = preferenceIndent) {
+                    SwipeActionCard(
+                        "swipeSubscription:${sub.id}", rows.openId == sub.id, { rows.setOpen(sub.id, it) },
+                        SwipeSlot * 2 + ActionGap, if (importing) "显示取消和删除" else "显示更新和删除",
+                        onDragStart = { if (rows.openId != sub.id) rows.close() },
+                        actions = { enabled ->
+                            SwipeTile(enabled, grouped = true, onClick = { rows.close(); if (importing) onCancel(sub.id) else onUpdate(sub) }) {
+                                if (importing) Icon(painterResource(R.drawable.ic_close), "取消更新") else Icon(painterResource(R.drawable.ic_refresh), sub.updateLabel, tint = accentIcon)
                             }
-                        }) {
-                        if (importing) PocketLoading(compact = true)
-                        else PreferenceChevron()
+                            SwipeTile(enabled, grouped = true, modifier = Modifier.padding(end = ActionGap),
+                                onClick = { rows.close(); onDelete(sub) }, destructive = true) {
+                                Icon(painterResource(R.drawable.ic_delete), "删除订阅")
+                            }
+                        }
+                    ) { reveal ->
+                        val summary = when {
+                            importing -> "正在更新订阅…"
+                            sub.id == addedId -> "刚刚添加 · ${sub.listSummary(state.saved.disabled)}"
+                            else -> sub.listSummary(state.saved.disabled)
+                        }
+                        PreferenceRow(sub.name, summary, { rows.activate { onOpen(sub) } },
+                            Modifier.testTag("subscription:${sub.id}"), reveal, leading = {
+                                val kind = sub.sources.firstOrNull()?.kind
+                                when {
+                                    sub.sources.any { it.kind != kind } -> LibraryGlyph(R.drawable.ic_library)
+                                    kind == SourceKind.LIVE -> LibraryGlyph(R.drawable.ic_live)
+                                    else -> LibraryGlyph(R.drawable.ic_vod)
+                                }
+                            }) {
+                            if (importing) PocketLoading(compact = true)
+                            else PreferenceChevron()
+                        }
                     }
                 }
             }
@@ -218,10 +225,15 @@ internal fun groupRowShape(index: Int, lastIndex: Int): Shape = when {
             Box {
                 GlassIconButton(onClick = { keyboard?.hide(); showActions = true }) { Icon(painterResource(R.drawable.ic_more), "订阅选项") }
                 GlassMenu(title="订阅选项",expanded = showActions, onDismissRequest = { showActions = false }) {
-                    DropdownMenuItem(text = { Text(if (importing) "取消更新" else sub.updateLabel) },
-                        onClick = { showActions = false; if (importing) onCancel() else onUpdate() })
-                    DropdownMenuItem(text = { Text("删除订阅", color = MaterialTheme.colorScheme.error) },
-                        onClick = { showActions = false; onDelete() })
+                    SheetMenuAction(if (importing) "取消更新" else sub.updateLabel,
+                        if (importing) R.drawable.ic_close else R.drawable.ic_refresh) {
+                        showActions = false
+                        if (importing) onCancel() else onUpdate()
+                    }
+                    SheetMenuAction("删除订阅", R.drawable.ic_delete, destructive = true) {
+                        showActions = false
+                        onDelete()
+                    }
                 }
             }
         }

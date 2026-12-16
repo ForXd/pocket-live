@@ -153,9 +153,9 @@ internal val preferenceIndent
                 scaleY = scaleX
             }) else Spacer(Modifier.size(14.dp))
         } } else null,
-        colors=FilterChipDefaults.filterChipColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow,
-            labelColor=MaterialTheme.colorScheme.onSurfaceVariant,selectedContainerColor=MaterialTheme.colorScheme.primary,
-            selectedLabelColor=MaterialTheme.colorScheme.onPrimary,selectedLeadingIconColor=MaterialTheme.colorScheme.onPrimary))
+        colors=FilterChipDefaults.filterChipColors(containerColor=MaterialTheme.colorScheme.surfaceContainerHigh,
+            labelColor=MaterialTheme.colorScheme.onSurfaceVariant,selectedContainerColor=MaterialTheme.colorScheme.tertiary,
+            selectedLabelColor=MaterialTheme.colorScheme.onTertiary,selectedLeadingIconColor=MaterialTheme.colorScheme.onTertiary))
 }
 
 /** Shared filled search surface used by home and history, without a decorative outline. */

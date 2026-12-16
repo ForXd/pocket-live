@@ -67,7 +67,7 @@ class BrowseMotionDeviceTest {
         ui.runOnIdle { assertEquals(4, taps) }
     }
 
-    @Test fun tabsStayInPlaceAndLiveCanReturnToTop() {
+    @Test fun twoTabsShareTheSameSearchTarget() {
         val source = Source("频道列表", "https://fixture.test/live", SourceKind.LIVE)
         val saved = Saved(subscriptions=listOf(Subscription("live", "直播源", source.url, 1, listOf(source))))
         val state = UiState(loading=false, saved=saved, liveSourceKey=source.key,
@@ -82,18 +82,35 @@ class BrowseMotionDeviceTest {
                 }
             }
         }
-        ui.onNodeWithTag("browseChannels").performClick()
-        val live = ui.onNodeWithTag("liveTab")
+        val catalog = ui.onNodeWithText("分类")
+        val search = ui.onNodeWithTag("openSearch")
         val indicator = ui.onNodeWithTag("discoveryTabIndicator", useUnmergedTree=true)
-        val initial = live.getUnclippedBoundsInRoot()
+        val initial = catalog.getUnclippedBoundsInRoot()
+        val action = search.getUnclippedBoundsInRoot()
         val line = indicator.getUnclippedBoundsInRoot()
-        ui.onNodeWithText("分类").performClick()
-        assertEquals(initial, live.getUnclippedBoundsInRoot())
-        live.performClick()
-        assertEquals(initial, live.getUnclippedBoundsInRoot())
+        catalog.performClick()
+        assertEquals(initial, catalog.getUnclippedBoundsInRoot())
+        assertEquals(action, search.getUnclippedBoundsInRoot())
         val finalLine = indicator.getUnclippedBoundsInRoot()
         assertEquals((line.right-line.left).value, (finalLine.right-finalLine.left).value, 1f)
         assertEquals((initial.left+initial.right).value/2, (finalLine.left+finalLine.right).value/2, 1f)
+        ui.onNodeWithTag("liveChannels").assertDoesNotExist()
+    }
+
+    @Test fun subscribedChannelsCanReturnToTop() {
+        val source = Source("频道列表", "https://fixture.test/live", SourceKind.LIVE)
+        val state = UiState(loading=false, liveSourceKey=source.key,
+            liveChannels=List(50) { Video(source, it.toString(), "频道$it") })
+        ui.runOnUiThread {
+            val model = ViewModelProvider(ui.activity)[AppModel::class.java]
+            ui.activity.setContent {
+                PocketTheme {
+                    Box(Modifier.safeDrawingPadding().width(360.dp)) {
+                        LiveScreen(state, model, "", "", emptyList(), {}, {}, {}, {}, {})
+                    }
+                }
+            }
+        }
         ui.onNodeWithTag("liveChannels").performScrollToIndex(24)
         ui.onNodeWithTag("backToTop").assertHeightIsAtLeast(48.dp).performClick()
         ui.onNodeWithTag("liveChannel:频道0").assertIsDisplayed()

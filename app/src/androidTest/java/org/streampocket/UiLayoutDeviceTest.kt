@@ -189,7 +189,9 @@ class UiLayoutDeviceTest {
                 assertTrue("Caption and progress must not overlap",title.top > hero.bottom && title.right < resume.left)
                 assertEquals("Cover fills the touch target",ui.onNodeWithTag("fanPoster:0").getUnclippedBoundsInRoot(),hero)
                 if(!missingHero) assertEquals(hero,ui.onNode(artwork,useUnmergedTree=true).getUnclippedBoundsInRoot())
-                ui.onNodeWithText("口袋片源").assertIsDisplayed()
+                ui.onNodeWithText("口袋片源").assertDoesNotExist()
+                ui.onNodeWithTag("browseChannels").assertDoesNotExist()
+                ui.onNodeWithText("直播").assertDoesNotExist()
                 capture("design-home")
                 if (InstrumentationRegistry.getArguments().getString("resumeOnly")=="true") {
                     ui.onNodeWithTag("homeResume").performScrollTo().performClick()
@@ -217,8 +219,7 @@ class UiLayoutDeviceTest {
                     }
                     return
                 }
-                ui.onNodeWithTag("browseChannels").performClick()
-                for(label in listOf("推荐","分类","直播")) {
+                for(label in listOf("推荐","分类")) {
                     val results=mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
                     ui.onNodeWithText(label,useUnmergedTree=true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(results) }
                     val layout=results.single()
@@ -444,9 +445,10 @@ class UiLayoutDeviceTest {
                 for((tag,name) in listOf("catalogSourcePicker" to "catalog-source","catalogGenrePicker" to "genre","discoverySort" to "sort")) {
                     ui.onNodeWithTag(tag).performClick();capture("sheet-$name");back()
                 }
-                ui.onNodeWithTag("liveTab").performClick()
+                ui.onNodeWithTag("nav:1").performClick()
+                ui.onNodeWithTag("openLive").performClick()
                 ui.waitUntil(10000) { model.state.value.liveChannels.size==3 }
-                noHomeBack();assertRightRail("liveRefresh");capture("design-live")
+                ui.onNodeWithContentDescription("返回订阅").assertIsDisplayed();assertRightRail("liveRefresh");capture("design-live")
                 ui.onNodeWithTag("liveSourcePicker").performClick();capture("sheet-live-source");back()
                 val frames=PlaybackMetrics.frames
                 ui.onNodeWithTag("liveChannel:山海综合").performClick()
@@ -462,6 +464,9 @@ class UiLayoutDeviceTest {
                 ui.onNodeWithContentDescription("更多播放选项").performClick();capture("sheet-live-options")
                 ui.onNodeWithContentDescription("关闭").performClick()
                 ui.onNodeWithContentDescription("返回频道").performClick()
+                ui.onNodeWithContentDescription("返回订阅").performClick()
+                ui.onNodeWithTag("openLive").assertIsDisplayed()
+                ui.onNodeWithTag("nav:0").performClick()
                 ui.onNodeWithText("推荐").performClick()
                 ui.onNodeWithTag("recommendationGrid").performScrollToNode(hasTestTag("recommendation:1"))
                 ui.onNodeWithTag("recommendation:1").performClick()
@@ -707,9 +712,7 @@ class UiLayoutDeviceTest {
             }
 
             ui.onNodeWithTag("nav:0").performClick()
-            ui.onNodeWithTag("browseChannels").performClick()
             ui.onNodeWithText("推荐",useUnmergedTree=true).performClick()
-            ui.onNodeWithTag("closeChannels").performClick()
             ui.runOnIdle { model.setContinueWatching(false) }
             ui.waitUntil(5000) { !model.state.value.saved.showContinueWatching }
             val grid=ui.onNodeWithTag("recommendationGrid")

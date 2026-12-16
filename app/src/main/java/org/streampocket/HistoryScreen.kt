@@ -5,14 +5,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material3.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.*
@@ -100,7 +97,7 @@ private enum class HistoryView(val label: String) {
                 }
                 if (appliedFilters.isNotEmpty()) {
                     Badge(modifier=Modifier.align(Alignment.TopEnd).offset(x=3.dp,y=(-3).dp).clearAndSetSemantics {},
-                        containerColor=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary) {
+                        containerColor=MaterialTheme.colorScheme.tertiary,contentColor=MaterialTheme.colorScheme.onTertiary) {
                         Text(appliedFilters.size.toString())
                     }
                 }
@@ -114,7 +111,7 @@ private enum class HistoryView(val label: String) {
             if (history.isNotEmpty()) GlassIconButton(onClick={manageOpen=true}, colors=accentButtonColors()) { Icon(painterResource(R.drawable.ic_more), "管理观看历史") }
         }
         if(manageOpen) GlassMenu(true, {manageOpen=false}, "管理观看历史") {
-            DropdownMenuItem(text={Text("清空全部观看历史",color=MaterialTheme.colorScheme.error)},onClick={manageOpen=false;clearing=true})
+            SheetMenuAction("清空全部观看历史", R.drawable.ic_delete, destructive = true) { manageOpen = false; clearing = true }
         }
         if(searchOpen) CollapsingHomeSearch(searchScroll,statusBars=false) {
             SearchHeader(back={keyboard?.hide(); returnMotion.commit(closeSearch)},backLabel="返回观看历史",trailing=filterAction) {
@@ -125,35 +122,40 @@ private enum class HistoryView(val label: String) {
                 }
             }
         }
-        if(filtersOpen) HandleOnlySheet(onDismissRequest={filtersOpen=false}) {
-            SheetSystemBars()
+        if (filtersOpen) HandleOnlySheet(onDismissRequest = { filtersOpen = false }) {
             var draftPeriod by rememberSaveable { mutableStateOf(period) }
             var draftKind by rememberSaveable { mutableStateOf(kind) }
             var draftSource by rememberSaveable { mutableStateOf(source) }
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal=PageGutter,vertical=16.dp)) {
-                SheetHeading("筛选历史") { filtersOpen=false }
-                Text("时间",style=MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    HistoryPeriod.entries.forEach { option ->
-                        ContentFilterChip(draftPeriod==option,{draftPeriod=option},label={Text(option.label)},modifier=Modifier.testTag("historyPeriod:${option.name}"))
+            SheetFrame("筛选历史", { filtersOpen = false }, footer = {
+                SheetActions("应用", {
+                    if (kind != draftKind) view = HistoryView.ALL
+                    period = draftPeriod
+                    source = draftSource
+                    kind = draftKind
+                    filtersOpen = false
+                    listState.requestScrollToItem(0)
+                }, "重置", {
+                    draftSource = null
+                    draftPeriod = HistoryPeriod.ALL
+                    draftKind = HistoryKind.ALL
+                })
+            }) {
+                LazyColumn(Modifier.fillMaxWidth().testTag("historyFilterOptions")) {
+                    item {
+                        SheetSection("时间")
+                        ChoiceGrid(HistoryPeriod.entries, { it.label }, { it == draftPeriod }, { "historyPeriod:${it.name}" }) { draftPeriod = it }
                     }
-                }
-                Text("来源",style=MaterialTheme.typography.titleSmall)
-                LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    item { ContentFilterChip(draftSource==null,{draftSource=null},label={Text("全部来源")},modifier=Modifier.testTag("historySource")) }
-                    items(sources,key={it.key}) { item -> ContentFilterChip(draftSource==item.key,{draftSource=item.key},label={Text(item.name)},modifier=Modifier.testTag("historySource:${item.key}")) }
-                }
-                Text("类型",style=MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    HistoryKind.entries.forEach { option -> ContentFilterChip(draftKind==option,{draftKind=option},label={Text(option.label)}) }
-                }
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    GlassTextButton(onClick={draftSource=null;draftPeriod=HistoryPeriod.ALL;draftKind=HistoryKind.ALL}) { Text("重置筛选") }
-                    GlassButton(onClick={
-                        if (kind != draftKind) view = HistoryView.ALL
-                        period=draftPeriod;source=draftSource;kind=draftKind;filtersOpen=false
-                        listState.requestScrollToItem(0)
-                    },modifier=Modifier.weight(1f)) { Text("应用") }
+                    item {
+                        SheetSection("类型")
+                        ChoiceGrid(HistoryKind.entries, { it.label }, { it == draftKind }, { "historyKind:${it.name}" }) { draftKind = it }
+                    }
+                    item {
+                        SheetSection("来源")
+                        SheetChoiceRow("全部来源", draftSource == null, Modifier.testTag("historySource")) { draftSource = null }
+                    }
+                    items(sources, key = { it.key }) { item ->
+                        SheetChoiceRow(item.name, draftSource == item.key, Modifier.testTag("historySource:${item.key}")) { draftSource = item.key }
+                    }
                 }
             }
         }
@@ -246,12 +248,15 @@ private enum class HistoryView(val label: String) {
     }
     }
     pendingRemoval?.let { group ->
-        GlassAlertDialog(onDismissRequest={pendingRemoval=null},title={Text("删除此作品的观看记录？")},
-            text={Text("将删除《${VideoGroups.familyTitle(group.latest.playback.video)}》的观看断点。")},
-            confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={remove(group.key);pendingRemoval=null}) { Text("删除") }},
-            dismissButton={GlassTextButton(onClick={pendingRemoval=null}) { Text("取消") }})
+        GlassAlertDialog("删除此作品的观看记录？", "删除", { pendingRemoval = null },
+            { remove(group.key); pendingRemoval = null }, destructive = true) {
+            Text("将删除《${VideoGroups.familyTitle(group.latest.playback.video)}》的观看断点。")
+        }
     }
-    if(clearing) GlassAlertDialog(onDismissRequest={clearing=false},title={Text("清空全部观看历史？")},text={Text("将删除全部 ${history.size} 条观看记录及其断点。")},confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={clear();clearing=false}) { Text("清空") }},dismissButton={GlassTextButton(onClick={clearing=false}) { Text("取消") }})
+    if (clearing) GlassAlertDialog("清空全部观看历史？", "清空", { clearing = false },
+        { clear(); clearing = false }, destructive = true) {
+        Text("将删除全部 ${history.size} 条观看记录及其断点。")
+    }
 }
 
 internal fun Modifier.rowPlacement(scope: androidx.compose.foundation.lazy.LazyItemScope): Modifier =

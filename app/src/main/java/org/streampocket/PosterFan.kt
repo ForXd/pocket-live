@@ -30,6 +30,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -55,7 +56,7 @@ internal fun fanTarget(cursor: Float, origin: Int, count: Int): Int {
 
 @Composable internal fun PosterFan(
     items: List<Spotlight>, index: Int, model: AppModel, searchTitle: (String) -> Unit,
-    chartControls: @Composable () -> Unit, select: (Int) -> Unit
+    availableHeight: Dp, select: (Int) -> Unit
 ) {
     val current = items[index]
     val video = current.video
@@ -101,24 +102,21 @@ internal fun fanTarget(cursor: Float, origin: Int, count: Int): Int {
             if (playback == null) model.openRecommendation(video) else model.open(video)
         }
     }
-    val window = windowSizeDp()
     val colors = MaterialTheme.colorScheme
     val dark = LocalPocketDark.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val landscape = window.height < 480.dp && maxWidth >= 440.dp
-        // Reserve room for both chart rows even while closed, so toggling them never resizes a cover.
+        val landscape = availableHeight < 320.dp && maxWidth >= 440.dp
+        // Account for the two filter rows and the dock before sizing a small portrait cover.
         val caption = with(LocalDensity.current) {
             maxOf(54.dp, MaterialTheme.typography.headlineMedium.lineHeight.toDp() +
                 MaterialTheme.typography.bodyMedium.lineHeight.toDp())
         }
-        val usable = window.height - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() - LocalDockInset.current
-        val chartHeight = IconTarget * 2 + 9.dp
-        val captionHeight = 15.dp + caption + 24.dp
-        val reelHeight = usable - HomeHeadingHeight - 12.dp - chartHeight - captionHeight - 8.dp
-        val minReel = 160.dp
+        // Dots, caption padding, divider and breathing room above the floating dock.
+        val reelHeight = availableHeight - 15.dp - 8.dp - if (landscape) 0.dp else caption + 24.dp + 9.dp
+        val minReel = if (landscape) 112.dp else 160.dp
         val tight = !landscape && reelHeight < minReel * .74f
         val maxReel = (reelHeight / .74f).coerceAtLeast(minReel)
-        val width = if (landscape) minOf(maxWidth * .40f, window.height * .62f, 264.dp)
+        val width = if (landscape) minOf(maxWidth * .40f, maxReel, 264.dp)
             else minOf(maxWidth + PageGutter * 2, 462.dp, maxReel)
         val cover = width * .445f
         val stride = with(LocalDensity.current) { width.toPx() * .34f }
@@ -273,17 +271,12 @@ internal fun fanTarget(cursor: Float, origin: Int, count: Int): Int {
             if (landscape) Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(32.dp)) {
                 Column(horizontalAlignment=Alignment.CenterHorizontally) { reel() }
-                Column(Modifier.weight(1f)) {
-                    controls()
-                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = .74f))
-                    chartControls()
-                }
+                Column(Modifier.weight(1f)) { controls() }
             } else {
                 reel()
                 controls()
                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = .74f))
                 if (!tight) Spacer(Modifier.height(8.dp))
-                chartControls()
             }
         }
     }

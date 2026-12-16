@@ -19,7 +19,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.LocalConfiguration
@@ -265,27 +264,21 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
     if(optionsOpen && !pip) {
         FrostedDialog(onDismissRequest={optionsOpen=false},placement=if(full) GlassPlacement.SIDE else GlassPlacement.BOTTOM,immersive=full,tag="playbackOptions") {
             BackHandler { optionsOpen=false }
-            Surface(shape=MaterialTheme.shapes.extraLarge,color=Color.Transparent) {
-                Column(Modifier.fillMaxWidth().then(if(full) Modifier.fillMaxHeight() else Modifier.heightIn(max=(windowSize.height.value*.88f).dp)).padding(20.dp)) {
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text("播放选项",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
-                        PocketClose({optionsOpen=false})
-                    }
-                    Column(Modifier.weight(1f,false).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                        PlaybackTrackSettings(playerView?.player,isLive || playerView?.player?.isCurrentMediaItemLive==true) { speed -> playerView?.chooseSpeed(speed) }
-                        var showGestures by remember { mutableStateOf(false) }
-                        GlassTextButton(onClick={showGestures=!showGestures}) { Text(if(showGestures) "收起手势说明" else "全屏手势说明") }
-                        if(showGestures) Text(fullscreenGestureHelp(isLive || playerView?.player?.isCurrentMediaItemLive==true),
-                            style=MaterialTheme.typography.bodyMedium)
-                        SettingSwitch("流畅优先",if (isLive) "有多种清晰度时优先选择 720p 及以下" else "优先选择 720p 及以下。仅有一种清晰度时可尝试换源。",state.smoothPlayback,onCheckedChange=model::smoothPlayback)
-                        BufferingLabel { health }
-                        if(state.saved.adFilter) Text(filterSummary.ifBlank { "广告过滤已启用" }+" · 可在设置页关闭",style=MaterialTheme.typography.bodySmall)
-                        if(!isLive && state.detailLoading) LoadingStatus("正在加载选集…")
-                        else if(!isLive && !hasEpisodes) {
-                            Text("选集暂不可用",style=MaterialTheme.typography.bodySmall)
-                            GlassTextButton(onClick=model::retryPlaybackDetail) { Text("重试选集") }
-                        }
-
+            SheetFrame("播放选项", { optionsOpen = false },
+                modifier = if (full) Modifier.fillMaxHeight().padding(top = 12.dp) else Modifier) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PlaybackTrackSettings(playerView?.player,isLive || playerView?.player?.isCurrentMediaItemLive==true) { speed -> playerView?.chooseSpeed(speed) }
+                    var showGestures by remember { mutableStateOf(false) }
+                    GlassTextButton(onClick={showGestures=!showGestures}) { Text(if(showGestures) "收起手势说明" else "全屏手势说明") }
+                    if(showGestures) Text(fullscreenGestureHelp(isLive || playerView?.player?.isCurrentMediaItemLive==true),
+                        style=MaterialTheme.typography.bodyMedium)
+                    SettingSwitch("流畅优先",if (isLive) "有多种清晰度时优先选择 720p 及以下" else "优先选择 720p 及以下。仅有一种清晰度时可尝试换源。",state.smoothPlayback,onCheckedChange=model::smoothPlayback)
+                    BufferingLabel { health }
+                    if(state.saved.adFilter) Text(filterSummary.ifBlank { "广告过滤已启用" }+" · 可在设置页关闭",style=MaterialTheme.typography.bodySmall)
+                    if(!isLive && state.detailLoading) LoadingStatus("正在加载选集…")
+                    else if(!isLive && !hasEpisodes) {
+                        Text("选集暂不可用",style=MaterialTheme.typography.bodySmall)
+                        GlassTextButton(onClick=model::retryPlaybackDetail) { Text("重试选集") }
                     }
                 }
             }
@@ -301,21 +294,17 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
     if (episodesOpen && !pip && isLive) {
         PlayerChannels(state.channels, channelIndex, full, ::tune) { episodesOpen = false }
     }
-    if(episodesOpen && !pip && !full && !isLive) {
-        LaunchedEffect(episodesOpen) { playerView?.cancelGestures(keepLockedSpeed=true) }
-        FrostedDialog(onDismissRequest={episodesOpen=false}) {
-            BackHandler { episodesOpen=false }
-            Surface(modifier=Modifier.widthIn(max=600.dp).fillMaxWidth(.94f),shape=MaterialTheme.shapes.extraLarge,color=Color.Transparent) {
-                Column(Modifier.heightIn(max=(windowSize.height.value*.8f).dp).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                            Text("选集",style=MaterialTheme.typography.titleLarge)
-                            Text("正在播放 · ${playback.video.title}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        }
-                        PocketClose({episodesOpen=false})
-                    }
-                    PlayerCollectionBrowser(playback,matchingDetail,state,model,{playerView?.cancelGestures(keepLockedSpeed=true);episodesOpen=false},Modifier.weight(1f,false))
-                }
+    if (episodesOpen && !pip && !isLive) {
+        if (!full) LaunchedEffect(episodesOpen) { playerView?.cancelGestures(keepLockedSpeed = true) }
+        FrostedDialog({ episodesOpen = false }, placement = if (full) GlassPlacement.SIDE else GlassPlacement.BOTTOM,
+            immersive = full, tag = if (full) "fullscreenEpisodePanel" else "glassDialog") {
+            SheetFrame("选集", { episodesOpen = false },
+                modifier = if (full) Modifier.fillMaxHeight().padding(top = 12.dp) else Modifier,
+                subtitle = "正在播放 · ${playback.video.title}") {
+                PlayerCollectionBrowser(playback, matchingDetail, state, model, {
+                    playerView?.cancelGestures(keepLockedSpeed = true)
+                    episodesOpen = false
+                }, Modifier.weight(1f, fill = full))
             }
         }
     }
@@ -471,16 +460,6 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
         }
         }
 
-        if(full && episodesOpen && !pip && !isLive) FrostedSidePanel(onDismiss={episodesOpen=false}) {
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Text("选集",style=MaterialTheme.typography.titleLarge)
-                    Text("正在播放 · ${playback.video.title}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
-                }
-                PocketClose({episodesOpen=false})
-            }
-            PlayerCollectionBrowser(playback,matchingDetail,state,model,{playerView?.cancelGestures(keepLockedSpeed=true);episodesOpen=false},Modifier.weight(1f))
-        }
         if(showFullscreenHeader) {
             val oneRow = usableWidth >= 760.dp && density.fontScale <= 1.3f
             FullscreenHeader(
@@ -593,11 +572,10 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
 @Composable private fun PlayerChannels(
     channels: List<Video>, current: Int, full: Boolean, tune: (Video) -> Unit, close: () -> Unit
 ) {
-    val height = if (full) Modifier.fillMaxHeight() else Modifier.heightIn(max = windowSizeDp().height * .8f)
+    val height = if (full) Modifier.fillMaxHeight().padding(top = 12.dp) else Modifier
     FrostedDialog(close, placement = if (full) GlassPlacement.SIDE else GlassPlacement.BOTTOM,
         immersive = full, tag = "playerChannels") {
-        Column(Modifier.fillMaxWidth().then(height).padding(horizontal = PageGutter, vertical = 12.dp)) {
-            SheetHeading("频道 · ${channels.size}", close)
+        SheetFrame("频道 · ${channels.size}", close, modifier = height) {
             val list = rememberLazyListState(initialFirstVisibleItemIndex = current.coerceAtLeast(0))
             LazyColumn(state = list, modifier = Modifier.weight(1f, fill = full)) {
                 items(channels.size) { i ->
@@ -605,7 +583,7 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
                     val active = i == current
                     val colors = MaterialTheme.colorScheme
                     Surface(onClick = { tune(channel) }, shape = MaterialTheme.shapes.medium,
-                        color = if (active) colors.surfaceContainer else Color.Transparent,
+                        color = if (active) colors.tertiaryContainer else Color.Transparent,
                         border = if (active) BorderStroke(1.dp, colors.tertiary) else null,
                         contentColor = colors.onSurface,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("playerChannel:$i")
@@ -658,7 +636,7 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
                 val fraction = progress[episode.url]?.let(::watchFraction)
                 Surface(onClick = { if (!active) select(episode) },
                     shape = MaterialTheme.shapes.medium,
-                    color = if (active) colors.primaryContainer else colors.surfaceContainer,
+                    color = if (active) colors.tertiaryContainer else colors.surfaceContainer,
                     contentColor = if (active) colors.onPrimaryContainer else colors.onSurface,
                     border = if (active) BorderStroke(1.dp, colors.tertiary) else null,
                     modifier = Modifier.widthIn(min = 64.dp, max = 148.dp).heightIn(min = IconTarget)

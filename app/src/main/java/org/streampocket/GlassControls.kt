@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.round
@@ -68,8 +67,6 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
         colors=colors,contentPadding=contentPadding,content=content)
 }
 
-/** Controls share the parent backdrop, using light translucent tint rather than opaque paint. */
-@Composable internal fun glassFill(selected:Boolean=false)=MaterialTheme.colorScheme.primary.copy(alpha=if(MaterialTheme.colorScheme.surface.luminance()<.5f) { if(selected) .20f else .10f } else { if(selected) .12f else .04f })
 @Composable internal fun GlassButton(onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,
     shape:Shape=MaterialTheme.shapes.medium,border:BorderStroke?=null,
     colors:ButtonColors=ButtonDefaults.filledTonalButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainerHigh,contentColor=MaterialTheme.colorScheme.onSurface),
@@ -144,11 +141,11 @@ internal val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp
 @Composable internal fun MediaProbeIndicator(status:ProbeStatus?,modifier:Modifier=Modifier,textModifier:Modifier=Modifier) {
     if(status==null || status==ProbeStatus.UNCHECKED) return
     val ready=status==ProbeStatus.READY
-    val activeTint=MaterialTheme.colorScheme.tertiary
+    val activeTint=playbackSuccess
     val foreground=if(ready) activeTint else MaterialTheme.colorScheme.onSurfaceVariant
     Row(modifier.background(if(ready) activeTint.copy(alpha=.10f) else Color.Transparent,MaterialTheme.shapes.small).padding(horizontal=8.dp,vertical=4.dp),
         verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        if(ready) Box(Modifier.size(6.dp).background(activeTint,androidx.compose.foundation.shape.CircleShape))
+        if(ready) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(14.dp), tint = activeTint)
         Text(status.label,textModifier,style=MaterialTheme.typography.labelMedium,color=foreground)
     }
 }
@@ -368,16 +365,9 @@ private val dockIconArrival = keyframes<Float> {
 
 @Composable internal fun PocketClose(onClick: () -> Unit) {
     GlassIconButton(onClick = onClick, shape = androidx.compose.foundation.shape.CircleShape,
-        colors = IconButtonDefaults.iconButtonColors(containerColor = glassFill(),
+        colors = IconButtonDefaults.iconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface)) {
         Icon(painterResource(R.drawable.ic_close), "关闭")
-    }
-}
-
-@Composable internal fun SheetHeading(title:String, close:()->Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style=MaterialTheme.typography.titleLarge)
-        PocketClose(close)
     }
 }
 

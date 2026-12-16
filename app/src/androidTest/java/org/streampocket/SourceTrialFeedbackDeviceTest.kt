@@ -12,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.*
@@ -20,6 +22,40 @@ import org.junit.Test
 
 class SourceTrialFeedbackDeviceTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+
+    @Test fun onlyVerifiedSourcesUseReadableGreenInBothThemes() {
+        val video = Video(Source("片库", "https://fixture.test/api"), "1", "星河漫游")
+        var mode by mutableStateOf(ThemeMode.LIGHT)
+        var status by mutableStateOf(ProbeStatus.UNCHECKED)
+        ui.runOnUiThread {
+            ui.activity.setContent {
+                PocketTheme(mode) {
+                    Surface(Modifier.fillMaxWidth().safeDrawingPadding()) {
+                        SourceChoices(listOf(video), null, mapOf(video.probeKey() to status), emptyMap(),
+                            choose = {}, searchResults = true, allowUncheckedDetails = true)
+                    }
+                }
+            }
+        }
+        val badge = ui.onNodeWithTag("probe:1", useUnmergedTree = true)
+        for (theme in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+            for (trial in ProbeStatus.entries) {
+                ui.runOnIdle { mode = theme; status = trial }
+                badge.assertTextEquals(if (trial == ProbeStatus.UNCHECKED) "未试播" else trial.label)
+                val pixels = badge.captureToImage().toPixelMap()
+                val background = pixels[0, 0].luminance()
+                var verifiedPixels = 0
+                for (y in 0 until pixels.height) for (x in 0 until pixels.width) {
+                    val ink = pixels[x, y]
+                    if (ink.green - ink.red < .15f || ink.green - ink.blue < .08f) continue
+                    val luma = ink.luminance()
+                    if ((maxOf(background, luma) + .05f) / (minOf(background, luma) + .05f) >= 4.5f) verifiedPixels++
+                }
+                if (trial == ProbeStatus.READY) assertTrue("$theme needs legible green success text", verifiedPixels > 5)
+                else assertEquals("$theme $trial must not suggest success", 0, verifiedPixels)
+            }
+        }
+    }
 
     @Test fun confirmationFadesOnceAndKeepsSourceInPlace() {
         val video = Video(Source("星河片库", "https://fixture.test/api"), "1", "星河漫游")

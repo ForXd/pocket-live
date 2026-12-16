@@ -24,16 +24,13 @@ import androidx.compose.ui.unit.dp
     select: (PlaybackAlternative) -> Unit, retry: () -> Unit, close: () -> Unit
 ) {
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = MaterialTheme.colorScheme.tertiary
     val ready = alternatives.count { it.probeStatus == ProbeStatus.READY }
     FrostedDialog(close, placement = if (fullscreen) GlassPlacement.SIDE else GlassPlacement.BOTTOM,
         immersive = fullscreen, tag = "alternativePanel", sideFraction = 305f / 720f) {
-        Column(Modifier.fillMaxWidth().then(if (fullscreen) Modifier.fillMaxHeight() else Modifier)
-            .padding(start = 20.dp, end = 20.dp, bottom = 12.dp)) {
-            if (fullscreen) Spacer(Modifier.height(8.dp))
-            SheetHeading("切换同集来源", close)
-            Text("${playback.video.title} · ${playback.episode.name}", Modifier.padding(bottom = 12.dp),
-                style = MaterialTheme.typography.bodySmall, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        SheetFrame("切换同集来源", close,
+            modifier = if (fullscreen) Modifier.fillMaxHeight().padding(top = 12.dp) else Modifier,
+            subtitle = "${playback.video.title} · ${playback.episode.name}") {
             LazyColumn(Modifier.weight(1f, fill = fullscreen).testTag("playbackAlternatives")) {
                 item {
                     Row(Modifier.fillMaxWidth().heightIn(min = IconTarget).toggleable(value = keepPosition, role = Role.Switch, onValueChange = changeKeepPosition)
@@ -57,7 +54,7 @@ import androidx.compose.ui.unit.dp
                             ready > 0 -> "已验证 $ready 个可用来源"
                             loading -> "正在试播同集来源…"
                             else -> "暂无可用来源"
-                        }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = if (ready > 0) accent else secondary)
+                        }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = if (ready > 0) playbackSuccess else secondary)
                         if (!loading) GlassTextButton(onClick = retry) { Text("重新查找") }
                     }
                 }

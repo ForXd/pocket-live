@@ -47,14 +47,14 @@ import androidx.compose.ui.unit.dp
 ) {
     val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
-    val fill = if (active) colors.primary else colors.surfaceContainerLow
-    val ink = if (active) colors.onPrimary else colors.onSurfaceVariant
+    val fill = if (active) colors.tertiary else colors.surfaceContainerLow
+    val ink = if (active) colors.onTertiary else colors.onSurfaceVariant
     Box(modifier.sizeIn(minWidth = IconTarget, minHeight = IconTarget)
         .selectable(active, interactionSource = interactions, indication = null, role = Role.Tab, onClick = onSelect),
         contentAlignment = Alignment.Center) {
         Box(Modifier.clip(MaterialTheme.shapes.medium)
             .background(fill)
-            .compactFeedback(interactions, MaterialTheme.shapes.medium)
+            .compactFeedback(interactions, MaterialTheme.shapes.medium, ink = ink)
             .heightIn(min = 34.dp).padding(horizontal = 12.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center) {
             Text(buildAnnotatedString {

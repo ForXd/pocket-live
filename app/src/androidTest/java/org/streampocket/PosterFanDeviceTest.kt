@@ -85,14 +85,16 @@ class PosterFanDeviceTest {
 
     private fun snapshot(name: String) { if (capture) captureUi(ui, name) }
 
-    @Test fun openChannelControlsAndReturnToSamePoster() {
+    @Test fun homeShowsBothTabsAndFiltersWithoutMovingThePoster() {
         val poster = ui.onNodeWithTag("spotlightPoster", useUnmergedTree = true)
         val search = ui.onNodeWithTag("openSearch")
-        val open = ui.onNodeWithTag("browseChannels")
+        ui.onNodeWithTag("browseChannels").assertDoesNotExist()
+        ui.onNodeWithText("口袋片源").assertDoesNotExist()
+        ui.onNodeWithText("直播").assertDoesNotExist()
         val coverBounds = poster.getUnclippedBoundsInRoot()
         val searchBounds = search.getUnclippedBoundsInRoot()
         snapshot("home")
-        open.assertIsDisplayed().performClick()
+        ui.onNodeWithText("分类").assertIsDisplayed().assertIsNotSelected()
         val channel = ui.onNodeWithText("推荐").assertIsSelected().getUnclippedBoundsInRoot()
         assertEquals(coverBounds, poster.getUnclippedBoundsInRoot())
         assertEquals(searchBounds, search.getUnclippedBoundsInRoot())
@@ -105,19 +107,23 @@ class PosterFanDeviceTest {
             val dock = ui.onNodeWithTag("mainNavigation").getUnclippedBoundsInRoot()
             assertTrue("Channels stay above the poster", channel.bottom <= coverBounds.top)
             assertTrue("Types follow the title", title.bottom <= types.top)
-            assertTrue("Separate the quick charts from the types", types.bottom <= quick.top)
-            if (dock.top > channel.bottom) {
-                assertTrue("Charts $quick must clear the dock $dock", quick.bottom <= dock.top)
-            }
+            assertTrue("Separate the quick charts from the types", types.bottom <= quick.top || types.right <= quick.left)
+            val grid = ui.onNodeWithTag("recommendationGrid").getUnclippedBoundsInRoot()
+            val limit = if (dock.top > channel.bottom) minOf(dock.top, grid.bottom) else grid.bottom
+            assertTrue("Charts $quick must clear the dock and system bars ($limit)", quick.bottom <= limit)
+            assertTrue("Charts must stay inside the feed", quick.left >= grid.left && quick.right <= grid.right)
         } else {
             strip.assertDoesNotExist()
         }
-        snapshot("channels")
-        ui.onNodeWithTag("closeChannels").performClick()
-        ui.onNodeWithTag("recommendTypes").assertDoesNotExist()
-        open.performClick()
-        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
-        open.assertIsDisplayed()
+        if (ui.onAllNodesWithTag("recommendFilterPane").fetchSemanticsNodes().isEmpty()) {
+            ui.onNodeWithTag("recommendCategoryPicker").assertIsDisplayed().performClick()
+            ui.onNodeWithTag("recommendCategory:movie:热门").assertDoesNotExist()
+            ui.onNodeWithTag("recommendCategory:tv:热门").assertIsSelected()
+            snapshot("directory")
+            ui.onNodeWithContentDescription("关闭").performClick()
+            strip.assertIsDisplayed()
+        }
+        assertEquals(searchBounds, search.getUnclippedBoundsInRoot())
         assertEquals(coverBounds, poster.getUnclippedBoundsInRoot())
         ui.onNodeWithTag("spotlightTitle").assertTextContains("盗梦空间")
         assertNull(model.state.value.playback)

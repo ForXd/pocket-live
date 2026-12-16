@@ -2,15 +2,17 @@
 package org.streampocket
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -23,16 +25,65 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
+/** A subscribed playlist has its own search, back stack and scroll position. */
+@Composable internal fun LiveDirectory(
+    s: UiState, model: AppModel, searching: MutableState<Boolean>,
+    subscriptions: () -> Unit, addSource: () -> Unit, searchAll: (String) -> Unit
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var requestFocus by remember { mutableStateOf(false) }
+    var group by rememberSaveable(s.liveSourceKey) { mutableStateOf<String?>("") }
+    val recent = remember(s.liveChannels, s.saved.history) { recentLiveChannels(s.liveChannels, s.saved.history) }
+    LaunchedEffect(recent.isEmpty(), group) { if (recent.isEmpty() && group == null) group = "" }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val motion = LocalCardReturn.current
+    val toolbar = rememberSaveable(saver = HomeSearchScroll.Saver) { HomeSearchScroll() }
+    fun closeSearch() {
+        focus.clearFocus()
+        keyboard?.hide()
+        searching.value = false
+        query = ""
+        toolbar.reveal()
+    }
+    CardBackHandler(searching.value, ::closeSearch)
+    Column(Modifier.fillMaxSize().nestedScroll(rememberSearchScrollConnection(toolbar, !searching.value))) {
+        if (searching.value) {
+            SearchHeader(back = { motion.commit(::closeSearch) }, backLabel = "返回直播") {
+                HomeSearchBar(query, { query = it.take(100) }, searchMode = false,
+                    submit = { focus.clearFocus(); keyboard?.hide() }, clear = { query = "" },
+                    placeholder = "搜索当前来源的直播频道", clearLabel = "清空频道搜索", allowEmpty = true,
+                    focusOnOpen = requestFocus, onFocused = { requestFocus = false })
+            }
+        } else Box(Modifier.testTag("liveHeading")) {
+            BackHeading("直播", "返回订阅", { motion.commit(subscriptions) }) {
+                GlassIconButton(onClick = { toolbar.reveal(); requestFocus = true; searching.value = true },
+                    accent = true, modifier = Modifier.testTag("openSearch")) {
+                    Icon(painterResource(R.drawable.ic_search), "搜索频道")
+                }
+            }
+        }
+        CollapsingHomeSearch(toolbar, statusBars = false) {
+            LiveFilters(s, model, group, recent) { group = it }
+        }
+        LiveScreen(s, model, query, group, recent, subscriptions, addSource,
+            reset = { group = ""; query = "" }, searchAll = searchAll, onTop = toolbar::reveal)
+    }
+}
+
 @Composable internal fun LiveFilters(s:UiState,model:AppModel,group:String?,recent:List<Video>,selectGroup:(String?)->Unit) {
     val sources=remember(s.saved.subscriptions,s.saved.disabled) { s.saved.enabledSources(SourceKind.LIVE) }
     var picker by remember { mutableStateOf(false) }
     val groups=remember(s.liveChannels) { s.liveChannels.map { it.typeName }.filter { it.isNotBlank() }.distinct() }
     if(picker) HandleOnlySheet(onDismissRequest={picker=false}) {
-        SheetSystemBars()
-        Column(Modifier.padding(horizontal=PageGutter,vertical=20.dp)) {
-            SheetHeading("直播来源") { picker=false }
-            LazyColumn(Modifier.weight(1f,false).selectableGroup()) {
-            items(sources,key={it.key}) { source -> ListItem(colors=ListItemDefaults.colors(containerColor=androidx.compose.ui.graphics.Color.Transparent),headlineContent={Text(source.name)},leadingContent={RadioButton(source.key==s.liveSourceKey,onClick=null)},modifier=Modifier.selectable(selected=source.key==s.liveSourceKey,role=Role.RadioButton,onClick={ model.loadLive(source.key);picker=false }).testTag("liveSource:${source.key}")) }
+        SheetFrame("直播来源", { picker = false }) {
+            LazyColumn(Modifier.selectableGroup()) {
+                items(sources, key = { it.key }) { source ->
+                    SheetChoiceRow(source.name, source.key == s.liveSourceKey, Modifier.testTag("liveSource:${source.key}")) {
+                        model.loadLive(source.key)
+                        picker = false
+                    }
+                }
             }
         }
     }
@@ -44,7 +95,7 @@ import kotlinx.coroutines.launch
             }
             GlassIconButton(onClick={model.loadLive(refresh=true)}, accent=true, enabled=!s.liveLoading,
                 colors=accentButtonColors(),
-                modifier=Modifier.testTag("liveRefresh").semantics {
+                modifier=Modifier.offset(x = IconFaceInset).testTag("liveRefresh").semantics {
                     contentDescription = "刷新频道"
                     if (s.liveLoading) stateDescription = "正在加载频道"
                 }) {

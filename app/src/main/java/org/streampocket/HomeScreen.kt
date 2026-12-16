@@ -121,8 +121,12 @@ import androidx.compose.ui.unit.dp
                             Icon(painterResource(R.drawable.ic_sort),"排序：${s.searchOrder.label}", tint = accentIcon)
                         }
                         GlassMenu(title="排序",expanded=sortMenu,onDismissRequest={sortMenu=false}) {
-                            SearchOrder.entries.forEach { order -> DropdownMenuItem(text={Text(order.label)},
-                                onClick={model.sortSearch(order);sortMenu=false},trailingIcon={if(order==s.searchOrder) Text("已选")}) }
+                            SearchOrder.entries.forEach { order ->
+                                SheetChoiceRow(order.label, order == s.searchOrder) {
+                                    model.sortSearch(order)
+                                    sortMenu = false
+                                }
+                            }
                         }
                     }
                 }

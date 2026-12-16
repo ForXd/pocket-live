@@ -77,7 +77,8 @@ class SwipeListDeviceTest {
         row.performTouchInput { swipeLeft() }
         ui.onNodeWithTag("historyGroups").performTouchInput { click(percentOffset(.5f, .95f)) }
         action.assertDoesNotExist()
-        body.performTouchInput { click() }
+        // The title opens details. Only the dedicated resume action starts playback.
+        ui.onNodeWithTag("continue:$id").assertIsDisplayed().performTouchInput { click() }
         assertEquals(1, plays)
     }
 
@@ -93,11 +94,12 @@ class SwipeListDeviceTest {
                 PocketTheme(theme) {
                     Surface(Modifier.safeDrawingPadding(), color=MaterialTheme.colorScheme.background) {
                         SubscriptionList(state, rememberLazyListState(), { opens++ }, {}, {}, false,
-                            null, { fail() }, { fail() }, { fail() })
+                            null, { fail() }, { fail() }, { fail() }, onLive = { fail() })
                     }
                 }
             }
         }
+        ui.onNodeWithTag("openLive").assertDoesNotExist()
         val first = ui.onNodeWithTag("swipeSubscription:group0")
         val second = ui.onNodeWithTag("swipeSubscription:group1")
         val firstBody = ui.onNodeWithTag("subscription:group0")

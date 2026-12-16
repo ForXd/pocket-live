@@ -26,6 +26,9 @@ import kotlin.math.ceil
 
 private const val LightScale = 8
 
+internal val homeBackground: Color
+    @Composable get() = if (LocalPocketDark.current) Color(0xff191f2b) else Color(0xfff3f6fb)
+
 // The visible hero owns the light. Keep the sampled bitmap and per-frame reads out of the route host.
 internal val LocalArtworkGlow = staticCompositionLocalOf<MutableState<ArtworkGlow?>?> { null }
 
@@ -44,7 +47,7 @@ internal fun ArtworkLight(glow: State<ArtworkGlow?>, modifier: Modifier) {
     val colors = glow.value
     val dark = LocalPocketDark.current
     // Keep the feed slightly above black at night so the black contact shadows have room to fall off.
-    val base = if (dark) Color(0xff191f2b) else Color(0xfff3f6fb)
+    val base = homeBackground
     val duration = if (ValueAnimator.areAnimatorsEnabled()) 390 else 0
     // Keep poster colour at the edges faint enough for the toolbar to read as one surface.
     fun reflection(hue: FilmHue?) = if (hue == null) base else lerp(base, hue.ink(dark), .52f)

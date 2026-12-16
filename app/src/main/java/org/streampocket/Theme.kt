@@ -102,6 +102,11 @@ internal fun AccentPair.scheme(dark: Boolean): ColorScheme {
     )
 }
 
+// A verified stream is a status, independent of the user-selected action colour.
+// Fullscreen panels can have dark surfaces in a light activity.
+internal val playbackSuccess: Color
+    @Composable get() = if (MaterialTheme.colorScheme.surface.luminance() < .5f) Color(0xff6be3ad) else Color(0xff076741)
+
 internal val RatingGold = Color(0xFFFFC53D)
 internal val NightColors=darkColorScheme(
     primary=Color(0xfff7faff),onPrimary=Color(0xff121317),primaryContainer=Color(0xff32353d),onPrimaryContainer=Color.White,

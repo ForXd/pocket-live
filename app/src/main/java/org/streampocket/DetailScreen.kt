@@ -36,8 +36,7 @@ import androidx.compose.ui.unit.dp
 
     if(choosing) HandleOnlySheet(onDismissRequest={choosing=false}) {
         var selected by rememberSaveable { mutableIntStateOf(lines.indexOfFirst { line -> line.episodes.any { it.url==primary?.url } }.coerceAtLeast(0)) }
-        Column(Modifier.fillMaxWidth().padding(horizontal=PageGutter,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            SheetHeading("选集") { choosing=false }
+        SheetFrame("选集", { choosing = false }) {
             if(lines.size>1) LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 items(lines.size) { i ->
                     val line=lines[i]
@@ -46,6 +45,7 @@ import androidx.compose.ui.unit.dp
                         label={Text(listOfNotNull(line.name,status?.label).joinToString(" · "))})
                 }
             }
+            if (lines.size > 1) Spacer(Modifier.height(ActionGap))
             PlaybackEpisodeGrid(lines.getOrNull(selected)?.episodes.orEmpty(),primary?.url.orEmpty(),{ episode ->
                 choosing=false
                 model.play(detail.video,episode)

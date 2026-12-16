@@ -48,10 +48,13 @@ internal enum class SettingsPage(val title:String) { ACCENT("自定义主题色"
     var clearTerms by rememberSaveable { mutableStateOf(false) }
     var disableHistory by rememberSaveable { mutableStateOf(false) }
     var showUsage by rememberSaveable { mutableStateOf(false) }
-    if (clearTerms) GlassAlertDialog(onDismissRequest={clearTerms=false},title={Text(if(disableHistory) "关闭并清空搜索历史？" else "清空搜索历史？")},
-        text={Text("将删除 ${s.saved.recentSearches.size} 个最近搜索词。")},
-        confirmButton={GlassTextButton(colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error),onClick={if(disableHistory) model.setSearchHistory(false) else model.clearSearchHistory();clearTerms=false}) { Text(if(disableHistory) "关闭并清空" else "清空搜索词") }},
-        dismissButton={GlassTextButton(onClick={clearTerms=false}) { Text("取消") }})
+    if (clearTerms) GlassAlertDialog(if (disableHistory) "关闭并清空搜索历史？" else "清空搜索历史？",
+        if (disableHistory) "关闭并清空" else "清空搜索词", { clearTerms = false }, {
+            if (disableHistory) model.setSearchHistory(false) else model.clearSearchHistory()
+            clearTerms = false
+        }, destructive = true) {
+        Text("将删除 ${s.saved.recentSearches.size} 个最近搜索词。")
+    }
     val pages=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize(), contentAlignment=Alignment.TopCenter) {
     pages.SaveableStateProvider(page?.name ?: "root") {

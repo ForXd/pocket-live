@@ -4,7 +4,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
-import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
 import okhttp3.mockwebserver.*
 import okio.Buffer
@@ -31,23 +31,22 @@ class DiscoveryRecoveryTest {
             } else if(recommendationFailure.get()) MockResponse().setResponseCode(503) else MockResponse().setBody("""{"subjects":[{"id":"1","title":"恢复测试","cover":"$base/cover?version=${coverVersion.get()}"}]}""")
         }
         lateinit var model:AppModel
-        ui.runOnUiThread {
-            ui.activity.viewModelStore.clear()
-            model=androidx.lifecycle.ViewModelProvider(ui.activity,object:androidx.lifecycle.ViewModelProvider.Factory {
-                override fun <T:androidx.lifecycle.ViewModel> create(modelClass:Class<T>):T {
-                    @Suppress("UNCHECKED_CAST")
-                    return AppModel(ui.activity.application,object:Dns { override fun lookup(hostname:String)=listOf(InetAddress.getByName("127.0.0.1")) },{_,_,_->"$base/recommend"}) as T
-                }
-            })[AppModel::class.java]
-            ui.activity.setContent { PocketTheme { Pocket(model) } }
-        }
+        ui.runOnUiThread { ui.activity.viewModelStore.clear() }
+        // The very first request needs the fixture's HTTP setting, before composition.
+        val storage = Storage(ui.activity.application)
+        val previous = runBlocking { storage.read() }
         try {
-            ui.waitUntil(10000) { !model.state.value.loading }
-            ui.runOnIdle { model.allowHttp(true) }
-            ui.waitUntil(10000) { model.state.value.saved.allowHttp }
-            ui.onNodeWithTag("nav:0").performClick()
-            if(ui.onAllNodesWithContentDescription("返回推荐").fetchSemanticsNodes().isNotEmpty()) ui.onNodeWithContentDescription("返回推荐").performClick()
-            ui.waitUntil(10000) { server.requestCount>=2 && !model.state.value.recommendLoading }
+            runBlocking { storage.write(Saved(allowHttp = true)) }
+            ui.runOnUiThread {
+                model=androidx.lifecycle.ViewModelProvider(ui.activity,object:androidx.lifecycle.ViewModelProvider.Factory {
+                    override fun <T:androidx.lifecycle.ViewModel> create(modelClass:Class<T>):T {
+                        @Suppress("UNCHECKED_CAST")
+                        return AppModel(ui.activity.application,object:Dns { override fun lookup(hostname:String)=listOf(InetAddress.getByName("127.0.0.1")) },{_,_,_->"$base/recommend"}) as T
+                    }
+                })[AppModel::class.java]
+                ui.activity.setContent { PocketTheme { Pocket(model) } }
+            }
+            ui.waitUntil(10000) { coverRequests.get() > 0 && !model.state.value.recommendLoading }
             ui.onNodeWithContentDescription("暂无封面").assertExists()
             ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
             available.set(true)
@@ -69,6 +68,10 @@ class DiscoveryRecoveryTest {
             ui.onNodeWithContentDescription("刷新推荐").performClick()
             ui.waitUntil(7000) { coverRequests.get()>previousCovers }
             ui.waitUntil(7000) { ui.onAllNodesWithContentDescription("恢复测试 封面").fetchSemanticsNodes().isNotEmpty() }
-        } finally { ui.runOnUiThread { ui.activity.viewModelStore.clear() };server.shutdown() }
+        } finally {
+            ui.runOnUiThread { ui.activity.viewModelStore.clear() }
+            runBlocking { storage.write(previous) }
+            server.shutdown()
+        }
     }
 }

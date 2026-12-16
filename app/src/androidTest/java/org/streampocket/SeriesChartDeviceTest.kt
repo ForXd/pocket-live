@@ -120,7 +120,10 @@ class SeriesChartDeviceTest {
                     .assertTouchHeightIsEqualTo(48.dp).performClick()
             }
             fun selected(type: String, tag: String) {
-                ui.onNodeWithTag("recommendType:$type").assertIsDisplayed().assertIsSelected()
+                // Cached feeds can update the model synchronously before the next UI frame.
+                val active = hasTestTag("recommendType:$type") and isSelected()
+                ui.waitUntil(3_000) { ui.onAllNodes(active).fetchSemanticsNodes().isNotEmpty() }
+                ui.onNode(active).assertIsDisplayed()
                 if (pane) {
                     ui.onNodeWithTag("recommendCategory:$type:$tag").assertIsSelected().assertIsDisplayed()
                 } else {
@@ -132,7 +135,6 @@ class SeriesChartDeviceTest {
                         box.left >= strip.left - 1.dp && box.right <= strip.right + 1.dp)
                 }
             }
-            ui.onNodeWithTag("browseChannels").performClick()
             selected("tv", "热门")
             ui.onNodeWithTag("recommendType:movie").assertTouchHeightIsEqualTo(48.dp)
             if (!pane) {
@@ -168,7 +170,10 @@ class SeriesChartDeviceTest {
             awaitTitle("九分剧场")
             assertEquals(listOf("/hot", "/high", "/movie", "/classic"), paths.toList())
             open()
-            if (!pane) ui.onNodeWithText("8 分起 · 至少 100 人评分").assertExists()
+            if (!pane) {
+                ui.onNodeWithText("8 分起 · 至少 100 人评分").assertIsDisplayed()
+                ui.onNodeWithTag("recommendCategory:tv:9分佳作").assertIsSelected().assertIsDisplayed()
+            }
             captureUi(ui, "chart-options")
             ui.onNodeWithContentDescription("刷新推荐").assertIsDisplayed().performClick()
             awaitTitle("九分剧场")

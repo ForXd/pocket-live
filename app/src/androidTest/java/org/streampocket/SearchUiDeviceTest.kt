@@ -171,7 +171,6 @@ class SearchUiDeviceTest {
             ui.onNodeWithTag("searchResults").performTouchInput { swipeDown() }
             ui.onNodeWithContentDescription("返回推荐").assertIsDisplayed().performClick()
             capture("03-returned-home")
-            ui.onNodeWithTag("browseChannels").performClick()
             ui.onNodeWithText("分类").performClick()
             ui.waitUntil(10000) { model.state.value.categories.isNotEmpty() }
             ui.onNodeWithTag("openSearch").performClick()
@@ -210,10 +209,10 @@ class SearchUiDeviceTest {
             assertTrue(requests.any { it.requestUrl?.queryParameter("t")=="7" && it.requestUrl?.queryParameter("wd")==null })
             ui.onNodeWithTag("catalogList").performScrollToIndex(0)
             ui.onNodeWithTag("catalogGenrePicker").performClick()
-            ui.onNodeWithTag("catalogGenre:ROMANCE").assertIsSelected().performClick()
-            ui.onNodeWithTag("catalogGenre:ROMANCE").assertIsNotSelected()
-            ui.onNodeWithTag("catalogGenre:MYSTERY").assertIsNotSelected().performClick()
-            ui.onNodeWithTag("catalogGenre:MYSTERY").assertIsSelected()
+            ui.onNodeWithTag("catalogGenre:ROMANCE").assertIsOn().performClick()
+            ui.onNodeWithTag("catalogGenre:ROMANCE").assertIsOff()
+            ui.onNodeWithTag("catalogGenre:MYSTERY").assertIsOff().performClick()
+            ui.onNodeWithTag("catalogGenre:MYSTERY").assertIsOn()
             ui.onNodeWithTag("applyCatalogFilters").performClick()
             ui.waitUntil(10000) { !model.state.value.catalogLoading && model.state.value.catalogGenres==setOf(Genre.MYSTERY) }
             ui.onNodeWithTag("catalogList").performScrollToNode(hasTestTag("catalogVideo:series"))
@@ -222,7 +221,7 @@ class SearchUiDeviceTest {
             ui.onNodeWithTag("catalogList").performScrollToIndex(0)
             ui.onNodeWithTag("catalogGenrePicker").performClick()
             ui.onNodeWithTag("catalogGenre:ROMANCE").performClick()
-            ui.onNodeWithTag("catalogGenre:MYSTERY").assertIsSelected()
+            ui.onNodeWithTag("catalogGenre:MYSTERY").assertIsOn()
             capture("06-multi-picker")
             ui.onNodeWithTag("applyCatalogFilters").performClick()
             ui.waitUntil(10000) { !model.state.value.catalogLoading && model.state.value.catalogGenres.size==2 }

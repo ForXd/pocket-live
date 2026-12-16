@@ -212,7 +212,7 @@ private const val SourceCloseMillis = 190
         else -> status.label
     }
     val style = MaterialTheme.typography.labelMedium
-    val activeTint = MaterialTheme.colorScheme.tertiary
+    val activeTint = playbackSuccess
     Row(Modifier.graphicsLayer { alpha = if (animate) reveal.value else 1f }
         .heightIn(min=sourceTextHeight("试播中", style)), verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(3.dp)) {

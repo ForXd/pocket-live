@@ -190,7 +190,7 @@ internal fun UpdateSheet(
         else -> "检查更新"
     }
     @Composable fun Secondary(modifier: Modifier = Modifier) {
-        if (secondary) GlassTextButton(
+        if (secondary) GlassButton(
             onClick = if (busy) onCancel else onCheck, enabled = !checking && !launching, modifier = modifier
         ) { Text(if (busy) "取消下载" else "重新检查") }
     }
@@ -205,19 +205,19 @@ internal fun UpdateSheet(
                 }
             },
             enabled = !launching && (!checking || ready || release == null),
-            colors = if (busy || release == null) ButtonDefaults.filledTonalButtonColors() else accentActionColors(),
+            colors = accentActionColors(),
             modifier = modifier
         ) {
-            if (launching) PocketLoading(compact = true, color = MaterialTheme.colorScheme.onSurface)
+            if (launching) PocketLoading(compact = true, color = MaterialTheme.colorScheme.onTertiary)
             else Text(primary)
         }
     }
     if (large) Column(verticalArrangement = Arrangement.spacedBy(ActionGap)) {
         Secondary(Modifier.fillMaxWidth())
         Primary(Modifier.fillMaxWidth())
-    } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Secondary()
-        Primary(Modifier.weight(1f))
+    } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ActionGap)) {
+        Secondary(Modifier.weight(1f))
+        Primary(Modifier.weight(1.5f))
     }
 }
 

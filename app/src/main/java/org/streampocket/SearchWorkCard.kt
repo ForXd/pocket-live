@@ -82,7 +82,7 @@ private val resultCoverWidth
     val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth().testTag("searchGroup:$family").clip(ContentCardShape)
         .background(colors.surfaceContainerLow)) {
-        ResultHeader(video, anchor, options.size, summary, expanded,
+        ResultHeader(video, anchor, options.size, summary, playable > 0, expanded,
             open = { anchor.open(video) { model.open(video) } },
             toggle = {
                 model.pinSearchOrder()
@@ -140,7 +140,7 @@ private val resultCoverWidth
 }
 
 @Composable private fun ResultHeader(
-    video: Video, anchor: PosterAnchor, count: Int, summary: String?, expanded: Boolean,
+    video: Video, anchor: PosterAnchor, count: Int, summary: String?, playable: Boolean, expanded: Boolean,
     open: () -> Unit, toggle: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -184,9 +184,10 @@ private val resultCoverWidth
                         Icon(painterResource(R.drawable.ic_rating), null, Modifier.size(15.dp), tint = RatingGold)
                         Text(video.rating.toString(), style = MaterialTheme.typography.titleSmall)
                     }
-                    Text("$count 个来源", style = MaterialTheme.typography.labelLarge, color = if (expanded) colors.tertiary else colors.onSurfaceVariant)
-                    if (!large && summary != null) Text("·  $summary", Modifier.weight(1f), maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    Text("$count 个来源", style = MaterialTheme.typography.labelLarge, color = if (expanded) colors.onSurface else colors.onSurfaceVariant)
+                    if (!large && summary != null) Text(summary, Modifier.weight(1f), maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium,
+                        color = if (playable) playbackSuccess else colors.onSurfaceVariant)
                     else Spacer(Modifier.weight(1f))
                     Box(Modifier.size(30.dp).compactFeedback(interactions, androidx.compose.foundation.shape.CircleShape,
                         if (expanded) colors.tertiaryContainer else colors.surfaceContainer),

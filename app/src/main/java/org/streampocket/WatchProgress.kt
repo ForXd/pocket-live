@@ -57,7 +57,7 @@ internal fun episodeProgress(video:Video,history:List<History>):Map<String,Playb
     }
     val colors = MaterialTheme.colorScheme
     Surface(onClick=onClick,shadowElevation=0.dp,shape=MaterialTheme.shapes.medium,
-        color=if (selected) colors.tertiaryContainer else colors.surfaceContainerLow,
+        color=if (selected) colors.tertiaryContainer else colors.surfaceContainerHigh,
         border=if (selected) BorderStroke(1.dp, colors.tertiary) else null,
         contentColor=if (selected) colors.onTertiaryContainer else colors.onSurface,
         modifier=modifier.semantics { this.selected=selected; if(label!=null) stateDescription=label }) {

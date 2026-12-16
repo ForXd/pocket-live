@@ -53,8 +53,8 @@ private val playbackSpeeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f)
             shape = MaterialTheme.shapes.large, containerColor = colors.surfaceContainerHigh) {
             playbackSpeeds.forEach { value ->
                 DropdownMenuItem(
-                    text = { Text(formatBoost(value), color = if (speed == value) colors.primary else colors.onSurface) },
-                    trailingIcon = { if (speed == value) Icon(painterResource(R.drawable.ic_check), null, tint = colors.primary) },
+                    text = { Text(formatBoost(value), color = if (speed == value) colors.tertiary else colors.onSurface) },
+                    trailingIcon = { if (speed == value) Icon(painterResource(R.drawable.ic_check), null, tint = colors.tertiary) },
                     modifier = Modifier.heightIn(min = IconTarget).testTag("quickSpeed:$value").semantics { selected = speed == value },
                     onClick = { expanded = false; view.chooseSpeed(value) }
                 )
@@ -75,12 +75,8 @@ private val playbackSpeeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f)
     }
     val speed=remember(player,revision) { player.playbackParameters.speed }
     if (player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) && (!live || (player.isCurrentMediaItemLive && player.isCurrentMediaItemSeekable))) {
-        Text("播放速度",style=MaterialTheme.typography.titleSmall)
-        FlowRow(maxItemsInEachRow=3,horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            playbackSpeeds.forEach { value ->
-                ContentFilterChip(selected=speed==value,onClick={chooseSpeed(value)},modifier=Modifier.weight(1f).testTag("speed:$value")) { Text(formatBoost(value)) }
-            }
-        }
+        Text("播放速度", style = MaterialTheme.typography.titleSmall)
+        ChoiceGrid(playbackSpeeds, { formatBoost(it) }, { speed == it }, { "speed:$it" }, choose = chooseSpeed)
     }
     val tracks=remember(player,revision) { player.currentTracks.groups }
     listOf(C.TRACK_TYPE_AUDIO to "音轨",C.TRACK_TYPE_TEXT to "字幕").forEach { (type,title) ->

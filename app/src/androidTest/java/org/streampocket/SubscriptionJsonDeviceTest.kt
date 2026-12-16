@@ -2,6 +2,7 @@ package org.streampocket
 
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -61,8 +62,14 @@ class SubscriptionJsonDeviceTest {
             assertEquals(1,updated.sources.size)
             ui.onNodeWithTag("nav:1").performClick()
             ui.onNodeWithContentDescription("添加订阅").performClick()
-            ui.onNodeWithText("粘贴 JSON").performScrollTo().performClick()
-            ui.onNodeWithTag("subscriptionJsonInput").performTextInput("{bad}")
+            val paste = ui.onNodeWithText("粘贴 JSON").performScrollTo().assertIsDisplayed()
+            captureUi(ui, "subscription-add-actions")
+            paste.performClick()
+            ui.onNodeWithTag("subscriptionJsonInput").performScrollTo().performClick().performTextInput("{bad}")
+            captureUi(ui, "subscription-json-keyboard")
+            val input = ui.onNodeWithTag("subscriptionJsonInput").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            assertEquals(input.getUnclippedBoundsInRoot(), input.getBoundsInRoot())
+            ui.onNodeWithText("导入").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             // Tap the scrim above the bottom sheet after entering a draft.
             val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
             val tapY = (48 * context.resources.displayMetrics.density).toInt()
