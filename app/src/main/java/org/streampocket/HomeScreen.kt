@@ -68,7 +68,7 @@ import androidx.compose.ui.unit.dp
 @Composable internal fun SearchResultsScreen(
     s: UiState, model: AppModel, query: String, compact: Boolean, back: () -> Unit, subscriptions: () -> Unit,
     addSubscription: () -> Unit = subscriptions, searchBar: HomeSearchScroll? = null, trialVisible: Boolean = true,
-    searchSuggestion: ((String) -> Unit)? = null
+    searchSuggestion: ((String) -> Unit)? = null, retrySearch: () -> Unit = { model.search(query) }
 ) {
     var category by rememberSaveable(query) { mutableStateOf(Genre.ALL) }
 
@@ -155,11 +155,17 @@ import androidx.compose.ui.unit.dp
                         SearchResultPlaceholder()
                     }
                     if(groups.isEmpty() && !s.searching && presentation.rows === s.results) item(span={GridItemSpan(maxLineSpan)}) {
-                        Column {
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 0.dp)) {
                             val unavailable=s.results.isEmpty() && s.failures>0
                             val stopped=s.results.isEmpty() && s.completed<s.total
+                            // Updating subscriptions clears the last request's total, but keeps the search field.
+                            val readySources = if (s.total == 0) remember(s.saved.subscriptions, s.saved.disabled) {
+                                s.saved.enabledSources().size
+                            } else 0
                             val title=when {
                                 stopped -> "搜索已停止"
+                                readySources > 0 -> "已启用 $readySources 个来源"
                                 s.total==0 -> "还没有可搜索的来源"
                                 s.results.isNotEmpty() -> "没有匹配的影片"
                                 unavailable && s.failures==s.total -> "片源暂时无法响应"
@@ -168,6 +174,7 @@ import androidx.compose.ui.unit.dp
                             }
                             val hint=when {
                                 stopped -> "已查找 ${s.completed}/${s.total} 个片源，可重新搜索。"
+                                readySources > 0 -> "可以沿用上次的关键词，或在上方修改后再搜索。"
                                 s.total==0 -> "添加订阅或启用来源后，再搜索这部影片。"
                                 s.results.isNotEmpty() -> "当前已加载结果没有该题材，可切换题材或查看其他源站结果。"
                                 unavailable && s.nonPublicDnsFailures>0 -> "${s.nonPublicDnsFailures} 个片源域名解析到非公网地址，请检查片源地址或代理的 DNS 设置。"
@@ -175,12 +182,13 @@ import androidx.compose.ui.unit.dp
                                 else -> "试试其他关键词，或检查已启用的订阅来源。"
                             }
                             if(compact) { Text(title);if(unavailable || stopped) Text(hint,style=MaterialTheme.typography.bodySmall) } else EmptyPanel(title,hint,R.drawable.ic_search)
-                            if(unavailable || stopped) GlassTextButton(onClick={model.search(query)}) { Text("重新搜索") }
                             when {
+                                readySources > 0 -> GlassButton(onClick=retrySearch,colors=accentActionColors()) { Text("重新搜索") }
                                 s.total==0 && s.saved.subscriptions.isEmpty() -> GlassButton(onClick=addSubscription,colors=accentActionColors()) { Text("添加订阅") }
                                 s.total==0 -> GlassButton(onClick=subscriptions,colors=accentActionColors()) { Text("启用来源") }
                                 s.results.isNotEmpty() -> GlassButton(onClick={category=Genre.ALL;showOthers=true}) { Text("重置筛选") }
-                                !unavailable && !stopped -> GlassTextButton(onClick=back) { Text("更换关键词") }
+                                unavailable || stopped -> GlassTextButton(onClick=retrySearch) { Text("重新搜索") }
+                                else -> GlassTextButton(onClick=back) { Text("更换关键词") }
                             }
                         }
                     }

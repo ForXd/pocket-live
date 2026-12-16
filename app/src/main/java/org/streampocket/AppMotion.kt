@@ -197,7 +197,9 @@ internal fun CardReturn?.commit(action: () -> Unit) {
  */
 @Composable internal fun Modifier.routeEdgeDrag(motion: CardReturn, enabled: Boolean = true): Modifier {
     val dispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
-    if (!enabled || motion.touchHandlers == 0) return this
+    if (motion.touchHandlers == 0) return this
+    // Detaching the parent pointer node as the IME opens also cancels the child's in-flight tap.
+    val acceptEdges by rememberUpdatedState(enabled)
     val density = androidx.compose.ui.platform.LocalDensity.current
     val edge = with(density) { 32.dp.toPx() }
     val flingThreshold = with(density) { 600.dp.toPx() }
@@ -207,11 +209,15 @@ internal fun CardReturn?.commit(action: () -> Unit) {
         return androidx.compose.ui.geometry.Rect(if(right) width-edge else 0f, (mid-halfHeight).coerceAtLeast(0f),
             if(right) width else edge, (mid+halfHeight).coerceAtMost(height))
     }
-    return this.systemGestureExclusion { edgeRegion(it.size.width.toFloat(),it.size.height.toFloat(),false) }
-        .systemGestureExclusion { edgeRegion(it.size.width.toFloat(),it.size.height.toFloat(),true) }
+    val exclusions = if (enabled) {
+        Modifier.systemGestureExclusion { edgeRegion(it.size.width.toFloat(),it.size.height.toFloat(),false) }
+            .systemGestureExclusion { edgeRegion(it.size.width.toFloat(),it.size.height.toFloat(),true) }
+    } else Modifier
+    return this
         .pointerInput(motion,dispatcher,edge) {
             awaitEachGesture {
                 val down=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
+                if (!acceptEdges) return@awaitEachGesture
                 val right=down.position.x>=size.width-edge
                 if ((!right && down.position.x>edge) || !motion.canDrag()) return@awaitEachGesture
                 val sign=if(right) -1f else 1f
@@ -225,7 +231,7 @@ internal fun CardReturn?.commit(action: () -> Unit) {
                     while(true) {
                         val event=awaitPointerEvent(PointerEventPass.Initial)
                         val change=event.changes.singleOrNull() ?: break
-                        if (motion.systemTracking || change.id!=down.id || change.isConsumed) break
+                        if (!acceptEdges || motion.systemTracking || change.id!=down.id || change.isConsumed) break
                         val delta=change.position-down.position
                         val travel=delta.x*sign
                         velocity.addPointerInputChange(change)
@@ -266,6 +272,7 @@ internal fun CardReturn?.commit(action: () -> Unit) {
                 }
             }
         }
+        .then(exclusions)
 }
 
 private class ReturnPreview(val bounds: Rect) {

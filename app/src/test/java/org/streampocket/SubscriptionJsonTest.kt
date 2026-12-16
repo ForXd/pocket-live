@@ -5,6 +5,13 @@ import org.junit.Test
 
 class SubscriptionJsonTest {
     private val json="""{"sources":[{"name":"测试","url":"https://example.org/api"}]}"""
+    @Test fun feedbackReportsOnlyRelevantCountsAndReasons() {
+        val parsed = SubscriptionParser.parse(json)
+        assertEquals("已导入 1 个来源", parsed.feedback(replacing = false))
+        assertEquals("订阅已更新，共 1 个来源", parsed.feedback(replacing = true))
+        val partial = parsed.copy(skipped = 2, skippedByReason = mapOf("地址不可用" to 2), truncated = 1)
+        assertEquals("已导入 1 个来源，跳过 2 个（地址不可用 2），另有 1 个超出上限", partial.feedback(replacing = false))
+    }
     @Test fun streamUsesExistingParserForEverySupportedFormat() {
         val formats=listOf(json,"""[{"baseUrl":"https://example.org/api"}]""",
             """{"sites":[{"api":"https://example.org/api","type":1}]}""",

@@ -66,9 +66,14 @@ class QualityUiDeviceTest {
             }
             capture("subscriptions")
             ui.onNodeWithTag("nav:0").assertIsDisplayed().performClick()
-            ui.onNodeWithTag("searchInput").performTextReplacement("演示")
-            ui.onNodeWithContentDescription("开始搜索").performClick()
+            ui.onNodeWithTag("searchInput").assertTextContains("演示")
+            ui.onNodeWithText("还没有可搜索的来源").assertDoesNotExist()
+            ui.onNodeWithText("已启用 3 个来源").assertIsDisplayed()
+            ui.onNodeWithContentDescription("开始搜索").assertIsEnabled()
+            capture("search-ready")
+            ui.onNodeWithText("重新搜索").assertIsDisplayed().performClick()
             ui.waitUntil(60000) { !model.state.value.searching && model.state.value.results.size==3 }
+            assertEquals("演示",model.state.value.searchQuery)
             assertEquals(listOf("1080","720","unknown"),model.state.value.results.map { it.id })
             ui.onNodeWithTag("showOtherResults").performClick()
             fun openSource(id:String):SemanticsMatcher {

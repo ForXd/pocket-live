@@ -146,10 +146,11 @@ class MainActivity : ComponentActivity() {
         query=text.take(100);submittedQuery=query;searchOpen=true;tab=0
         focusManager.clearFocus();keyboard?.hide();model.search(query)
     }
-    fun searchSuggestedTitle(title: String) {
+    fun searchAndRecord(title: String) {
         model.recordSearch(title)
         search(title)
     }
+    fun submitSearch() = searchAndRecord(query)
     fun searchRecommendation(title:String) {
         if(title.isBlank()) return
         model.closeRecommendation()
@@ -434,7 +435,7 @@ class MainActivity : ComponentActivity() {
                             submit={
                                 when {
                                     inCatalog -> browseQuery(catalogQuery)
-                                    else -> { model.recordSearch(query);search(query) }
+                                    else -> submitSearch()
                                 }
                             },
                             clear={
@@ -486,14 +487,21 @@ class MainActivity : ComponentActivity() {
                     else if(loadingVideo != null) PendingDetail(loadingVideo,model) { motion.commit(model::closeDetail) }
                 }
                 if(wide && searchMode) Row(Modifier.fillMaxSize()) {
-                    Box(Modifier.weight(.38f)) { SearchResultsScreen(s,model,submittedQuery,compact,::clearSubmittedSearch,::openSubscriptions,addSubscription=::openAddSubscription) }
+                    Box(Modifier.weight(.38f)) {
+                        SearchResultsScreen(s, model, submittedQuery, compact, ::clearSubmittedSearch, ::openSubscriptions,
+                            addSubscription = ::openAddSubscription, retrySearch = ::submitSearch)
+                    }
                     Box(Modifier.weight(.62f)) { detailPane() }
                 } else detailPane()
             } else when(tab) {
                 0 -> homeState.SaveableStateProvider(if(searchOpen) "search" else "recommendations") {
                     when {
-                        searchMode -> key(submittedQuery) { SearchResultsScreen(s,model,submittedQuery,compact,::clearSubmittedSearch,::openSubscriptions,addSubscription=::openAddSubscription,searchBar=resultScroll,trialVisible=!inline,searchSuggestion=::searchSuggestedTitle) }
-                        searchOpen && !inCatalog -> SearchLanding(s,query,model.posters,::searchSuggestedTitle)
+                        searchMode -> key(submittedQuery) {
+                            SearchResultsScreen(s, model, submittedQuery, compact, ::clearSubmittedSearch, ::openSubscriptions,
+                                addSubscription = ::openAddSubscription, searchBar = resultScroll, trialVisible = !inline,
+                                searchSuggestion = ::searchAndRecord, retrySearch = ::submitSearch)
+                        }
+                        searchOpen && !inCatalog -> SearchLanding(s,query,model.posters,::searchAndRecord)
                         else -> DiscoverScreen(s,model,::openAddSubscription,::search,recommendations,catalogQuery,
                             manageSources=::openSubscriptions,onOpenSearch=::openSearch,showHeader=!searchOpen,trialVisible=!inline)
                     }

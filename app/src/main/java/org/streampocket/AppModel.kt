@@ -477,7 +477,7 @@ class AppModel @JvmOverloads constructor(application: Application, dns: okhttp3.
                 }
                 ensureActive()
                 invalidateSources()
-                message("${parsed.format}：导入 ${parsed.sources.size} 条，跳过 ${parsed.skipped}，超限 ${parsed.truncated}；${parsed.skippedByReason.entries.joinToString { it.key + ":" + it.value }}")
+                message(parsed.feedback(replacing = existing != null))
                 if (existing == null) _state.update { it.copy(addedSubscriptionId=sub.id) }
                 onImported()
             } catch(e: CancellationException) { throw e }

@@ -8,6 +8,17 @@ import java.nio.charset.CodingErrorAction
 private val localJsonIdentity=Regex("local-json:[0-9a-f]{64}")
 internal val Subscription.isLocalJson:Boolean get()=localJsonIdentity.matches(url)
 
+internal fun ImportResult.feedback(replacing: Boolean): String = buildString {
+    append(if (replacing) "订阅已更新，共 ${sources.size} 个来源" else "已导入 ${sources.size} 个来源")
+    if (skipped > 0) {
+        append("，跳过 $skipped 个")
+        if (skippedByReason.isNotEmpty()) {
+            append(skippedByReason.entries.joinToString("、", "（", "）") { (reason, count) -> "$reason $count" })
+        }
+    }
+    if (truncated > 0) append("，另有 $truncated 个超出上限")
+}
+
 /** The raw document and its URI are never persisted. Keep local identities out of HTTP paths. */
 internal fun localSubscription(parsed:ImportResult, text:String, fileName:String, existing:Subscription?):Subscription {
     if(existing!=null && !existing.isLocalJson) throw UserError("链接订阅请使用在线更新")

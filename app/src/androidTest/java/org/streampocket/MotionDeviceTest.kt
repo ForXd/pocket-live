@@ -28,6 +28,29 @@ import org.junit.Test
 class MotionDeviceTest {
     @get:Rule val ui=createAndroidComposeRule<MainActivity>()
 
+    @Test fun keyboardAppearingMidTapDoesNotCancelTheSearchButton() {
+        var keyboardVisible by mutableStateOf(false)
+        var submitted = false
+        ui.runOnUiThread {
+            ui.activity.setContent {
+                PocketTheme {
+                    CardRouteHost(listOf("home", "search"), touchEnabled = !keyboardVisible) {
+                        CardBackHandler { }
+                        Column(Modifier.safeDrawingPadding()) {
+                            HomeSearchBar("演示", {}, true, { submitted = true }, {})
+                        }
+                    }
+                }
+            }
+        }
+        val submit = ui.onNodeWithContentDescription("开始搜索").assertIsEnabled()
+        submit.performTouchInput { down(center) }
+        ui.runOnIdle { keyboardVisible = true }
+        ui.waitForIdle()
+        submit.performTouchInput { up() }
+        ui.runOnIdle { assertTrue("The keyboard transition dropped the search tap", submitted) }
+    }
+
     @Test fun forwardIsImmediateAndBackRevealsTheParentFromEitherEdge() {
         var detail by mutableStateOf(false)
         var backRequested = false
