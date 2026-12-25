@@ -20,11 +20,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,7 +83,7 @@ private const val SourceCloseMillis = 190
 @Composable fun SourceChoices(
     videos: List<Video>, selected: Video?, probes: Map<String, ProbeStatus>, resolutions: Map<String, String>,
     choose: (Video) -> Unit, limit: Int = Int.MAX_VALUE, rowInset: Dp = 12.dp, searchResults: Boolean = false,
-    allowUncheckedDetails: Boolean = false, freshSearchTrials: Set<String> = emptySet(), interactive: Boolean = true,
+    sourceFocus: FocusRequester? = null, allowUncheckedDetails: Boolean = false, freshSearchTrials: Set<String> = emptySet(), interactive: Boolean = true,
     playbackInfo: (Video) -> String? = { null }, playbackRecord: (Video) -> Playback? = { null },
     playbackLabel: (Video, Playback?) -> String? = { _, _ -> null }
 ) {
@@ -95,7 +98,7 @@ private const val SourceCloseMillis = 190
             video.quality.evidence != QualityEvidence.UNKNOWN -> video.quality.label
             else -> null
         }
-        val target = Modifier.fillMaxWidth().testTag("sourceChoice:${video.source.key}:${video.id}")
+        val target = Modifier.fillMaxWidth().then(if (searchResults) Modifier.tvItem("source:$key") else Modifier).testTag("sourceChoice:${video.source.key}:${video.id}")
         if (searchResults) {
             val saved = playbackRecord(video)
             SearchSourceRow(video, status, quality, resolution != null, key in freshSearchTrials,
@@ -126,7 +129,17 @@ private const val SourceCloseMillis = 190
     if (searchResults || rows.size > 3) {
         // Keep the same keyed list when a fourth provider arrives during an open search.
         val maxHeight = if (LocalDensity.current.fontScale > 1.3f) 384.dp else 304.dp
-        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
+        val list = rememberLazyListState()
+        // Attach to the list, not a row which may be outside the lazy viewport.
+        val focus = if (sourceFocus != null) {
+            val ready = rows.indexOfFirst { probes[it.probeKey()] == ProbeStatus.READY }
+            LaunchedEffect(ready >= 0) {
+                if (ready >= 0 && list.firstVisibleItemIndex == 0 &&
+                    list.layoutInfo.visibleItemsInfo.none { it.index == ready }) list.scrollToItem(ready)
+            }
+            Modifier.focusRequester(sourceFocus)
+        } else Modifier
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = maxHeight).then(focus), state = list) {
             items(rows, key = { it.probeKey() }) { video ->
                 if (searchResults && video != rows.first()) ContentDivider(Modifier.padding(horizontal = rowInset))
                 sourceRow(video)

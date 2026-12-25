@@ -172,3 +172,10 @@ description: 实现或评审 Pocket Live Android 界面时使用，覆盖首页�
 - 共享图标和选择器按压时仅缩放可见部分。底栏松开或取消后恢复图文对比度。底部和侧边抽屉按各自方向响应系统返回，遮罩同步淡出。反向拖动、取消返回或第二指加入时检查回位。系统关闭动画时直接就位。
 - 首页类型切换的按压底色跟随内缩 3dp 的胶囊，全部榜单和快捷标签跟随各自的圆角底板。共享筛选器和普通图标的按压反馈限制在可见区域内。触控区保持至少 48dp，使用 CompactPressDeviceTest 检查明暗主题、取消复原及边缘点击。
 - 全屏调节亮度、音量时保持提示，即使数值已达到上限也等松手后再计时淡出。取消时立即撤下，重复相同操作重新计时。用 SwipeListDeviceTest、BrowseMotionDeviceTest、PanelMotionDeviceTest 和 GestureFeedbackDeviceTest 复核。
+
+## Android TV 遥控器（0.88 起）
+
+- 仅电视模式或具备 Leanback 的设备启用电视操作。保留 G 海报转盘、主题和抽屉，电视海报网格按宽度增加列数。主窗口和独立面板均显示高对比焦点框；按方向键滚动时焦点不能停在画面外。转盘只有中心焦点，左右换片、确认看详情，返回恢复所选影片。
+- 顶栏的推荐、分类、搜索相邻。进入搜索聚焦输入框，提交后定位结果。片名确认展开，左键到海报看详情，来源可用后下键进入来源列表。离开详情或播放器时恢复内容焦点。
+- 电视起播全屏。进度条确认播放或暂停，左右按 10 秒跳转，直播改为换台。按下进入选集、换源等可用操作，上键回进度条。控制栏隐藏后第一次按键仍生效。返回按面板、全屏、播放页分层处理，缩回播放页复用同一视频视图及播放会话。
+- 用 Android TV 模拟器运行 TvRemoteDeviceTest，日夜主题检查海报、搜索、全屏、选集、换台和返回。手机复测 PosterFanDeviceTest、SearchUiDeviceTest、LiveDeviceTest、PlayerLayoutDeviceTest 和 PlaybackGestureDeviceTest。

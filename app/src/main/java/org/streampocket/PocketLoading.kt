@@ -108,6 +108,10 @@ import androidx.compose.ui.unit.dp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun PocketRefreshBox(refreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier,
     content: @Composable BoxScope.() -> Unit) {
+    if (isTelevision) {
+        Box(modifier.clipToBounds(), content = content)
+        return
+    }
     val state = rememberPullToRefreshState()
     PullToRefreshBox(refreshing, onRefresh, modifier.clipToBounds(), state=state, indicator={
         if (state.distanceFraction > 0f) {

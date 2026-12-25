@@ -197,7 +197,7 @@ import androidx.compose.ui.unit.dp
                             Modifier.animateItem(fadeInSpec = tween(140), placementSpec = null, fadeOutSpec = null)
                                 .wrapContentWidth().widthIn(max = 620.dp),
                             bottomInset = if (largeTypeLayout) 0.dp else dockInset,
-                            onRevealed = { searchBar?.finishSourceReveal(scope) })
+                            initialFocus = group === groups.first(), onRevealed = { searchBar?.finishSourceReveal(scope) })
                     }
                     if (suggestions.isNotEmpty() && searchSuggestion != null) item(
                         key = "suggestions", span = { GridItemSpan(if (split) 1 else maxLineSpan) }) {

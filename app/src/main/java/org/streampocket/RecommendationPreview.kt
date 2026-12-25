@@ -35,7 +35,7 @@ internal fun recommendationMetadata(json:String):String? {
     val info = s.recommendMetadata.orEmpty().lines().filter { it.isNotBlank() }
     WorkPage(video, model, back, Modifier.testTag("recommendationPreview"), label = "返回推荐",
         detail = info.firstOrNull() ?: video.subtitle) {
-        SourceSearch("搜索片源", Modifier.testTag("searchRecommendationSources")) { search(video.title) }
+        SourceSearch("搜索片源", Modifier.tvEntryFocus().testTag("searchRecommendationSources")) { search(video.title) }
         ContentDivider()
         Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("剧情简介", style=MaterialTheme.typography.titleLarge)

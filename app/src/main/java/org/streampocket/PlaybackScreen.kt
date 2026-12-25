@@ -68,6 +68,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun PlaybackScreen(playback: Playback, model: AppModel,state:PlayerUiState) {
+    val tv = isTelevision
     val context = LocalContext.current
     val activity = context as androidx.activity.ComponentActivity
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -96,13 +97,13 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
     var health by remember(playback.sessionId) { mutableStateOf(PlaybackHealth()) }
     var keepPosition by remember { mutableStateOf(true) }
     var error by remember(playback.sessionId) { mutableStateOf<String?>(null) }
-    var requestFull by rememberSaveable { mutableStateOf(false) }
+    var requestFull by rememberSaveable { mutableStateOf(tv) }
     var entryOrientation by rememberSaveable { mutableIntStateOf(activity.resources.configuration.orientation) }
     val orientation = LocalConfiguration.current.orientation
     var rotatingBack by rememberSaveable { mutableStateOf(false) }
     val full = requestFull || (rotatingBack && orientation != entryOrientation)
     fun exitFullscreen() {
-        rotatingBack = true
+        rotatingBack = !tv
         requestFull = false
     }
     LaunchedEffect(rotatingBack, orientation) {
@@ -120,11 +121,11 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
     // Configuration changes resize the existing player instead of releasing/recreating it.
     // Restore the caller's policy (including unlocked/tablet layouts), not a portrait lock.
     LaunchedEffect(requestFull, pip) {
-        if(!pip) activity.requestedOrientation = if(requestFull) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else originalOrientation
+        if(!pip && !tv) activity.requestedOrientation = if(requestFull) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else originalOrientation
     }
     DisposableEffect(activity) {
         onDispose {
-            if(!activity.isChangingConfigurations) activity.requestedOrientation = originalOrientation
+            if(!tv && !activity.isChangingConfigurations) activity.requestedOrientation = originalOrientation
         }
     }
     val controller = remember(playback.sessionId) {
@@ -161,12 +162,12 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
     LaunchedEffect(full,pip,playerView,playback.sessionId) {
         gestureHint.value=null
         playerView?.cancelGestures()
-        playerView?.gesturesEnabled=!pip
+        playerView?.gesturesEnabled=!pip && !tv
         playerView?.verticalGesturesEnabled=full && !pip
         playerView?.beginVertical=levels::begin
         playerView?.adjustVertical=levels::adjust
         // A paused channel opens on a still frame. Keep the resume action discoverable.
-        if (!pip && playback.video.source.kind == SourceKind.LIVE && !playback.autoPlay) playerView?.showController()
+        if (!tv && !pip && playback.video.source.kind == SourceKind.LIVE && !playback.autoPlay) playerView?.showController()
         else if(full || pip) playerView?.hideController()
     }
     val returningFromPlayer = !full && !pip && state.alternativeSession==null && !episodesOpen && !optionsOpen
@@ -258,7 +259,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
     val pair = LocalAccent.current.pair
     val darkControls = remember(pair) { pair.scheme(dark = true) }
     val transportAccent = pair.night.toArgb()
-    val showFullscreenHeader=full && !pip && !episodesOpen && !optionsOpen && state.alternativeSession == null &&
+    val showFullscreenHeader=!tv && full && !pip && !episodesOpen && !optionsOpen && state.alternativeSession == null &&
         (controlsVisible || error!=null || slowBuffering)
     MaterialTheme(colorScheme=if(full || pip) darkControls else MaterialTheme.colorScheme) {
     if(optionsOpen && !pip) {
@@ -268,10 +269,12 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                 modifier = if (full) Modifier.fillMaxHeight().padding(top = 12.dp) else Modifier) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PlaybackTrackSettings(playerView?.player,isLive || playerView?.player?.isCurrentMediaItemLive==true) { speed -> playerView?.chooseSpeed(speed) }
-                    var showGestures by remember { mutableStateOf(false) }
-                    GlassTextButton(onClick={showGestures=!showGestures}) { Text(if(showGestures) "收起手势说明" else "全屏手势说明") }
-                    if(showGestures) Text(fullscreenGestureHelp(isLive || playerView?.player?.isCurrentMediaItemLive==true),
-                        style=MaterialTheme.typography.bodyMedium)
+                    if (!tv) {
+                        var showGestures by remember { mutableStateOf(false) }
+                        GlassTextButton(onClick={showGestures=!showGestures}) { Text(if(showGestures) "收起手势说明" else "全屏手势说明") }
+                        if(showGestures) Text(fullscreenGestureHelp(isLive || playerView?.player?.isCurrentMediaItemLive==true),
+                            style=MaterialTheme.typography.bodyMedium)
+                    }
                     SettingSwitch("流畅优先",if (isLive) "有多种清晰度时优先选择 720p 及以下" else "优先选择 720p 及以下。仅有一种清晰度时可尝试换源。",state.smoothPlayback,onCheckedChange=model::smoothPlayback)
                     BufferingLabel { health }
                     if(state.saved.adFilter) Text(filterSummary.ifBlank { "广告过滤已启用" }+" · 可在设置页关闭",style=MaterialTheme.typography.bodySmall)
@@ -304,7 +307,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                 PlayerCollectionBrowser(playback, matchingDetail, state, model, {
                     playerView?.cancelGestures(keepLockedSpeed = true)
                     episodesOpen = false
-                }, Modifier.weight(1f, fill = full))
+                }, Modifier.weight(1f, fill = full), focusCurrent = true)
             }
         }
     }
@@ -383,6 +386,12 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
             Box((if(full || pip || wide) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth().height(inlineVideoHeight + if(separateActions) IconTarget else 0.dp)).background(Color.Black).testTag("videoViewport")) {
             AndroidView(
                 factory={ GesturePlayerView.inflateForCompose(it).apply {
+                    if (tv) {
+                        contentDescription = null
+                        useController = false
+                        isFocusable = false
+                        descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                    }
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     resizeMode=AspectRatioFrameLayout.RESIZE_MODE_FIT
                 }},
@@ -401,7 +410,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
                         with(density) { when { pip || separateActions -> 0; full -> fullscreenActions.roundToPx(); else -> (PageGutter + quickWidth + ActionGap).roundToPx() } })
                     it.setFullscreenControlShading(showFullscreenHeader,full && !pip && controlsVisible && !episodesOpen)
                     it.findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.visibility = android.view.View.GONE
-                    playerView=it;it.useController=!pip
+                    playerView=it;it.useController=!pip && !tv
                 },
                 onReset=null,onRelease={it.cancelGestures();controller.detach(it);if(playerView===it) playerView=null},
                 modifier=Modifier.fillMaxSize().padding(bottom=if(separateActions) IconTarget else 0.dp)
@@ -409,7 +418,24 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
             if(buffering && error==null && (pip || !slowBuffering)) Box(Modifier.matchParentSize().padding(bottom=if(separateActions) IconTarget else 0.dp),contentAlignment=Alignment.Center) {
                 PocketLoading(Modifier.background(Color.Black.copy(alpha = .68f), MaterialTheme.shapes.extraLarge).padding(10.dp), color = NightColors.primary)
             }
-            if(!pip && controlsVisible && (!full || supportsPip || showFullscreenSpeed) && !episodesOpen) {
+            if (tv && !pip && !episodesOpen && !optionsOpen && state.alternativeSession == null) {
+                key(playback.sessionId) {
+                    TvPlaybackControls(
+                        player = playerView?.player,
+                        title = fullscreenPlaybackTitle(playback.video.title, playback.episode.name, isLive),
+                        live = isLive, full = full, problem = recovery,
+                        seek = controller::seekRelative, retry = { error = null; controller.retry() },
+                        episodes = openEpisodes.takeIf { hasEpisodes || channelIndex >= 0 },
+                        sources = if (isLive) null else ::showAlternatives,
+                        previous = if (isLive) state.channels.getOrNull(channelIndex - 1)?.let { channel -> { tune(channel) } }
+                            else stepPrevious.takeIf { previous != null },
+                        next = if (isLive) state.channels.getOrNull(channelIndex + 1)?.takeIf { channelIndex >= 0 }
+                            ?.let { channel -> { tune(channel) } } else stepNext.takeIf { next != null },
+                        options = openOptions, toggleFullscreen = { requestFull = !full }
+                    )
+                }
+            }
+            if(!tv && !pip && controlsVisible && (!full || supportsPip || showFullscreenSpeed) && !episodesOpen) {
                 Row(Modifier.align(Alignment.BottomEnd).then(if(full) fullscreenPadding.padding(end=PageGutter-IconFaceInset) else Modifier.padding(end=PageGutter)),
                     horizontalArrangement=Arrangement.spacedBy(ActionGap),verticalAlignment=Alignment.CenterVertically) {
                     val colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=Color.Transparent,contentColor=Color.White)
@@ -485,7 +511,7 @@ internal fun UiState.playerUiState()=PlayerUiState(detail,detailLoading,detailEr
             }
         }
         // Recovery must remain reachable even with hidden controls or no initialized player.
-        if(full && !pip && !optionsOpen && !episodesOpen && state.alternativeSession == null) {
+        if(!tv && full && !pip && !optionsOpen && !episodesOpen && state.alternativeSession == null) {
             recovery?.let { problem ->
                 PlaybackNotice(problem, error==null, playback.video.source.name, isLive,
                     code=playerView?.player?.playerError?.errorCode,retry={error=null;controller.retry()}, alternatives=::showAlternatives,
@@ -586,7 +612,7 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
                         color = if (active) colors.tertiaryContainer else Color.Transparent,
                         border = if (active) BorderStroke(1.dp, colors.tertiary) else null,
                         contentColor = colors.onSurface,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("playerChannel:$i")
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).tvEntryFocus(active).testTag("playerChannel:$i")
                             .semantics { selected = active }) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -715,7 +741,7 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
 }
 
 /** Presentation only; selection delegates to the existing session owner. */
-@Composable internal fun PlaybackEpisodeGrid(episodes:List<Episode>,currentUrl:String,select:(Episode)->Unit,history:Map<String,Playback>,modifier:Modifier=Modifier) {
+@Composable internal fun PlaybackEpisodeGrid(episodes:List<Episode>,currentUrl:String,select:(Episode)->Unit,history:Map<String,Playback>,modifier:Modifier=Modifier, focusCurrent:Boolean=false) {
     val playingIndex=remember(episodes,currentUrl) { episodes.indexOfFirst { it.url==currentUrl } }
     val selected=playingIndex.coerceAtLeast(0)
     val pageSize = 50
@@ -761,7 +787,7 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
                 modifier=Modifier.weight(1f,false).fillMaxWidth().testTag("playbackEpisodes"),verticalArrangement=Arrangement.spacedBy(8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(visible,key={index,episode->"$index:${episode.url}"}) { _,episode ->
                     val playing=episode.url==currentUrl
-                    EpisodeProgressButton(episode,history[episode.url],playing,{select(episode)},Modifier.fillMaxWidth().heightIn(min=52.dp))
+                    EpisodeProgressButton(episode,history[episode.url],playing,{select(episode)},Modifier.fillMaxWidth().heightIn(min=52.dp).tvEntryFocus(focusCurrent && playing))
                 }
             }
         }
@@ -769,7 +795,7 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
 }
 
 /** Browsing another season/source is isolated from the active Media3 session until an episode is chosen. */
-@Composable private fun PlayerCollectionBrowser(current:Playback,detail:Detail?,state:PlayerUiState,model:AppModel,close:()->Unit,modifier:Modifier=Modifier) {
+@Composable private fun PlayerCollectionBrowser(current:Playback,detail:Detail?,state:PlayerUiState,model:AppModel,close:()->Unit,modifier:Modifier=Modifier, focusCurrent:Boolean=false) {
     var chosen by remember(current.sessionId) { mutableStateOf(current.video) }
     var browsing by remember(current.sessionId) { mutableStateOf(detail) }
     var loading by remember { mutableStateOf(false) }
@@ -810,7 +836,7 @@ internal fun pictureInPictureAspect(width:Int,height:Int,pixelRatio:Float):andro
                 loading -> LoadingStatus("正在加载 ${chosen.title}…")
                 problem!=null -> { Text(problem!!,style=MaterialTheme.typography.bodySmall);TextButton(onClick={attempt++}) { Text("重试") } }
                 entries.isEmpty() -> Text("当前来源暂无剧集，可选择其他来源",style=MaterialTheme.typography.bodySmall)
-                else -> PlaybackEpisodeGrid(entries,current.episode.url,{episode -> shown?.let { if(it.video.probeKey()!=current.video.probeKey() || episode.url!=current.episode.url) model.playDetail(it,episode);close() }},progress,Modifier.weight(1f))
+                else -> PlaybackEpisodeGrid(entries,current.episode.url,{episode -> shown?.let { if(it.video.probeKey()!=current.video.probeKey() || episode.url!=current.episode.url) model.playDetail(it,episode);close() }},progress,Modifier.weight(1f),focusCurrent)
             }
         }
     }

@@ -155,7 +155,7 @@ import kotlinx.coroutines.launch
                     Text("${channels.size} 个", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                 }
             }
-            items(channels,key={it.source.key+":"+it.id}) { channel -> ContentCard(onClick={model.playLive(channel)},modifier=Modifier.fillMaxWidth().testTag("liveChannel:${channel.title}")) {
+            items(channels,key={it.source.key+":"+it.id}) { channel -> ContentCard(onClick={model.playLive(channel)},modifier=Modifier.fillMaxWidth().tvItem("live:${channel.probeKey()}").testTag("liveChannel:${channel.title}")) {
                 Row(Modifier.padding(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
                     ChannelBadge(numbers[channel.id])
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {

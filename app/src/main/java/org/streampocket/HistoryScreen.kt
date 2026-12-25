@@ -202,7 +202,7 @@ private enum class HistoryView(val label: String) {
             val anchor = if (model != null && !live) rememberPosterAnchor(playback.video, model) else null
             SwipeHistoryCard(Modifier.rowPlacement(this), id, rows, { rows.close(); pendingRemoval=group }) { reveal ->
                 Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-                    .clickable(onClickLabel=if (anchor == null) "播放" else "查看详情") {
+                    .tvItem("history:$id").clickable(onClickLabel=if (anchor == null) "播放" else "查看详情") {
                         if (anchor != null && model != null) rows.activate {
                             anchor.open(playback.video) { model.open(playback.video) }
                         } else activate()

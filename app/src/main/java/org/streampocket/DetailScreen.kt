@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.dp
             PlaybackEpisodeGrid(lines.getOrNull(selected)?.episodes.orEmpty(),primary?.url.orEmpty(),{ episode ->
                 choosing=false
                 model.play(detail.video,episode)
-            },progress,Modifier.weight(1f,false))
+            },progress,Modifier.weight(1f,false),focusCurrent=true)
         }
     }
     val motion=LocalCardReturn.current
@@ -77,12 +77,12 @@ import androidx.compose.ui.unit.dp
         ).joinToString(" · ")
         if (primary == null) {
             Text("暂无可播放剧集", style=MaterialTheme.typography.bodyMedium)
-            SourceSearch("查找其他片源", Modifier.testTag("detailSearchSources")) { searchSources(detail.video.title) }
+            SourceSearch("查找其他片源", Modifier.tvEntryFocus().testTag("detailSearchSources")) { searchSources(detail.video.title) }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                Row(Modifier.weight(1f).heightIn(min=IconTarget).testTag("detailPlay")
+                Row(Modifier.weight(1f).heightIn(min=IconTarget).tvEntryFocus().testTag("detailPlay")
                     .clickable(interaction, indication=null, role=androidx.compose.ui.semantics.Role.Button) {
                         model.play(detail.video, primary)
                     }, verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(9.dp)) {

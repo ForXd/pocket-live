@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -146,6 +147,7 @@ internal fun fanTarget(cursor: Float, origin: Int, count: Int): Int {
                     move(if (finished) fanTarget(cursor, origin, count) else origin)
                 }
             }
+            val tv = isTelevision
             Box(Modifier.width(width).height(width * .74f).then(drag).testTag("posterFan")
                 .drawWithCache {
                     // Lift only the wall behind the covers. The light follows the reel in split layouts.
@@ -177,6 +179,13 @@ internal fun fanTarget(cursor: Float, origin: Int, count: Int): Int {
                         if (count >= 3 || index < count - 1) add(CustomAccessibilityAction("下一部") { step(1) })
                     }
                 }, contentAlignment = Alignment.TopCenter) {
+                if (tv) {
+                    // The focus target stays centered while the covers move underneath it.
+                    Box(Modifier.padding(top = width * .015f).width(cover).aspectRatio(2f / 3f)
+                        .tvItem("fan").testTag("tvFan")
+                        .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button,
+                            onClickLabel = "查看详情", onClick = open))
+                }
                 items.forEachIndexed { i, entry ->
                     key(entry.key) {
                         val active = i == index
@@ -205,7 +214,7 @@ internal fun fanTarget(cursor: Float, origin: Int, count: Int): Int {
                                 clip = true
                             }
                             .then(if (active) anchor.modifier else Modifier)
-                            .testTag(tag)
+                            .testTag(tag).then(if (tv) Modifier.focusProperties { canFocus = false } else Modifier)
                             .clickable(interactions, null, role = Role.Button,
                                 onClickLabel = if (active) "查看详情" else "选中${entry.video.title}") {
                                 if (active) open() else move((cursor + fanOffset(i, cursor, count)).roundToInt())

@@ -5,6 +5,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -52,7 +55,7 @@ private val resultCoverWidth
 
 @Composable internal fun SearchWorkCard(
     group: List<Video>, state: UiState, model: AppModel, expandedWork: String?,
-    expand: (String?) -> Unit, modifier: Modifier = Modifier, bottomInset: Dp = 0.dp, onRevealed: () -> Unit = {}
+    expand: (String?) -> Unit, modifier: Modifier = Modifier, bottomInset: Dp = 0.dp, initialFocus: Boolean = false, onRevealed: () -> Unit = {}
 ) {
     val family = VideoGroups.familyKey(group.first())
     var selectedWork by rememberSaveable(family) {
@@ -80,9 +83,10 @@ private val resultCoverWidth
         else -> "还有未试播的来源"
     }
     val colors = MaterialTheme.colorScheme
+    val sourceFocus = if (isTelevision) remember { FocusRequester() } else null
     Column(modifier.fillMaxWidth().testTag("searchGroup:$family").clip(ContentCardShape)
         .background(colors.surfaceContainerLow)) {
-        ResultHeader(video, anchor, options.size, summary, playable > 0, expanded,
+        ResultHeader(video, anchor, options.size, summary, playable > 0, expanded, initialFocus, sourceFocus.takeIf { expanded && playable > 0 },
             open = { anchor.open(video) { model.open(video) } },
             toggle = {
                 model.pinSearchOrder()
@@ -114,7 +118,7 @@ private val resultCoverWidth
             HorizontalDivider(Modifier.bringIntoViewRequester(firstSource).padding(horizontal = 16.dp), color = colors.outlineVariant.copy(alpha = .65f))
             SourceChoices(ordered, state.detail?.video, state.probes, state.probeResolutions,
                 { choice -> if (!model.playVerifiedSource(choice)) anchor.open(choice) { model.open(choice) } },
-                rowInset = 16.dp, searchResults = true, allowUncheckedDetails = limitReached,
+                rowInset = 16.dp, searchResults = true, sourceFocus = sourceFocus, allowUncheckedDetails = limitReached,
                 freshSearchTrials = state.freshSearchTrials, interactive = expanded,
                 playbackInfo = { state.probeLines[it.probeKey()] },
                 playbackRecord = { choice ->
@@ -140,7 +144,7 @@ private val resultCoverWidth
 }
 
 @Composable private fun ResultHeader(
-    video: Video, anchor: PosterAnchor, count: Int, summary: String?, playable: Boolean, expanded: Boolean,
+    video: Video, anchor: PosterAnchor, count: Int, summary: String?, playable: Boolean, expanded: Boolean, initialFocus: Boolean, downTarget: FocusRequester?,
     open: () -> Unit, toggle: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -157,13 +161,21 @@ private val resultCoverWidth
             center = Offset(size.width * .16f, size.height * .16f), radius = size.height * .84f)
         onDrawBehind { drawRect(light) }
     }.padding(ResultInset)) {
-        Row(Modifier.fillMaxWidth().testTag("searchVideo:${video.id}")
+        val tv = isTelevision
+        val poster = remember { FocusRequester() }
+        val header = remember { FocusRequester() }
+        val direction = if (tv) Modifier.focusRequester(header).focusProperties {
+            left = poster
+            if (downTarget != null) down = downTarget
+        } else Modifier
+        Row(Modifier.fillMaxWidth().then(direction).tvItem(VideoGroups.familyKey(video), initialFocus).testTag("searchVideo:${video.id}")
             .clickable(interactions, indication = null, role = Role.Button,
                 onClickLabel = if (expanded) "收起片源" else "展开片源", onClick = toggle)
             .semantics { stateDescription = if (expanded) "已展开" else "已收起" },
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             LoadedPoster(video, anchor.artwork, Modifier.width(resultCoverWidth).aspectRatio(2f/3f)
-                .then(anchor.modifier).testTag("searchPoster:${video.id}")
+                .then(if (tv) Modifier.focusRequester(poster).focusProperties { right = header } else Modifier)
+                .then(anchor.modifier).tvItem("poster:${video.probeKey()}").testTag("searchPoster:${video.id}")
                 .clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "查看详情", onClick = open),
                 shape = MaterialTheme.shapes.medium, containerColor = colors.surfaceContainerHighest,
                 contentScale = ContentScale.Crop)

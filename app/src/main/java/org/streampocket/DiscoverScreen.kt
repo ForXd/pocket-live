@@ -165,12 +165,12 @@ import androidx.compose.ui.text.style.LineBreak
     }
     val revealTop = { toolbarScroll.reveal(); onTop() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val filterPane = maxWidth >= 960.dp && maxHeight >= 500.dp && LocalDensity.current.fontScale <= 1.3f
+        val filterPane = maxWidth >= (if (isTelevision) 840.dp else 960.dp) && maxHeight >= 500.dp && LocalDensity.current.fontScale <= 1.3f
         val compact = maxHeight < 480.dp
         // Start with the inset viewport, before the compact header can slide away.
         val feedHeight = maxHeight - LocalDockInset.current - if (showHeader) HomeHeadingHeight else 0.dp
         val singleRow = compact && maxWidth >= 480.dp && LocalDensity.current.fontScale <= 1.3f
-        val collapse = showHeader && compact
+        val collapse = !isTelevision && showHeader && compact
         val connection = rememberSearchScrollConnection(toolbarScroll, collapse)
         Column(Modifier.fillMaxSize().nestedScroll(connection)) {
             val heading: @Composable () -> Unit = {
@@ -257,7 +257,7 @@ import androidx.compose.ui.text.style.LineBreak
     PocketRefreshBox(refreshing=refreshing && s.catalogLoading,onRefresh={if(!s.catalogLoading && sources.isNotEmpty()) {
         refreshing=true;resetSort();model.shuffleCatalog();scope.launch { catalogState.scrollToItem(0) }
     }},modifier=Modifier.fillMaxSize().testTag("catalogRefresh")) {
-        LazyVerticalStaggeredGrid(columns=StaggeredGridCells.Fixed(2),modifier=Modifier.fillMaxSize().testTag("catalogList"),state=catalogState,contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=8.dp,bottom=16.dp+LocalDockInset.current),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalItemSpacing=12.dp) {
+        LazyVerticalStaggeredGrid(columns=posterColumns(),modifier=Modifier.fillMaxSize().testTag("catalogList"),state=catalogState,contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=8.dp,bottom=16.dp+LocalDockInset.current),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalItemSpacing=12.dp) {
             if(sources.isEmpty()) item(span=StaggeredGridItemSpan.FullLine) {
                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     EmptyPanel("从你的订阅开始","添加点播来源即可浏览分类。",R.drawable.ic_library)
@@ -387,7 +387,7 @@ import androidx.compose.ui.text.style.LineBreak
                 // A partially visible retry must not accept taps through the floating navigation bar.
                 val dock = LocalDockInset.current
                 val reserved = if (s.recommendError != null) dock else 0.dp
-                LazyVerticalStaggeredGrid(columns=StaggeredGridCells.Fixed(2),state=grid,
+                LazyVerticalStaggeredGrid(columns=posterColumns(),state=grid,
                     modifier=Modifier.fillMaxSize().padding(bottom=reserved).testTag("recommendationGrid"),
                     contentPadding=PaddingValues(start=PageGutter,end=PageGutter,top=12.dp,bottom=16.dp+dock-reserved),
                     horizontalArrangement=Arrangement.spacedBy(12.dp),verticalItemSpacing=12.dp) {
@@ -521,9 +521,11 @@ import androidx.compose.ui.text.style.LineBreak
     }
 }
 
+@Composable private fun posterColumns() = if (isTelevision) StaggeredGridCells.Adaptive(134.dp) else StaggeredGridCells.Fixed(2)
+
 @Composable private fun PosterGridCard(video:Video,model:AppModel,modifier:Modifier,prefix:String,probe:ProbeStatus?=null,showProbe:Boolean=false,onClick:()->Unit) {
     val anchor = rememberPosterAnchor(video, model)
-    DiscoveryCard(onClick={ if(!showProbe || !model.playVerifiedSource(video)) anchor.open(video, onClick) },modifier=modifier.fillMaxWidth()) {
+    DiscoveryCard(onClick={ if(!showProbe || !model.playVerifiedSource(video)) anchor.open(video, onClick) },modifier=modifier.fillMaxWidth().tvItem("$prefix:${video.probeKey()}")) {
         Box(anchor.modifier) {
             LoadedPoster(video,anchor.artwork,Modifier.fillMaxWidth().aspectRatio(2f / 3f).testTag("${prefix}Poster:${video.id}"),shape=RectangleShape,containerColor=MaterialTheme.colorScheme.surfaceContainer,contentScale=ContentScale.Crop)
             // Leave the trailing edge clear for the floating return-to-top control.
@@ -551,13 +553,24 @@ internal val HomeHeadingHeight = 56.dp
     Row(Modifier.fillMaxWidth().heightIn(min = HomeHeadingHeight)
         .padding(start = 8.dp, end = PageGutter).testTag("recommendToolbar"),
         verticalAlignment = Alignment.CenterVertically) {
+        // Align the TV toolbar with the posters so Down enters the reel, clear of the chart pane.
+        if (isTelevision) Spacer(Modifier.weight(1.6f))
         SlidingTabs(position, 2, Modifier.width(cell * 2)) {
-            DiscoveryTab("推荐", selected == 0) { select(0) }
-            DiscoveryTab("分类", selected == 1) { select(1) }
+            DiscoveryTab("推荐", selected == 0, Modifier.tvItem("recommend", initial = selected == 0)) { select(0) }
+            DiscoveryTab("分类", selected == 1, Modifier.tvItem("catalog", initial = selected == 1)) { select(1) }
         }
-        Spacer(Modifier.weight(1f))
-        GlassIconButton(onClick = search, accent = true, modifier = Modifier.testTag("openSearch")) {
-            Icon(painterResource(R.drawable.ic_search), "搜索")
+        if (isTelevision) {
+            GlassTextButton(onClick = search, modifier = Modifier.tvItem("search").testTag("openSearch")) {
+                Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("搜索", style = MaterialTheme.typography.titleMedium)
+            }
+            Spacer(Modifier.weight(1f))
+        } else {
+            Spacer(Modifier.weight(1f))
+            GlassIconButton(onClick = search, accent = true, modifier = Modifier.testTag("openSearch")) {
+                Icon(painterResource(R.drawable.ic_search), "搜索")
+            }
         }
     }
 }

@@ -93,6 +93,8 @@ class MainActivity : ComponentActivity() {
 }
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable fun Pocket(model: AppModel, coldStart: Boolean = false) {
+    val tv = isTelevision
+    val browseSelection = remember { Array(destinations.size) { TvSelection() } }
     val s by model.state.collectAsStateWithLifecycle()
     val imeVisible=WindowInsets.isImeVisible
     val compact=windowSizeDp().height.value<500 || WindowInsets.ime.getBottom(LocalDensity.current)>0
@@ -137,6 +139,7 @@ class MainActivity : ComponentActivity() {
     var catalogQuery by rememberSaveable { mutableStateOf("") }
     var submittedQuery by rememberSaveable { mutableStateOf("") }
     val searchMode=searchOpen && submittedQuery.isNotEmpty()
+    val resultSelection = remember(submittedQuery, searchOpen) { TvSelection() }
     val inCatalog=!recommendations.value && !searchMode
     val resultScroll=rememberSaveable(saver=HomeSearchScroll.Saver) { HomeSearchScroll() }
     val expansion = rememberSaveable(saver=PosterExpansion.Saver) { PosterExpansion() }
@@ -312,6 +315,7 @@ class MainActivity : ComponentActivity() {
     }
     val showingRecommendations = showingDiscovery && !inCatalog
     val awaitingRecommendations = showingRecommendations && !s.loadFailed && s.recommendPage == 0 && s.recommendError == null
+    Box(Modifier.fillMaxSize().tvFocusRing()) {
     ColdLaunch(loading = s.loading, enabled = coldStart, waitingForFeed = awaitingRecommendations,
         waitForPosters = showingRecommendations && s.recommendations.isNotEmpty()) {
     // Read navigation state in this composition so the route host observes the visible page.
@@ -380,14 +384,14 @@ class MainActivity : ComponentActivity() {
         }
     }
     val searchHeaderVisible=tab==0 && searchOpen && (inline || (s.detail==null && !s.detailLoading))
-    val searchConnection=rememberSearchScrollConnection(resultScroll,searchHeaderVisible && !imeVisible && searchMode && s.results.isNotEmpty())
+    val searchConnection=rememberSearchScrollConnection(resultScroll,!tv && searchHeaderVisible && !imeVisible && searchMode && s.results.isNotEmpty())
     val window = windowSizeDp()
-    val wide = window.width >= 840.dp
+    val splitDetail = window.width >= 840.dp && !tv
     val shortLandscape = window.width >= 580.dp && window.height < 480.dp
-    val rail = wide || shortLandscape
+    val rail = tv || splitDetail || shortLandscape
     if(!inline && recommendation!=null) { RecommendationPreview(s,model,::searchRecommendation);return@CardRouteHost }
     fun selectDestination(index:Int) {
-        focusManager.clearFocus()
+        if (!tv) focusManager.clearFocus()
         if (imeVisible) keyboard?.hide()
         if (returnToImport && index!=3) {
             returnToImport=false
@@ -402,14 +406,16 @@ class MainActivity : ComponentActivity() {
     }
     val showDock = !rail && !imeVisible && (inline || (s.detail==null && !s.detailLoading))
     val artworkGlow = remember { mutableStateOf<ArtworkGlow?>(null) }
-    CompositionLocalProvider(LocalPosterExpansion provides expansion, LocalArtworkGlow provides artworkGlow) {
+    CompositionLocalProvider(LocalPosterExpansion provides expansion.takeUnless { tv }, LocalArtworkGlow provides artworkGlow,
+        LocalTvSelection provides if (!tv) null else if (searchMode && tab == 0) resultSelection else browseSelection[tab]) {
     Box(if(inline) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
     if (showingRecommendations) ArtworkLight(artworkGlow, Modifier.matchParentSize())
-    Scaffold(modifier=Modifier.fillMaxSize().nestedScroll(searchConnection),
+    val shortcut = if (tv && showingDiscovery) Modifier.tvSearchShortcut(::openSearch) else Modifier
+    Scaffold(modifier=Modifier.fillMaxSize().nestedScroll(searchConnection).then(shortcut),
         containerColor=if (showingRecommendations) Color.Transparent else MaterialTheme.colorScheme.background,
         contentColor=MaterialTheme.colorScheme.onBackground,
         topBar = {
-            if(searchHeaderVisible || (tab==0 && wide && searchMode)) {
+            if(searchHeaderVisible || (tab==0 && splitDetail && searchMode)) {
                 fun browseQuery(value:String) {
                     catalogQuery=value;focusManager.clearFocus();keyboard?.hide()
                     model.browseSources(s.catalogSourceKeys,s.catalogCategory,value.trim(),genres=s.catalogGenres)
@@ -486,7 +492,7 @@ class MainActivity : ComponentActivity() {
                     if(detail != null) DetailScreen(detail,model,::searchDetailSources)
                     else if(loadingVideo != null) PendingDetail(loadingVideo,model) { motion.commit(model::closeDetail) }
                 }
-                if(wide && searchMode) Row(Modifier.fillMaxSize()) {
+                if(splitDetail && searchMode) Row(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(.38f)) {
                         SearchResultsScreen(s, model, submittedQuery, compact, ::clearSubmittedSearch, ::openSubscriptions,
                             addSubscription = ::openAddSubscription, retrySearch = ::submitSearch)
@@ -580,4 +586,5 @@ class MainActivity : ComponentActivity() {
     }
     } // CardRouteHost
     } // ColdLaunch
+    }
 }

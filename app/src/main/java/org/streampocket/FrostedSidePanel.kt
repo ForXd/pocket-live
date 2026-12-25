@@ -195,7 +195,7 @@ private class PanelMotion(
             setParentCompositionContext(composition)
             setContent {
                 val size = if (side) Modifier.fillMaxSize() else Modifier.fillMaxWidth().heightIn(max = maxHeight)
-                Surface(size.testTag(tag), color=Color.Transparent, contentColor=MaterialTheme.colorScheme.onSurface) {
+                Surface(size.tvFocusRing().testTag(tag), color=Color.Transparent, contentColor=MaterialTheme.colorScheme.onSurface) {
                     Column {
                         if (!side && !shortSheetInput) {
                             Box(Modifier.fillMaxWidth().height(48.dp).testTag("pickerDragHandle")

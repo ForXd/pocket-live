@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
             subtitle = "${playback.video.title} · ${playback.episode.name}") {
             LazyColumn(Modifier.weight(1f, fill = fullscreen).testTag("playbackAlternatives")) {
                 item {
-                    Row(Modifier.fillMaxWidth().heightIn(min = IconTarget).toggleable(value = keepPosition, role = Role.Switch, onValueChange = changeKeepPosition)
+                    Row(Modifier.fillMaxWidth().heightIn(min = IconTarget).tvEntryFocus().toggleable(value = keepPosition, role = Role.Switch, onValueChange = changeKeepPosition)
                         .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("保留当前进度", style = MaterialTheme.typography.titleSmall)
